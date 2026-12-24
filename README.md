@@ -1,0 +1,176 @@
+<div align="center">
+
+<img src="assets/icon.png" width="128" alt="EchoGlass icon" />
+
+# EchoGlass
+
+### Your music. Pure black. Liquid glass. Every letter in sync.
+
+An offline Android music player with Material 3 Expressive design, an AMOLED
+true-black theme, frosted liquid-glass surfaces you can dial from 5% to 100%,
+and karaoke lyrics that light up **letter by letter** — tap any letter and the
+song jumps straight there.
+
+[![Latest release](https://img.shields.io/github/v/release/MehrabShawon/EchoGlass?label=latest&color=22D3EE)](https://github.com/MehrabShawon/EchoGlass/releases/latest)
+[![Platform](https://img.shields.io/badge/platform-Android-34D399)](#install)
+[![Offline](https://img.shields.io/badge/100%25-offline-A78BFA)](#privacy)
+[![License](https://img.shields.io/badge/license-MIT-F472B6)](LICENSE)
+
+**[⬇ Download the latest APK](https://github.com/MehrabShawon/EchoGlass/releases/latest)**
+
+</div>
+
+---
+
+## Screenshots
+
+| Library | Now Playing | Letter-synced lyrics | Liquid glass settings |
+|---|---|---|---|
+| ![Library](docs/screenshots/library-phone.png) | ![Now Playing](docs/screenshots/now-playing-phone.png) | ![Lyrics](docs/screenshots/lyrics-phone.png) | ![Settings](docs/screenshots/settings-phone.png) |
+
+| Tablet / foldable two-pane |
+|---|
+| ![Tablet](docs/screenshots/library-tablet.png) |
+
+> Screenshots are rendered from the app's own UI. EchoGlass has not yet been
+> device-tested on the maintainer's phone — see [Status](#status) below.
+
+## Highlights
+
+### 🎤 Letter-synced karaoke lyrics
+- Every **letter** fills with a popped gradient exactly when it is sung.
+- **Tap any letter or word** to seek there instantly — no scrubbing guesswork.
+- Current line is large and glowing; surrounding lines dim, shrink and blur.
+- Smooth auto-scroll keeps the singing line centered; scroll away freely and
+  it glides back.
+- Reads sidecar `.lrc` files (same name as the song), enhanced word-timestamp
+  LRC, and lyrics embedded in MP3 tags (ID3 USLT). No lyrics? Pick an `.lrc`
+  file manually.
+- A **built-in demo track** with perfectly synced lyrics is included, so you
+  can feel the letter-sync the second you install — no files needed.
+- Lyrics are driven directly by the player's position stream, so they cannot
+  drift after seeks, pauses or track changes.
+
+### 🫧 Liquid glass, your percentage
+- Frosted-glass bars, cards, controls and panels throughout the UI —
+  backdrop blur, translucent tint, bright edge highlight.
+- **On/off toggle**, preset chips at exactly
+  **5% · 10% · 13% · 14% · 15% · 16% · 18% · 90% · 100%**,
+  plus a fine 0–100% slider.
+- The percentage visibly scales blur, tint and shine everywhere, applies
+  instantly, and is remembered across restarts.
+
+### ⚫ AMOLED black + Material 3 Expressive
+- True `#000000` backgrounds for OLED screens, with vibrant accent glows and
+  blurred-artwork color floating above the black.
+- Expressive corner radii, emphasized typography, springy motion, and a
+  regular seekbar — a line, the played part highlighted, a circle thumb.
+  Tap to seek instantly; drag to scrub with live time labels.
+- Pick your accent color; artwork gets a generated gradient cover when a
+  song has no embedded art.
+
+### 🎧 A real offline library
+- Scans your device with MediaStore. Tabs for **Home, Songs, Albums, Artists,
+  Folders, Playlists**, with search across everything and six sort modes.
+- Albums in grid or list. Favorites, recently played and most played on Home.
+- Create, rename and delete playlists; add songs from any song menu.
+- Song details (tags, folder, size, play count) one tap away.
+
+### ▶️ Playback that keeps up
+- Background playback with media notification and headset/Bluetooth buttons.
+- Gapless queue, shuffle, repeat off/all/one, swipe artwork for next/previous.
+- **Queue view** with drag reorder and swipe-to-remove, plus
+  **multiple saved queues** — keep one for the gym, one for study, switch
+  anytime.
+- Sleep timer, playback speed and pitch, fade in/out on play and pause,
+  resume position remembered per track.
+- **Equalizer** with device presets, band sliders, bass boost, treble,
+  3D virtualizer and loudness (Android audio effects).
+- Animated spectrum bars and a glass mini-player with progress.
+
+### 📱 Every shape and size
+- Small phones, large phones, tablets and foldables: adaptive layout with a
+  two-pane library + now-playing view on wide screens, safe-area aware,
+  tolerant of large text scaling.
+
+## Install
+
+1. Download `echoglass-vX.Y.Z.apk` from
+   [Releases](https://github.com/MehrabShawon/EchoGlass/releases/latest).
+2. Open it on your Android phone and allow installs from your browser/files
+   app if asked.
+3. Grant music access when EchoGlass asks — it only reads audio already on
+   your device.
+4. Press **Lyrics** on the demo track to see letter-sync immediately.
+
+Requires Android 7.0+ (API 24+). No account, no ads, no internet needed.
+
+## Privacy
+
+EchoGlass is fully offline. It requests audio-library access to find and play
+your songs, and notification/foreground-service permission for background
+playback. It collects nothing and sends nothing anywhere.
+
+## Tech stack
+
+- **Flutter** (Material 3 Expressive UI) — one codebase, adaptive layouts
+- **just_audio** + **audio_service** — gapless playback, media session,
+  background notification
+- **MediaStore** via a small Kotlin platform channel — library, artwork,
+  sidecar/embedded lyrics
+- **Android audiofx** — equalizer, bass boost, virtualizer, loudness
+- **shared_preferences** — glass settings, favorites, playlists, queues,
+  play counts, resume positions
+
+## Inspiration
+
+EchoGlass stands on the shoulders of great players, and borrows their best
+ideas with credit:
+
+- **Metrolist / Metro** — word-by-word synced lyrics, sleep timer, tempo and
+  pitch, queue reordering, black theme
+- **Gramophone** — Material 3 library, folder browsing, list/grid views,
+  karaoke lyrics, dynamic color
+- **Auxio** — rational library tabs, gapless playback, search, shuffle-first
+  home
+- **Retro Music** — AMOLED black with accent colors, colorful player
+- **OuterTune / InnerTune** — expressive Material 3 player polish
+- **Oto Music** — blurred-artwork backdrop, accent/highlight colors, fade
+  in/out on pause, AMOLED theme, built-in equalizer
+- **Musicolet** — multiple queues, folder browsing, embedded + LRC lyrics,
+  headset controls
+- **Poweramp** — bass/treble tone controls, deep equalizer, spectrum flair
+- **AIMP** — speed/pitch control, playlist-first power features
+
+## Roadmap
+
+- Home-screen widget
+- Crossfade between tracks
+- Tag editor
+- Lyrics editor / create synced lyrics in-app
+- Android Auto
+- ReplayGain / volume normalization
+
+## Status
+
+EchoGlass is young (v0.1.0). The code passes `flutter analyze` with no issues
+and the lyrics/glass logic is unit-tested; the release APK builds cleanly.
+It has **not yet been device-tested** on the maintainer's Redmi K20 Pro —
+reports from real phones are very welcome in
+[Issues](https://github.com/MehrabShawon/EchoGlass/issues).
+
+## Contributing
+
+Issues and pull requests are welcome. Please keep the standing priorities:
+**1) quality and usefulness, 2) smoothness, 3) size** — never trade quality
+for a smaller APK.
+
+## License
+
+[MIT](LICENSE) © Mehrab Hossan Shawon
+
+<div align="center">
+
+*EchoGlass — hear the glass, see every letter.*
+
+</div>
