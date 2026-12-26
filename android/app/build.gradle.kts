@@ -34,6 +34,12 @@ android {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
+            // Release APKs ship arm64-v8a only (no 32-bit ARM, no x86_64),
+            // keeping the download slim. Debug builds are unaffected, so
+            // x86_64 emulators still work for development.
+            ndk {
+                abiFilters += listOf("arm64-v8a")
+            }
         }
     }
 }
