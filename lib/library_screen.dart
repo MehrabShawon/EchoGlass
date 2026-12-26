@@ -347,6 +347,7 @@ class _LibraryScreenState extends State<LibraryScreen>
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
           child: Glass(
             radius: 28,
+            reflectionStrength: 1.5,
             padding: const EdgeInsets.all(18),
             child: Row(
               children: [

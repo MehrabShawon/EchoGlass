@@ -3,8 +3,13 @@ import 'dart:ui';
 import 'package:material_ui/material_ui.dart';
 
 /// Liquid-glass settings: on/off + intensity percentage.
-/// Percentage maps to backdrop blur sigma, tint opacity and border strength,
-/// so 5% is a whisper of frost and 100% is full liquid glass.
+/// Percentage maps to backdrop blur sigma, fill opacity and rim strength.
+///
+/// The fill is deliberately *barely there* (alpha ~0.05–0.16): liquid glass
+/// reads as glass because you see the saturated backdrop through it, blurred
+/// and brightened, with a bright specular rim — not because the card itself
+/// is painted. Earlier versions used alpha ~0.44–0.66 of a grey container
+/// color over a near-black backdrop, which rendered as opaque grey slabs.
 class GlassSettings extends ChangeNotifier {
   bool enabled = true;
   double percent = 90;
@@ -12,10 +17,19 @@ class GlassSettings extends ChangeNotifier {
   static const presets = <double>[5, 10, 13, 14, 15, 16, 18, 90, 100];
 
   double get t => enabled ? (percent / 100).clamp(0.0, 1.0) : 0.0;
-  double get blurSigma => 24 * t;
-  double get tintAlpha => 0.10 + 0.38 * t;
-  double get borderAlpha => 0.10 + 0.35 * t;
-  double get highlightAlpha => 0.05 + 0.30 * t;
+
+  /// Backdrop blur: 6 at the lowest preset, ~22 at the 90% default, 24 max.
+  double get blurSigma => enabled ? 6 + 18 * t : 0.0;
+
+  /// Base fill alpha. Default (90%) ≈ 0.13; never above 0.16 while enabled.
+  /// When glass is off the surface goes near-solid for plain readability.
+  double get tintAlpha => enabled ? 0.05 + 0.09 * t : 0.95;
+
+  /// Specular rim strength (top-left corner reaches ~0.75 at default).
+  double get borderAlpha => enabled ? 0.25 + 0.55 * t : 0.0;
+
+  /// Inner top sheen strength.
+  double get highlightAlpha => enabled ? 0.10 + 0.45 * t : 0.0;
 
   void setEnabled(bool v) {
     enabled = v;
@@ -38,19 +52,32 @@ class GlassScope extends InheritedNotifier<GlassSettings> {
       context.dependOnInheritedWidgetOfExactType<GlassScope>()!.notifier!;
 }
 
-/// Liquid glass surface.
+/// Saturation-boost matrix (s = 1.45) applied to the backdrop before blur,
+/// so colors behind the glass look richer through it, like real refraction.
+const _saturationMatrix = <double>[
+  1.304, -0.196, -0.063, 0, 0, //
+  -0.091, 1.392, -0.063, 0, 0,
+  -0.091, -0.196, 1.437, 0, 0,
+  0, 0, 0, 1, 0,
+];
+
+/// Liquid glass surface (Apple-style).
 ///
 /// What makes it read as glass rather than a translucent rectangle:
-///  * a real [BackdropFilter] blur + saturation lift of whatever is behind,
-///  * a translucent fill tinted from the Material 3 scheme
-///    (surfaceContainerHigh, or [tint] when a surface wants an accent wash),
-///  * a specular edge: a 1px gradient border, bright at the top-left where
-///    light catches, fading to a faint outline at the bottom-right,
-///  * an inner top highlight sheen and a soft drop shadow for lift.
+///  * a real [BackdropFilter] blur + saturation lift of the colorful
+///    backdrop behind it (see GlowBackdrop — glass needs color behind it),
+///  * a very low-alpha white/scheme-tinted fill with a light falloff, so
+///    the backdrop stays clearly visible through the surface,
+///  * a bright specular rim: 1.2px gradient border, near-white at the
+///    top-left where light catches, tinting to the scheme color at the
+///    bottom-right (refracted light),
+///  * an inner top sheen band, a faint bottom inner glow, and a soft
+///    drop shadow for lift.
 ///
-/// List rows pass [blur] false: same tint/edge/sheen, no per-row backdrop
-/// blur (GPU cost in long lists). Hero cards, bars, sheets and the
-/// mini-player keep the blur.
+/// List rows pass [blur] false: same fill/rim/sheen, no per-row backdrop
+/// blur (GPU cost in long lists) — the backdrop color still shows through
+/// the low-alpha fill. Hero cards, bars, sheets and the mini-player keep
+/// the blur.
 class Glass extends StatelessWidget {
   final Widget child;
   final double radius;
@@ -58,6 +85,10 @@ class Glass extends StatelessWidget {
   final bool blur;
   final Color? tint;
   final VoidCallback? onTap;
+
+  /// Diagonal specular reflection strength. Hero card / mini-player pass
+  /// >1 for a pronounced light streak; list rows keep the default whisper.
+  final double reflectionStrength;
 
   const Glass({
     super.key,
@@ -67,18 +98,29 @@ class Glass extends StatelessWidget {
     this.blur = true,
     this.tint,
     this.onTap,
+    this.reflectionStrength = 0.7,
   });
 
   @override
   Widget build(BuildContext context) {
     final g = GlassScope.of(context);
     final scheme = Theme.of(context).colorScheme;
-    final fill = tint ?? scheme.surfaceContainerHigh;
     final borderRadius = BorderRadius.circular(radius);
+
+    // Fill color: white kissed with the scheme primary by default; an
+    // explicit [tint] becomes a colored wash at the same low alpha.
+    final fillBase = tint != null
+        ? Color.lerp(Colors.white, tint, 0.55)!
+        : Color.lerp(Colors.white, scheme.primary, 0.22)!;
+    final a = g.tintAlpha;
+    final topAlpha = g.enabled ? (a + 0.05).clamp(0.0, 0.18) : a;
+    final midAlpha = g.enabled ? a * 0.65 : a;
+    final bottomAlpha = g.enabled ? a * 0.45 : a;
 
     final Widget content = Stack(
       children: [
-        // Translucent scheme-tinted fill with a light falloff.
+        // Barely-there fill with a light falloff: brightest top-left,
+        // clearing toward the bottom so backdrop color dominates.
         Positioned.fill(
           child: DecoratedBox(
             decoration: BoxDecoration(
@@ -87,34 +129,107 @@ class Glass extends StatelessWidget {
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: [
-                  Color.alphaBlend(
-                    Colors.white.withValues(alpha: g.highlightAlpha * 0.55),
-                    fill.withValues(alpha: g.tintAlpha + 0.22),
-                  ),
-                  fill.withValues(alpha: g.tintAlpha),
+                  fillBase.withValues(alpha: topAlpha),
+                  fillBase.withValues(alpha: midAlpha),
+                  Color.lerp(
+                    fillBase,
+                    scheme.primary,
+                    0.35,
+                  )!.withValues(alpha: bottomAlpha),
                 ],
+                stops: const [0.0, 0.45, 1.0],
               ),
             ),
           ),
         ),
-        // Specular sheen hugging the top edge.
-        Positioned(
-          top: 0,
-          left: radius * 0.6,
-          right: radius * 0.6,
-          height: 1.2,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  Colors.white.withValues(alpha: 0),
-                  Colors.white.withValues(alpha: g.highlightAlpha + 0.25),
-                  Colors.white.withValues(alpha: 0),
-                ],
+        if (g.enabled) ...[
+          // Diagonal specular reflection: a soft band of light raking
+          // across the surface, plus a narrower companion streak — the
+          // reflection that sells polished glass.
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: borderRadius,
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Colors.white.withValues(alpha: 0),
+                    Colors.white.withValues(
+                      alpha: 0.13 * g.t * reflectionStrength,
+                    ),
+                    Colors.white.withValues(
+                      alpha: 0.04 * g.t * reflectionStrength,
+                    ),
+                    Colors.white.withValues(alpha: 0),
+                    Colors.white.withValues(
+                      alpha: 0.07 * g.t * reflectionStrength,
+                    ),
+                    Colors.white.withValues(alpha: 0),
+                  ],
+                  stops: const [0.0, 0.30, 0.46, 0.62, 0.78, 1.0],
+                ),
               ),
             ),
           ),
-        ),
+          // Inner top sheen band: light pooling under the top edge.
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: radius * 1.6,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.white.withValues(alpha: g.highlightAlpha * 0.28),
+                    Colors.white.withValues(alpha: 0),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          // Specular line hugging the very top edge.
+          Positioned(
+            top: 0,
+            left: radius * 0.5,
+            right: radius * 0.5,
+            height: 1.2,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    Colors.white.withValues(alpha: 0),
+                    Colors.white.withValues(
+                      alpha: (g.highlightAlpha + 0.35).clamp(0.0, 0.9),
+                    ),
+                    Colors.white.withValues(alpha: 0),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          // Faint bottom inner glow: light refracting out of the lower edge.
+          Positioned(
+            bottom: 0,
+            left: radius * 0.7,
+            right: radius * 0.7,
+            height: 1.2,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    scheme.primary.withValues(alpha: 0),
+                    scheme.primary.withValues(alpha: 0.45 * g.t + 0.1),
+                    scheme.primary.withValues(alpha: 0),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
         Padding(padding: padding ?? EdgeInsets.zero, child: child),
       ],
     );
@@ -122,33 +237,42 @@ class Glass extends StatelessWidget {
     Widget inner = Container(
       decoration: BoxDecoration(
         borderRadius: borderRadius,
-        // Gradient border: bright specular rim top-left, quiet bottom-right.
+        // Specular rim: bright near-white top-left, quiet mid-edge,
+        // scheme-tinted refraction bottom-right.
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            Colors.white.withValues(alpha: g.borderAlpha + 0.28),
-            scheme.outlineVariant.withValues(alpha: g.borderAlpha),
-            Colors.white.withValues(alpha: g.borderAlpha * 0.35),
-          ],
-          stops: const [0.0, 0.45, 1.0],
+          colors: g.enabled
+              ? [
+                  Colors.white.withValues(
+                    alpha: (g.borderAlpha).clamp(0.0, 0.8),
+                  ),
+                  Colors.white.withValues(alpha: 0.16 + 0.14 * g.t),
+                  scheme.primary.withValues(alpha: 0.30 + 0.25 * g.t),
+                ]
+              : [
+                  scheme.outlineVariant.withValues(alpha: 0.5),
+                  scheme.outlineVariant.withValues(alpha: 0.5),
+                  scheme.outlineVariant.withValues(alpha: 0.5),
+                ],
+          stops: const [0.0, 0.5, 1.0],
         ),
         boxShadow: g.enabled
             ? [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.45),
-                  blurRadius: 24,
-                  offset: const Offset(0, 10),
+                  color: Colors.black.withValues(alpha: 0.35),
+                  blurRadius: 28,
+                  offset: const Offset(0, 12),
                 ),
                 BoxShadow(
-                  color: scheme.primary.withValues(alpha: 0.07),
-                  blurRadius: 32,
+                  color: scheme.primary.withValues(alpha: 0.10),
+                  blurRadius: 36,
                   offset: const Offset(0, 4),
                 ),
               ]
             : null,
       ),
-      padding: const EdgeInsets.all(1),
+      padding: const EdgeInsets.all(1.2),
       child: ClipRRect(borderRadius: borderRadius, child: content),
     );
 
@@ -168,12 +292,7 @@ class Glass extends StatelessWidget {
                   sigmaX: g.blurSigma,
                   sigmaY: g.blurSigma,
                 ),
-                inner: const ColorFilter.matrix(<double>[
-                  1.25, 0, 0, 0, 0, //
-                  0, 1.25, 0, 0, 0,
-                  0, 0, 1.25, 0, 0,
-                  0, 0, 0, 1, 0,
-                ]),
+                inner: const ColorFilter.matrix(_saturationMatrix),
               ),
               child: inner,
             )

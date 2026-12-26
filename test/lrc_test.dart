@@ -4,8 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('line LRC interpolates words and letters', () {
-    final lyrics = parseLrc('[00:01.00]Hello brave world\n[00:05.00]Next line',
-        trackDuration: const Duration(seconds: 9));
+    final lyrics = parseLrc(
+      '[00:01.00]Hello brave world\n[00:05.00]Next line',
+      trackDuration: const Duration(seconds: 9),
+    );
     expect(lyrics.synced, isTrue);
     expect(lyrics.lines.length, 2);
     final line = lyrics.lines.first;
@@ -21,15 +23,18 @@ void main() {
 
   test('enhanced word timestamps are honored', () {
     final lyrics = parseLrc(
-        '[00:10.00]<00:10.00>Every <00:10.60>letter <00:11.20>counts');
+      '[00:10.00]<00:10.00>Every <00:10.60>letter <00:11.20>counts',
+    );
     final words = lyrics.lines.first.words;
     expect(words[1].start, const Duration(milliseconds: 10600));
     expect(words[2].start, const Duration(milliseconds: 11200));
   });
 
   test('demo lyrics parse and cover the demo track', () {
-    final lyrics = parseLrc(demoLyricsLrc,
-        trackDuration: const Duration(seconds: 36));
+    final lyrics = parseLrc(
+      demoLyricsLrc,
+      trackDuration: const Duration(seconds: 36),
+    );
     expect(lyrics.lines.length, 9);
     expect(lyrics.lines.last.start, const Duration(milliseconds: 32500));
   });
@@ -45,5 +50,17 @@ void main() {
     expect(g.tintAlpha > lowTint, isTrue);
     g.setEnabled(false);
     expect(g.blurSigma, 0);
+  });
+
+  test('glass fill stays translucent at every preset (no grey slabs)', () {
+    final g = GlassSettings();
+    for (final preset in GlassSettings.presets) {
+      g.setPercent(preset);
+      expect(g.tintAlpha, lessThanOrEqualTo(0.16), reason: 'preset $preset');
+      expect(g.tintAlpha, greaterThan(0.04), reason: 'preset $preset');
+    }
+    g.setPercent(90); // default look must already be glassy
+    expect(g.blurSigma, greaterThan(18));
+    expect(g.borderAlpha, greaterThan(0.6));
   });
 }

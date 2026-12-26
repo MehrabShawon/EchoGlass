@@ -1043,6 +1043,7 @@ class _LyricsScreenState extends State<LyricsScreen> {
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
       child: Glass(
         radius: 28,
+        reflectionStrength: 1.5,
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1120,7 +1121,7 @@ class _LyricLineView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scale = isCurrent ? 1.0 : (distance == 1 ? 0.82 : 0.72);
-    final opacity = isCurrent ? 1.0 : (distance == 1 ? 0.55 : 0.30);
+    final opacity = isCurrent ? 1.0 : (distance == 1 ? 0.66 : 0.50);
     Widget content = Wrap(
       spacing: 9,
       runSpacing: 2,
@@ -1210,19 +1211,27 @@ class _WordView extends StatelessWidget {
       fontWeight: FontWeight.w900,
       letterSpacing: 0.2,
     );
-    if (!active && !sung) {
+    if (!active) {
+      // Past/upcoming lines: clean white; line opacity handles recession.
       return Text(
         word.text[i],
-        style: base.copyWith(color: Colors.white.withValues(alpha: 0.85)),
+        style: base.copyWith(color: Colors.white.withValues(alpha: 0.95)),
+      );
+    }
+    if (!sung && !singing) {
+      // Not yet sung in the active line: readable dim white.
+      return Text(
+        word.text[i],
+        style: base.copyWith(color: Colors.white.withValues(alpha: 0.55)),
       );
     }
     // Gradient fill sweep across the letter as it is sung.
     return ShaderMask(
       shaderCallback: (rect) => LinearGradient(
         colors: [
-          accent,
-          accent.withValues(alpha: 0.75),
-          Colors.white.withValues(alpha: 0.28),
+          Colors.white,
+          Color.lerp(Colors.white, accent, 0.45)!,
+          Colors.white.withValues(alpha: 0.55),
         ],
         stops: [0, p.clamp(0.0, 1.0), (p + 0.001).clamp(0.0, 1.0)],
       ).createShader(rect),

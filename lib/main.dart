@@ -83,9 +83,7 @@ class EchoGlassApp extends StatelessWidget {
                 ),
               ),
               chipTheme: ChipThemeData(
-                backgroundColor: scheme.surfaceContainerHigh.withValues(
-                  alpha: 0.55,
-                ),
+                backgroundColor: scheme.primary.withValues(alpha: 0.14),
                 selectedColor: scheme.secondaryContainer,
                 labelStyle: TextStyle(
                   color: scheme.onSurface,
@@ -190,6 +188,7 @@ class MiniPlayer extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
             child: Glass(
               radius: 26,
+              reflectionStrength: 1.5,
               padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
               onTap: () => Navigator.push(
                 context,

@@ -56,7 +56,7 @@ ColorScheme schemeFromSeed(Color seed) {
   final base = ColorScheme.fromSeed(
     seedColor: seed,
     brightness: Brightness.dark,
-    dynamicSchemeVariant: DynamicSchemeVariant.tonalSpot,
+    dynamicSchemeVariant: DynamicSchemeVariant.vibrant,
   );
   return base.copyWith(
     surface: Colors.black,

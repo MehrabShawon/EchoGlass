@@ -52,18 +52,21 @@ song jumps straight there.
   drift after seeks, pauses or track changes.
 
 ### 🫧 Liquid glass, your percentage
-- Real glass, not gray rectangles: backdrop blur with a saturation lift,
-  a translucent scheme-tinted fill, a specular gradient rim that catches
-  light at the top-left, an inner top sheen and a soft shadow. A dim,
-  scheme-derived ambient glow behind the UI gives the glass something to
-  refract. Long lists use the same tint/edge without per-row blur.
+- Real liquid glass (rebuilt in v1.0.3 after v1.0.2 read as grey slabs):
+  a barely-there fill (alpha ~0.06–0.16) over large saturated
+  scheme-colored backdrop blobs, so color visibly refracts through every
+  surface; backdrop blur (sigma ~22 at default) with a saturation lift;
+  diagonal specular reflection streaks across the hero card and
+  mini-player; a bright specular rim, inner top sheen, bottom inner glow
+  and soft shadow. Long lists use the same fill/rim/reflection without
+  per-row blur.
 - **On/off toggle**, preset chips at exactly
   **5% · 10% · 13% · 14% · 15% · 16% · 18% · 90% · 100%**,
   plus a fine 0–100% slider.
 - The percentage visibly scales blur, tint and shine everywhere, applies
   instantly, and is remembered across restarts.
 
-### 🎨 Material You theme, AMOLED black (v1.0.2)
+### 🎨 Material You theme, AMOLED black (v1.0.2, glass rebuilt v1.0.3)
 - The whole UI is built from a Material 3 `ColorScheme.fromSeed` — primary,
   containers, surfaces and outlines all follow one seed color. No fixed
   neon gradients. The base surface stays true `#000000` for OLED, with
@@ -185,8 +188,8 @@ ideas with credit:
 
 ## Status
 
-EchoGlass is young (v1.0.2, following v1.0.1). The code passes
-`flutter analyze` with no issues and all 43 unit tests pass (smart
+EchoGlass is young (v1.0.3, following v1.0.2 and v1.0.1). The code passes
+`flutter analyze` with no issues and all 44 unit tests pass (smart
 playlists, stats, Daily Mix, duplicates, M3U, ReplayGain, LRC,
 lyrics/glass, Material You theming). It still needs device testing —
 especially wallpaper dynamic color, the home-screen widget and

@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
-import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -340,11 +339,15 @@ class _BarsPainter extends CustomPainter {
   bool shouldRepaint(_BarsPainter old) => old.t != t || old.playing != playing;
 }
 
-/// Ambient backdrop: true-black AMOLED base with soft, scheme-derived
-/// tonal glows floating above it. This is what the liquid glass refracts —
-/// without something behind it, blur has nothing to show. Colors come from
-/// the active Material 3 scheme (primary / tertiary / secondary), kept
-/// dim and desaturated so it reads as atmosphere, not a gradient poster.
+/// Ambient backdrop: true-black AMOLED base with large, saturated,
+/// scheme-derived color blobs floating above it. This is what the liquid
+/// glass refracts — glass over plain black is invisible, so the color
+/// behind it must be unmistakable through the low-alpha fill. Colors come
+/// from the active Material 3 scheme (primary / tertiary / secondary),
+/// saturation-boosted and lightness-clamped so they stay vivid on black;
+/// when the seed follows wallpaper/palette/artwork, the blobs follow too.
+/// Blobs sit behind the header/hero (top), mid-list (left) and the
+/// mini-player (bottom) so every glass surface has color to bend.
 class GlowBackdrop extends StatelessWidget {
   final Song? song;
   final Color accent;
@@ -358,27 +361,84 @@ class GlowBackdrop extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           ColoredBox(color: scheme.surface),
-          Positioned(top: -140, left: -90, child: _orb(scheme.primary, 360)),
+          // Hero / search / header zone.
           Positioned(
-            bottom: -160,
-            right: -100,
-            child: _orb(scheme.tertiary, 400),
+            top: -160,
+            right: -120,
+            child: _orb(_vivid(scheme.primary), 520, 0.55),
           ),
-          Positioned(top: 300, right: -180, child: _orb(scheme.secondary, 320)),
+          Positioned(
+            top: 60,
+            left: -190,
+            child: _orb(_vivid(scheme.tertiary), 460, 0.45),
+          ),
+          // Mid-list zone.
+          Positioned(
+            top: 380,
+            right: -210,
+            child: _orb(_vivid(scheme.secondary), 480, 0.42),
+          ),
+          Positioned(
+            top: 620,
+            left: -170,
+            child: _orb(_vivid(scheme.primary), 440, 0.40),
+          ),
+          // Mini-player zone.
+          Positioned(
+            bottom: -190,
+            right: -90,
+            child: _orb(_vivid(scheme.tertiary), 500, 0.50),
+          ),
+          Positioned(
+            bottom: -150,
+            left: -140,
+            child: _orb(_vivid(scheme.secondary), 420, 0.38),
+          ),
+          // Gentle top/bottom darkening so white text keeps contrast
+          // over the brightest blob centers.
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0x38000000),
+                  Color(0x00000000),
+                  Color(0x00000000),
+                  Color(0x42000000),
+                ],
+                stops: [0.0, 0.25, 0.75, 1.0],
+              ),
+            ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _orb(Color color, double size) {
-    return ImageFiltered(
-      imageFilter: ImageFilter.blur(sigmaX: 90, sigmaY: 90),
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: color.withValues(alpha: 0.20),
+  /// Dark-scheme roles are pastel; push saturation up and lightness into
+  /// a vivid mid range so the blob reads as color, not grey, on black.
+  Color _vivid(Color c) {
+    final hsl = HSLColor.fromColor(c);
+    return hsl
+        .withSaturation(hsl.saturation.clamp(0.72, 1.0))
+        .withLightness(0.46)
+        .toColor();
+  }
+
+  Widget _orb(Color color, double size, double alpha) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: RadialGradient(
+          colors: [
+            color.withValues(alpha: alpha),
+            color.withValues(alpha: alpha * 0.55),
+            color.withValues(alpha: 0),
+          ],
+          stops: const [0.0, 0.55, 1.0],
         ),
       ),
     );
@@ -680,7 +740,7 @@ class SongTile extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: isCurrent ? accent : Colors.white,
+                      color: Colors.white,
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
                     ),
@@ -691,7 +751,7 @@ class SongTile extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.68),
+                      color: Colors.white.withValues(alpha: 0.78),
                       fontSize: 13.5,
                     ),
                   ),
