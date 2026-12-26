@@ -47,20 +47,23 @@ void main() {
     final lowTint = g.tintAlpha;
     g.setPercent(100);
     expect(g.blurSigma > lowBlur, isTrue);
-    expect(g.tintAlpha > lowTint, isTrue);
+    expect(g.tintAlpha < lowTint, isTrue); // higher % = clearer veil
     g.setEnabled(false);
     expect(g.blurSigma, 0);
   });
 
-  test('glass fill stays translucent at every preset (no grey slabs)', () {
+  test('glass is clear-lens dark veil at every preset (Eclipse-2 recipe)', () {
     final g = GlassSettings();
     for (final preset in GlassSettings.presets) {
       g.setPercent(preset);
-      expect(g.tintAlpha, lessThanOrEqualTo(0.16), reason: 'preset $preset');
-      expect(g.tintAlpha, greaterThan(0.04), reason: 'preset $preset');
+      // Dark translucent veil, never opaque, never invisible.
+      expect(g.tintAlpha, lessThanOrEqualTo(0.45), reason: 'preset $preset');
+      expect(g.tintAlpha, greaterThan(0.25), reason: 'preset $preset');
+      // Clear lens: light blur only, content recognisable behind glass.
+      expect(g.blurSigma, lessThanOrEqualTo(8), reason: 'preset $preset');
     }
     g.setPercent(90); // default look must already be glassy
-    expect(g.blurSigma, greaterThan(18));
-    expect(g.borderAlpha, greaterThan(0.6));
+    expect(g.blurSigma, greaterThan(5));
+    expect(g.borderAlpha, greaterThan(0.8));
   });
 }

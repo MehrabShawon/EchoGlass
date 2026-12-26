@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:just_audio/just_audio.dart';
 
@@ -10,6 +11,15 @@ import 'widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Draw behind the navigation bar so no black strip shows at the bottom.
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      systemNavigationBarColor: Colors.transparent,
+      systemNavigationBarDividerColor: Colors.transparent,
+    ),
+  );
   final controller = AppController();
   await controller.init();
   runApp(EchoGlassApp(controller));
@@ -153,18 +163,22 @@ class Shell extends StatelessWidget {
             ],
           );
         }
-        return Stack(
-          children: [
-            const Padding(
-              padding: EdgeInsets.only(bottom: 86),
-              child: SizedBox.expand(),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 86),
-              child: LibraryScreen(c),
-            ),
-            Positioned(left: 0, right: 0, bottom: 0, child: MiniPlayer(c)),
-          ],
+        return AnimatedBuilder(
+          animation: c,
+          builder: (context, _) => Stack(
+            children: [
+              // Full-screen backdrop incl. behind the floating pill and
+              // navigation bar — no black bottom border.
+              Positioned.fill(
+                child: GlowBackdrop(song: c.current, accent: accentOf(c)),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 86),
+                child: LibraryScreen(c, showBackdrop: false),
+              ),
+              Positioned(left: 0, right: 0, bottom: 0, child: MiniPlayer(c)),
+            ],
+          ),
         );
       },
     );
@@ -185,9 +199,9 @@ class MiniPlayer extends StatelessWidget {
         return SafeArea(
           top: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: Glass(
-              radius: 26,
+              radius: 999,
               reflectionStrength: 1.5,
               padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
               onTap: () => Navigator.push(

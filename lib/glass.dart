@@ -19,17 +19,17 @@ class GlassSettings extends ChangeNotifier {
   double get t => enabled ? (percent / 100).clamp(0.0, 1.0) : 0.0;
 
   /// Backdrop blur: 6 at the lowest preset, ~22 at the 90% default, 24 max.
-  double get blurSigma => enabled ? 6 + 18 * t : 0.0;
+  double get blurSigma => enabled ? 2 + 5 * t : 0.0;
 
   /// Base fill alpha. Default (90%) ≈ 0.13; never above 0.16 while enabled.
   /// When glass is off the surface goes near-solid for plain readability.
-  double get tintAlpha => enabled ? 0.05 + 0.09 * t : 0.95;
+  double get tintAlpha => enabled ? 0.44 - 0.16 * t : 0.95;
 
   /// Specular rim strength (top-left corner reaches ~0.75 at default).
-  double get borderAlpha => enabled ? 0.25 + 0.55 * t : 0.0;
+  double get borderAlpha => enabled ? 0.35 + 0.60 * t : 0.0;
 
   /// Inner top sheen strength.
-  double get highlightAlpha => enabled ? 0.10 + 0.45 * t : 0.0;
+  double get highlightAlpha => enabled ? 0.08 + 0.20 * t : 0.0;
 
   void setEnabled(bool v) {
     enabled = v;
@@ -110,12 +110,12 @@ class Glass extends StatelessWidget {
     // Fill color: white kissed with the scheme primary by default; an
     // explicit [tint] becomes a colored wash at the same low alpha.
     final fillBase = tint != null
-        ? Color.lerp(Colors.white, tint, 0.55)!
-        : Color.lerp(Colors.white, scheme.primary, 0.22)!;
-    final a = g.tintAlpha;
-    final topAlpha = g.enabled ? (a + 0.05).clamp(0.0, 0.18) : a;
-    final midAlpha = g.enabled ? a * 0.65 : a;
-    final bottomAlpha = g.enabled ? a * 0.45 : a;
+        ? Color.lerp(Colors.black, tint, 0.45)!
+        : Color.lerp(Colors.black, scheme.primary, 0.20)!;
+    final a = blur ? g.tintAlpha : (g.enabled ? 0.72 : g.tintAlpha);
+    final topAlpha = g.enabled ? (a + 0.06).clamp(0.0, 0.55) : a;
+    final midAlpha = a;
+    final bottomAlpha = g.enabled ? a * 0.82 : a;
 
     final Widget content = Stack(
       children: [
@@ -134,7 +134,7 @@ class Glass extends StatelessWidget {
                   Color.lerp(
                     fillBase,
                     scheme.primary,
-                    0.35,
+                    0.15,
                   )!.withValues(alpha: bottomAlpha),
                 ],
                 stops: const [0.0, 0.45, 1.0],
@@ -156,14 +156,14 @@ class Glass extends StatelessWidget {
                   colors: [
                     Colors.white.withValues(alpha: 0),
                     Colors.white.withValues(
-                      alpha: 0.13 * g.t * reflectionStrength,
+                      alpha: (0.14 * g.t * reflectionStrength).clamp(0.0, 0.22),
                     ),
                     Colors.white.withValues(
-                      alpha: 0.04 * g.t * reflectionStrength,
+                      alpha: 0.08 * g.t * reflectionStrength,
                     ),
                     Colors.white.withValues(alpha: 0),
                     Colors.white.withValues(
-                      alpha: 0.07 * g.t * reflectionStrength,
+                      alpha: (0.12 * g.t * reflectionStrength).clamp(0.0, 0.18),
                     ),
                     Colors.white.withValues(alpha: 0),
                   ],
@@ -177,14 +177,14 @@ class Glass extends StatelessWidget {
             top: 0,
             left: 0,
             right: 0,
-            height: radius * 1.6,
+            height: radius * 2.2,
             child: DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [
-                    Colors.white.withValues(alpha: g.highlightAlpha * 0.28),
+                    Colors.white.withValues(alpha: g.highlightAlpha * 0.85),
                     Colors.white.withValues(alpha: 0),
                   ],
                 ),
@@ -203,7 +203,7 @@ class Glass extends StatelessWidget {
                   colors: [
                     Colors.white.withValues(alpha: 0),
                     Colors.white.withValues(
-                      alpha: (g.highlightAlpha + 0.35).clamp(0.0, 0.9),
+                      alpha: (g.highlightAlpha + 0.40).clamp(0.0, 0.95),
                     ),
                     Colors.white.withValues(alpha: 0),
                   ],
@@ -222,8 +222,27 @@ class Glass extends StatelessWidget {
                 gradient: LinearGradient(
                   colors: [
                     scheme.primary.withValues(alpha: 0),
-                    scheme.primary.withValues(alpha: 0.45 * g.t + 0.1),
+                    scheme.primary.withValues(alpha: 0.55 * g.t + 0.15),
                     scheme.primary.withValues(alpha: 0),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          // Inner bottom shadow: depth where the glass meets its edge.
+          Positioned(
+            bottom: 1.5,
+            left: radius * 0.5,
+            right: radius * 0.5,
+            height: 10,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.bottomCenter,
+                  end: Alignment.topCenter,
+                  colors: [
+                    Colors.black.withValues(alpha: 0.22 * g.t),
+                    Colors.black.withValues(alpha: 0),
                   ],
                 ),
               ),
@@ -245,10 +264,10 @@ class Glass extends StatelessWidget {
           colors: g.enabled
               ? [
                   Colors.white.withValues(
-                    alpha: (g.borderAlpha).clamp(0.0, 0.8),
+                    alpha: (g.borderAlpha).clamp(0.0, 0.95),
                   ),
-                  Colors.white.withValues(alpha: 0.16 + 0.14 * g.t),
-                  scheme.primary.withValues(alpha: 0.30 + 0.25 * g.t),
+                  Colors.white.withValues(alpha: 0.22 + 0.20 * g.t),
+                  scheme.primary.withValues(alpha: 0.45 + 0.35 * g.t),
                 ]
               : [
                   scheme.outlineVariant.withValues(alpha: 0.5),
@@ -272,7 +291,7 @@ class Glass extends StatelessWidget {
               ]
             : null,
       ),
-      padding: const EdgeInsets.all(1.2),
+      padding: const EdgeInsets.all(1.5),
       child: ClipRRect(borderRadius: borderRadius, child: content),
     );
 

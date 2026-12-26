@@ -339,15 +339,11 @@ class _BarsPainter extends CustomPainter {
   bool shouldRepaint(_BarsPainter old) => old.t != t || old.playing != playing;
 }
 
-/// Ambient backdrop: true-black AMOLED base with large, saturated,
-/// scheme-derived color blobs floating above it. This is what the liquid
-/// glass refracts — glass over plain black is invisible, so the color
-/// behind it must be unmistakable through the low-alpha fill. Colors come
-/// from the active Material 3 scheme (primary / tertiary / secondary),
-/// saturation-boosted and lightness-clamped so they stay vivid on black;
-/// when the seed follows wallpaper/palette/artwork, the blobs follow too.
-/// Blobs sit behind the header/hero (top), mid-list (left) and the
-/// mini-player (bottom) so every glass surface has color to bend.
+/// Ambient backdrop, Eclipse-2 composition: calm vertical gradient,
+/// near-black at the top deepening into a scheme-tinted glow at the
+/// bottom, with a few distinct soft color shapes so floating glass has
+/// something to refract. Cards sit mostly solid on it; glass is reserved
+/// for floating elements (mini-player pill, search, header, sheets).
 class GlowBackdrop extends StatelessWidget {
   final Song? song;
   final Color accent;
@@ -356,58 +352,45 @@ class GlowBackdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final deep = _tone(scheme.primary, 0.16);
+    final deeper = _tone(scheme.tertiary, 0.10);
     return RepaintBoundary(
       child: Stack(
         fit: StackFit.expand,
         children: [
-          ColoredBox(color: scheme.surface),
-          // Hero / search / header zone.
-          Positioned(
-            top: -160,
-            right: -120,
-            child: _orb(_vivid(scheme.primary), 520, 0.55),
-          ),
-          Positioned(
-            top: 60,
-            left: -190,
-            child: _orb(_vivid(scheme.tertiary), 460, 0.45),
-          ),
-          // Mid-list zone.
-          Positioned(
-            top: 380,
-            right: -210,
-            child: _orb(_vivid(scheme.secondary), 480, 0.42),
-          ),
-          Positioned(
-            top: 620,
-            left: -170,
-            child: _orb(_vivid(scheme.primary), 440, 0.40),
-          ),
-          // Mini-player zone.
-          Positioned(
-            bottom: -190,
-            right: -90,
-            child: _orb(_vivid(scheme.tertiary), 500, 0.50),
-          ),
-          Positioned(
-            bottom: -150,
-            left: -140,
-            child: _orb(_vivid(scheme.secondary), 420, 0.38),
-          ),
-          // Gentle top/bottom darkening so white text keeps contrast
-          // over the brightest blob centers.
-          const DecoratedBox(
+          DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  Color(0x38000000),
-                  Color(0x00000000),
-                  Color(0x00000000),
-                  Color(0x42000000),
+                  const Color(0xFF050607),
+                  Color.lerp(const Color(0xFF050607), deeper, 0.55)!,
+                  deep,
                 ],
-                stops: [0.0, 0.25, 0.75, 1.0],
+                stops: const [0.0, 0.55, 1.0],
+              ),
+            ),
+          ),
+          // Distinct soft shapes (varied hue/size/place) for refraction.
+          Positioned(top: -90, right: -70, child: _orb(_vivid(scheme.primary), 300, 0.34)),
+          Positioned(top: 300, left: -130, child: _orb(_vivid(scheme.tertiary), 280, 0.26)),
+          Positioned(bottom: 120, right: -110, child: _orb(_vivid(scheme.secondary), 320, 0.30)),
+          Positioned(bottom: -80, left: -60, child: _orb(_vivid(scheme.primary), 260, 0.36)),
+          // Faint diagonal light band.
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color(0x00FFFFFF),
+                  Color(0x0DFFFFFF),
+                  Color(0x00FFFFFF),
+                  Color(0x08FFFFFF),
+                  Color(0x00FFFFFF),
+                ],
+                stops: [0.0, 0.32, 0.5, 0.78, 1.0],
               ),
             ),
           ),
@@ -416,13 +399,19 @@ class GlowBackdrop extends StatelessWidget {
     );
   }
 
-  /// Dark-scheme roles are pastel; push saturation up and lightness into
-  /// a vivid mid range so the blob reads as color, not grey, on black.
+  Color _tone(Color c, double lightness) {
+    final hsl = HSLColor.fromColor(c);
+    return hsl
+        .withSaturation(hsl.saturation.clamp(0.45, 0.85))
+        .withLightness(lightness)
+        .toColor();
+  }
+
   Color _vivid(Color c) {
     final hsl = HSLColor.fromColor(c);
     return hsl
-        .withSaturation(hsl.saturation.clamp(0.72, 1.0))
-        .withLightness(0.46)
+        .withSaturation(hsl.saturation.clamp(0.65, 1.0))
+        .withLightness(0.42)
         .toColor();
   }
 
@@ -435,7 +424,7 @@ class GlowBackdrop extends StatelessWidget {
         gradient: RadialGradient(
           colors: [
             color.withValues(alpha: alpha),
-            color.withValues(alpha: alpha * 0.55),
+            color.withValues(alpha: alpha * 0.45),
             color.withValues(alpha: 0),
           ],
           stops: const [0.0, 0.55, 1.0],

@@ -14,7 +14,11 @@ enum SortMode { title, artist, album, duration, dateAdded, plays }
 
 class LibraryScreen extends StatefulWidget {
   final AppController c;
-  const LibraryScreen(this.c, {super.key});
+
+  /// False when the shell already paints a full-screen backdrop behind
+  /// the floating mini-player (avoids a black strip at the bottom).
+  final bool showBackdrop;
+  const LibraryScreen(this.c, {super.key, this.showBackdrop = true});
 
   @override
   State<LibraryScreen> createState() => _LibraryScreenState();
@@ -95,11 +99,12 @@ class _LibraryScreenState extends State<LibraryScreen>
       builder: (context, _) {
         final accent = accentOf(c);
         return Scaffold(
-          backgroundColor: Colors.black,
+          backgroundColor: Colors.transparent,
           body: Stack(
             fit: StackFit.expand,
             children: [
-              GlowBackdrop(song: c.current, accent: accent),
+              if (widget.showBackdrop)
+                GlowBackdrop(song: c.current, accent: accent),
               SafeArea(
                 child: Column(
                   children: [
