@@ -88,6 +88,27 @@ song jumps straight there.
   3D virtualizer and loudness (Android audio effects).
 - Animated spectrum bars and a glass mini-player with progress.
 
+### ✨ Smart playlists, stats & tools (v1.0.1)
+- **Smart playlists** computed locally: Recently Added, Most Played,
+  On Repeat (last 30 days), Never Played, by decade and by genre — plus a
+  **Daily Mix** seeded by what you actually play, refreshed every day.
+- **Your Wrapped**: top songs/artists, minutes listened, current and
+  longest streaks, with a shareable summary card. All from on-device play
+  history; nothing leaves the phone.
+- **Crossfade** 0–12s (volume blend across the gapless transition) and a
+  gapless toggle in Settings. Note: this is a single-player fade blend,
+  not a true two-player overlap.
+- **Sleep timer fade-out**: volume ramps down over the final 30 seconds.
+- **Lyrics timing offset** per song (±5s slider, remembered) and an
+  in-app **LRC editor** — edits are stored inside EchoGlass only, your
+  original files are never modified.
+- **A-B repeat** and **playback bookmarks** on the now-playing screen.
+- **M3U playlist import/export**, **duplicate finder** and
+  **storage-by-folder** view (EchoGlass never deletes your files).
+- **Volume normalization trim** (ReplayGain-style preamp; per-track RG
+  tags are not read from files yet).
+- **Home-screen widget** with title/artist and prev/play-pause/next.
+
 ### 📱 Every shape and size
 - Small phones, large phones, tablets and foldables: adaptive layout with a
   two-pane library + now-playing view on wide screens, safe-area aware,
@@ -144,19 +165,24 @@ ideas with credit:
 
 ## Roadmap
 
-- Home-screen widget
-- Crossfade between tracks
-- Tag editor
-- Lyrics editor / create synced lyrics in-app
+- True two-player crossfade overlap
+- Tag editor (with backup-first file safety)
+- Per-track ReplayGain tag reading
+- Widget artwork
 - Android Auto
-- ReplayGain / volume normalization
+- Visualizer styles, karaoke duet colors, share-lyrics card
+- Online features are intentionally out of scope: EchoGlass stays
+  100% offline.
 
 ## Status
 
-EchoGlass is young (v0.1.0). The code passes `flutter analyze` with no issues
-and the lyrics/glass logic is unit-tested; the release APK builds cleanly.
-It has **not yet been device-tested** on the maintainer's Redmi K20 Pro —
-reports from real phones are very welcome in
+EchoGlass is young (v1.0.1, following the v1.0.0 release). The v1.0.1 code passes `flutter analyze`
+with no issues and all 35 unit tests pass (smart playlists, stats,
+Daily Mix, duplicates, M3U, ReplayGain, LRC, lyrics/glass). It still
+needs an APK build pass and device testing — especially the
+home-screen widget and crossfade. It has **not yet been device-tested**
+on the maintainer's Redmi K20 Pro — reports from real phones are very
+welcome in
 [Issues](https://github.com/MehrabShawon/EchoGlass/issues).
 
 ## Contributing

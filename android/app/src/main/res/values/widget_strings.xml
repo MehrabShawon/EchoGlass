@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="echoglass_widget_label">EchoGlass</string>
+    <string name="echoglass_widget_description">Now playing with playback controls</string>
+    <string name="echoglass_widget_artwork">Album artwork</string>
+    <string name="echoglass_widget_previous">Previous track</string>
+    <string name="echoglass_widget_play_pause">Play or pause</string>
+    <string name="echoglass_widget_next">Next track</string>
+</resources>
