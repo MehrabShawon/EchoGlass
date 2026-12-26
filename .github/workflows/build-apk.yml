@@ -26,14 +26,12 @@ jobs:
         with:
           channel: stable
           cache: true
-      - name: Decode release keystore
+      - name: Decrypt release keystore
         env:
-          KEYSTORE_BASE64: ${{ secrets.ECHOGLASS_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ECHOGLASS_KEYSTORE_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/echoglass-release.jks"
-            echo "KEYSTORE_PATH=$RUNNER_TEMP/echoglass-release.jks" >> "$GITHUB_ENV"
-          fi
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in .github/signing/echoglass-release.jks.enc -out "$RUNNER_TEMP/echoglass-release.jks" -pass pass:"$KEYSTORE_PASSWORD"
+          echo "KEYSTORE_PATH=$RUNNER_TEMP/echoglass-release.jks" >> "$GITHUB_ENV"
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
