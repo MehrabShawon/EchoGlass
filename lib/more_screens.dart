@@ -480,15 +480,7 @@ class SettingsScreen extends StatelessWidget {
                     Container(
                       height: 150,
                       decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [
-                            c.scheme.primaryContainer,
-                            c.scheme.surfaceContainerHigh,
-                            c.scheme.tertiaryContainer,
-                          ],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
+                        color: c.scheme.surfaceContainer,
                       ),
                     ),
                     Positioned.fill(
@@ -859,7 +851,7 @@ class SettingsScreen extends StatelessWidget {
                     ListTile(
                       leading: Icon(Icons.info_outline_rounded, color: accent),
                       title: const Text(
-                        'EchoGlass v1.0.4',
+                        'EchoGlass v1.0.5',
                         style: TextStyle(color: Colors.white),
                       ),
                       subtitle: Text(

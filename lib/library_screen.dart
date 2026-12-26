@@ -6,6 +6,7 @@ import 'controller.dart';
 import 'feature_screens.dart';
 import 'glass.dart';
 import 'models.dart';
+import 'motion.dart';
 import 'more_screens.dart';
 import 'player_screen.dart';
 import 'widgets.dart';
@@ -114,7 +115,9 @@ class _LibraryScreenState extends State<LibraryScreen>
                       controller: _tabs,
                       isScrollable: true,
                       tabAlignment: TabAlignment.start,
-                      labelColor: c.scheme.onSecondaryContainer,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 18),
+                      labelColor: Colors.white,
                       unselectedLabelColor: c.scheme.onSurfaceVariant
                           .withValues(alpha: 0.75),
                       indicator: BoxDecoration(
@@ -147,12 +150,36 @@ class _LibraryScreenState extends State<LibraryScreen>
                           : TabBarView(
                               controller: _tabs,
                               children: [
-                                _homeTab(context),
-                                _songsTab(context, _filtered),
-                                _albumsTab(context),
-                                _artistsTab(context),
-                                _foldersTab(context),
-                                _playlistsTab(context),
+                                TabPage(
+                                  controller: _tabs,
+                                  index: 0,
+                                  child: _homeTab(context),
+                                ),
+                                TabPage(
+                                  controller: _tabs,
+                                  index: 1,
+                                  child: _songsTab(context, _filtered),
+                                ),
+                                TabPage(
+                                  controller: _tabs,
+                                  index: 2,
+                                  child: _albumsTab(context),
+                                ),
+                                TabPage(
+                                  controller: _tabs,
+                                  index: 3,
+                                  child: _artistsTab(context),
+                                ),
+                                TabPage(
+                                  controller: _tabs,
+                                  index: 4,
+                                  child: _foldersTab(context),
+                                ),
+                                TabPage(
+                                  controller: _tabs,
+                                  index: 5,
+                                  child: _playlistsTab(context),
+                                ),
                               ],
                             ),
                     ),
@@ -208,6 +235,7 @@ class _LibraryScreenState extends State<LibraryScreen>
           ),
           Glass(
             radius: 18,
+            reflectionStrength: 0.3,
             child: IconButton(
               icon: const Icon(Icons.shuffle_rounded, color: Colors.white),
               tooltip: 'Shuffle all',
@@ -220,6 +248,7 @@ class _LibraryScreenState extends State<LibraryScreen>
           const SizedBox(width: 8),
           Glass(
             radius: 18,
+            reflectionStrength: 0.3,
             child: IconButton(
               icon: const Icon(Icons.settings_rounded, color: Colors.white),
               tooltip: 'Settings',
@@ -242,17 +271,36 @@ class _LibraryScreenState extends State<LibraryScreen>
           Expanded(
             child: Glass(
               radius: 999,
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: TextField(
-                onChanged: (v) => setState(() => _query = v),
-                style: const TextStyle(color: Colors.white, fontSize: 16),
-                decoration: InputDecoration(
-                  border: InputBorder.none,
-                  hintText: 'Search songs, artists, albums…',
-                  hintStyle: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.55),
+              reflectionStrength: 0.4,
+              child: SizedBox(
+                height: 56,
+                child: TextField(
+                  onChanged: (v) => setState(() => _query = v),
+                  textAlignVertical: TextAlignVertical.center,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    height: 1.0,
                   ),
-                  prefixIcon: Icon(Icons.search_rounded, color: accent),
+                  decoration: InputDecoration(
+                    border: InputBorder.none,
+                    isCollapsed: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 18,
+                    ),
+                    hintText: 'Search songs, artists, albums…',
+                    hintStyle: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.55),
+                      fontSize: 16,
+                      height: 1.0,
+                    ),
+                    prefixIcon: Icon(Icons.search_rounded, color: accent),
+                    prefixIconConstraints: const BoxConstraints(
+                      minWidth: 52,
+                      minHeight: 56,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -260,6 +308,7 @@ class _LibraryScreenState extends State<LibraryScreen>
           const SizedBox(width: 8),
           Glass(
             radius: 999,
+            reflectionStrength: 0.3,
             child: PopupMenuButton<SortMode>(
               icon: const Icon(Icons.sort_rounded, color: Colors.white),
               tooltip: 'Sort',
@@ -348,137 +397,159 @@ class _LibraryScreenState extends State<LibraryScreen>
               style: const TextStyle(color: Colors.redAccent),
             ),
           ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-          child: Glass(
-            radius: 28,
-            reflectionStrength: 1.5,
-            padding: const EdgeInsets.all(18),
+        Entrance(
+          index: 0,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            child: Glass(
+              radius: 28,
+              reflectionStrength: 1.5,
+              padding: const EdgeInsets.all(18),
+              child: Row(
+                children: [
+                  Artwork(c, demoSong, size: 64, radius: 20),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Try letter-synced lyrics',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        Text(
+                          'Demo track included — every letter lights up in time. Tap any letter to jump there.',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.78),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  FilledButton.icon(
+                    onPressed: () async {
+                      await c.playQueue([demoSong], 0);
+                      if (context.mounted) {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => LyricsScreen(c)),
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.lyrics_rounded),
+                    label: const Text('Lyrics'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        Entrance(
+          index: 1,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
             child: Row(
               children: [
-                Artwork(c, demoSong, size: 64, radius: 20),
-                const SizedBox(width: 14),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Try letter-synced lyrics',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w900,
-                        ),
+                  child: Glass(
+                    radius: 22,
+                    padding: const EdgeInsets.all(14),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => SmartPlaylistsScreen(c),
                       ),
-                      Text(
-                        'Demo track included — every letter lights up in time. Tap any letter to jump there.',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.78),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(Icons.auto_awesome_rounded, color: accent),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Smart playlists',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
-                      ),
-                    ],
+                        Text(
+                          'Daily Mix, On Repeat & more',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.68),
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-                FilledButton.icon(
-                  onPressed: () async {
-                    await c.playQueue([demoSong], 0);
-                    if (context.mounted) {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => LyricsScreen(c)),
-                      );
-                    }
-                  },
-                  icon: const Icon(Icons.lyrics_rounded),
-                  label: const Text('Lyrics'),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Glass(
+                    radius: 22,
+                    padding: const EdgeInsets.all(14),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => StatsScreen(c)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(Icons.bar_chart_rounded, color: accent),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Your Wrapped',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Text(
+                          'Stats, streaks & top songs',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.68),
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ],
             ),
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
-          child: Row(
-            children: [
-              Expanded(
-                child: Glass(
-                  radius: 22,
-                  padding: const EdgeInsets.all(14),
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => SmartPlaylistsScreen(c)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(Icons.auto_awesome_rounded, color: accent),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Smart playlists',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      Text(
-                        'Daily Mix, On Repeat & more',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.68),
-                          fontSize: 12.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Glass(
-                  radius: 22,
-                  padding: const EdgeInsets.all(14),
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => StatsScreen(c)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(Icons.bar_chart_rounded, color: accent),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Your Wrapped',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      Text(
-                        'Stats, streaks & top songs',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.68),
-                          fontSize: 12.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+        Entrance(
+          index: 2,
+          child: _section(
+            context,
+            'Recently played',
+            c.recentSongs,
+            Icons.history_rounded,
           ),
         ),
-        _section(
-          context,
-          'Recently played',
-          c.recentSongs,
-          Icons.history_rounded,
+        Entrance(
+          index: 3,
+          child: _section(
+            context,
+            'Most played',
+            c.mostPlayed,
+            Icons.trending_up_rounded,
+          ),
         ),
-        _section(
-          context,
-          'Most played',
-          c.mostPlayed,
-          Icons.trending_up_rounded,
+        Entrance(
+          index: 4,
+          child: _section(
+            context,
+            'Favorites',
+            c.favoriteSongs,
+            Icons.favorite_rounded,
+          ),
         ),
-        _section(context, 'Favorites', c.favoriteSongs, Icons.favorite_rounded),
         if (c.recentSongs.isEmpty &&
             c.mostPlayed.isEmpty &&
             c.favoriteSongs.isEmpty)

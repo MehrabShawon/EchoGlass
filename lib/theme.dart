@@ -63,22 +63,13 @@ ColorScheme schemeFromSeed(Color seed) {
     surfaceDim: Colors.black,
     // Keep tonal containers but pull them toward black for AMOLED depth.
     surfaceContainerLowest: Colors.black,
-    surfaceContainerLow: Color.alphaBlend(
-      base.primary.withValues(alpha: 0.04),
-      const Color(0xFF0A0A0C),
-    ),
-    surfaceContainer: Color.alphaBlend(
-      base.primary.withValues(alpha: 0.07),
-      const Color(0xFF101014),
-    ),
-    surfaceContainerHigh: Color.alphaBlend(
-      base.primary.withValues(alpha: 0.10),
-      const Color(0xFF16161C),
-    ),
-    surfaceContainerHighest: Color.alphaBlend(
-      base.primary.withValues(alpha: 0.13),
-      const Color(0xFF1C1C24),
-    ),
+    // Neutral tonal containers — accent lives on small elements only.
+    surfaceContainerLow: const Color(0xFF0A0A0C),
+    surfaceContainer: const Color(0xFF101013),
+    surfaceContainerHigh: const Color(0xFF16171B),
+    surfaceContainerHighest: const Color(0xFF1E1F24),
+    secondaryContainer: const Color(0xFF26282E),
+    onSecondaryContainer: Colors.white,
   );
 }
 

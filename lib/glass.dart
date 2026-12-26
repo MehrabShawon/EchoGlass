@@ -55,9 +55,9 @@ class GlassScope extends InheritedNotifier<GlassSettings> {
 /// Saturation-boost matrix (s = 1.45) applied to the backdrop before blur,
 /// so colors behind the glass look richer through it, like real refraction.
 const _saturationMatrix = <double>[
-  1.304, -0.196, -0.063, 0, 0, //
-  -0.091, 1.392, -0.063, 0, 0,
-  -0.091, -0.196, 1.437, 0, 0,
+  1.081, -0.056, -0.018, 0, 0, //
+  -0.026, 1.104, -0.018, 0, 0,
+  -0.026, -0.056, 1.116, 0, 0,
   0, 0, 0, 1, 0,
 ];
 
@@ -109,9 +109,20 @@ class Glass extends StatelessWidget {
 
     // Fill color: white kissed with the scheme primary by default; an
     // explicit [tint] becomes a colored wash at the same low alpha.
-    final fillBase = tint != null
-        ? Color.lerp(Colors.black, tint, 0.45)!
-        : Color.lerp(Colors.black, scheme.primary, 0.20)!;
+    // NEUTRAL dark fill only — a scheme-tinted veil painted the whole UI
+    // teal in v1.0.4. [tint] nudges lightness; its hue is discarded.
+    final fillBase = tint == null
+        ? const Color(0xFF101114)
+        : Color.lerp(
+            const Color(0xFF0C0D0F),
+            const Color(0xFF1B1C20),
+            HSLColor.fromColor(tint!).lightness.clamp(0.0, 1.0),
+          )!;
+    // Small surfaces (icon buttons): quieter rim, no white corner bleed.
+    final rimScale = radius < 24 ? 0.5 : 1.0;
+    // Small squircles (icon buttons): rim only. Diagonal streak + sheen
+    // band + specular line pooled white inside them (v1.0.4 bleed).
+    final small = radius < 28;
     final a = blur ? g.tintAlpha : (g.enabled ? 0.72 : g.tintAlpha);
     final topAlpha = g.enabled ? (a + 0.06).clamp(0.0, 0.55) : a;
     final midAlpha = a;
@@ -131,18 +142,14 @@ class Glass extends StatelessWidget {
                 colors: [
                   fillBase.withValues(alpha: topAlpha),
                   fillBase.withValues(alpha: midAlpha),
-                  Color.lerp(
-                    fillBase,
-                    scheme.primary,
-                    0.15,
-                  )!.withValues(alpha: bottomAlpha),
+                  fillBase.withValues(alpha: bottomAlpha),
                 ],
                 stops: const [0.0, 0.45, 1.0],
               ),
             ),
           ),
         ),
-        if (g.enabled) ...[
+        if (g.enabled && !small) ...[
           // Diagonal specular reflection: a soft band of light raking
           // across the surface, plus a narrower companion streak — the
           // reflection that sells polished glass.
@@ -221,9 +228,9 @@ class Glass extends StatelessWidget {
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: [
-                    scheme.primary.withValues(alpha: 0),
-                    scheme.primary.withValues(alpha: 0.55 * g.t + 0.15),
-                    scheme.primary.withValues(alpha: 0),
+                    Colors.white.withValues(alpha: 0),
+                    Colors.white.withValues(alpha: 0.30 * g.t + 0.08),
+                    Colors.white.withValues(alpha: 0),
                   ],
                 ),
               ),
@@ -264,10 +271,14 @@ class Glass extends StatelessWidget {
           colors: g.enabled
               ? [
                   Colors.white.withValues(
-                    alpha: (g.borderAlpha).clamp(0.0, 0.95),
+                    alpha: (g.borderAlpha * rimScale).clamp(0.0, 0.95),
                   ),
-                  Colors.white.withValues(alpha: 0.22 + 0.20 * g.t),
-                  scheme.primary.withValues(alpha: 0.45 + 0.35 * g.t),
+                  Colors.white.withValues(
+                    alpha: (0.22 + 0.20 * g.t) * rimScale,
+                  ),
+                  Colors.white.withValues(
+                    alpha: (0.38 + 0.30 * g.t) * rimScale,
+                  ),
                 ]
               : [
                   scheme.outlineVariant.withValues(alpha: 0.5),
@@ -278,21 +289,25 @@ class Glass extends StatelessWidget {
         ),
         boxShadow: g.enabled
             ? [
+                // One soft shadow only: no colored glow, no hard backing
+                // shape peeking behind floating surfaces.
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.35),
-                  blurRadius: 28,
-                  offset: const Offset(0, 12),
-                ),
-                BoxShadow(
-                  color: scheme.primary.withValues(alpha: 0.10),
-                  blurRadius: 36,
-                  offset: const Offset(0, 4),
+                  color: Colors.black.withValues(alpha: 0.28),
+                  blurRadius: 18,
+                  offset: const Offset(0, 6),
                 ),
               ]
             : null,
       ),
       padding: const EdgeInsets.all(1.5),
-      child: ClipRRect(borderRadius: borderRadius, child: content),
+      child: ClipRRect(
+        // Inner radius shrinks by the rim inset, else corners bleed.
+        borderRadius: BorderRadius.circular(
+          (radius - 1.5).clamp(0.0, double.infinity),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: content,
+      ),
     );
 
     if (onTap != null) {

@@ -10,7 +10,8 @@ class LyricWord {
   Duration letterStart(int i) {
     if (text.isEmpty) return start;
     final span = end - start;
-    return start + Duration(microseconds: span.inMicroseconds * i ~/ text.length);
+    return start +
+        Duration(microseconds: span.inMicroseconds * i ~/ text.length);
   }
 
   Duration letterEnd(int i) {
@@ -89,8 +90,16 @@ Lyrics parseLrc(String raw, {Duration? trackDuration, String source = ''}) {
     if (plain.isEmpty) return Lyrics(const [], synced: false, source: source);
     // Unsynced lyrics: show as lines, no karaoke timing.
     final lines = plain
-        .map((t) => LyricLine(Duration.zero, Duration.zero,
-            t.split(RegExp(r'\s+')).map((w) => LyricWord(w, Duration.zero, Duration.zero)).toList()))
+        .map(
+          (t) => LyricLine(
+            Duration.zero,
+            Duration.zero,
+            t
+                .split(RegExp(r'\s+'))
+                .map((w) => LyricWord(w, Duration.zero, Duration.zero))
+                .toList(),
+          ),
+        )
         .toList();
     return Lyrics(lines, synced: false, source: source);
   }
@@ -102,8 +111,8 @@ Lyrics parseLrc(String raw, {Duration? trackDuration, String source = ''}) {
     final nextStart = i + 1 < rawLines.length
         ? rawLines[i + 1].$1
         : (trackDuration != null && trackDuration > start
-            ? trackDuration
-            : start + const Duration(seconds: 4));
+              ? trackDuration
+              : start + const Duration(seconds: 4));
     // A line's singing usually ends before the next line starts; cap the
     // interpolation window so letters don't crawl across long gaps.
     var end = nextStart;
@@ -116,14 +125,20 @@ Lyrics parseLrc(String raw, {Duration? trackDuration, String source = ''}) {
 }
 
 List<LyricWord> _wordsFor(
-    String text, Duration start, Duration end, RegExp wordTag) {
+  String text,
+  Duration start,
+  Duration end,
+  RegExp wordTag,
+) {
   final matches = wordTag.allMatches(text).toList();
   if (matches.isNotEmpty) {
     // Enhanced karaoke: each <ts> begins a word.
     final words = <LyricWord>[];
     for (var i = 0; i < matches.length; i++) {
       final wStart = _parseTs(matches[i].group(1)!) ?? start;
-      final segEnd = i + 1 < matches.length ? matches[i + 1].start : text.length;
+      final segEnd = i + 1 < matches.length
+          ? matches[i + 1].start
+          : text.length;
       final wText = text.substring(matches[i].end, segEnd).trim();
       final wEnd = i + 1 < matches.length
           ? (_parseTs(matches[i + 1].group(1)!) ?? end)

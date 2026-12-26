@@ -328,14 +328,7 @@ class StatsScreen extends StatelessWidget {
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(28),
-                  gradient: LinearGradient(
-                    colors: [
-                      c.scheme.primaryContainer,
-                      c.scheme.tertiaryContainer,
-                    ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
+                  color: c.scheme.surfaceContainerHigh,
                   border: Border.all(
                     color: Colors.white.withValues(alpha: 0.16),
                   ),

@@ -301,26 +301,15 @@ class NowPlayingScreen extends StatelessWidget {
                       height: 74,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        gradient: LinearGradient(
-                          colors: [accent, c.scheme.tertiary],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: accent.withValues(alpha: 0.55),
-                            blurRadius: 26,
-                            offset: const Offset(0, 8),
-                          ),
-                        ],
+                        color: accent,
                       ),
                       child: IconButton(
                         icon: loading
-                            ? const SizedBox(
+                            ? SizedBox(
                                 width: 30,
                                 height: 30,
                                 child: CircularProgressIndicator(
-                                  color: Colors.white,
+                                  color: c.scheme.onPrimary,
                                   strokeWidth: 3,
                                 ),
                               )
@@ -328,7 +317,7 @@ class NowPlayingScreen extends StatelessWidget {
                                 playing
                                     ? Icons.pause_rounded
                                     : Icons.play_arrow_rounded,
-                                color: Colors.white,
+                                color: c.scheme.onPrimary,
                                 size: 42,
                               ),
                         onPressed: c.togglePlay,
@@ -1141,10 +1130,11 @@ class _LyricLineView extends StatelessWidget {
     return GestureDetector(
       onTap: () => onSeek(line.start),
       child: AnimatedOpacity(
-        duration: const Duration(milliseconds: 320),
+        duration: const Duration(milliseconds: 420),
+        curve: Curves.easeOutCubic,
         opacity: opacity,
         child: AnimatedScale(
-          duration: const Duration(milliseconds: 380),
+          duration: const Duration(milliseconds: 460),
           curve: Curves.easeOutBack,
           scale: scale,
           alignment: Alignment.centerLeft,
@@ -1225,32 +1215,16 @@ class _WordView extends StatelessWidget {
         style: base.copyWith(color: Colors.white.withValues(alpha: 0.55)),
       );
     }
-    // Gradient fill sweep across the letter as it is sung.
-    return ShaderMask(
-      shaderCallback: (rect) => LinearGradient(
-        colors: [
-          Colors.white,
-          Color.lerp(Colors.white, accent, 0.45)!,
-          Colors.white.withValues(alpha: 0.55),
-        ],
-        stops: [0, p.clamp(0.0, 1.0), (p + 0.001).clamp(0.0, 1.0)],
-      ).createShader(rect),
-      blendMode: BlendMode.srcIn,
-      child: Transform.scale(
-        scale: singing ? 1.14 : 1.0,
-        child: Text(
-          word.text[i],
-          style: base.copyWith(
-            color: Colors.white,
-            shadows: singing || sung
-                ? [
-                    Shadow(
-                      color: accent.withValues(alpha: 0.85),
-                      blurRadius: 16,
-                    ),
-                  ]
-                : null,
-          ),
+    // Solid sung letter (no gradient sweep).
+    return Transform.scale(
+      scale: singing ? 1.14 : 1.0,
+      child: Text(
+        word.text[i],
+        style: base.copyWith(
+          color: Colors.white,
+          shadows: singing || sung
+              ? [Shadow(color: accent.withValues(alpha: 0.85), blurRadius: 16)]
+              : null,
         ),
       ),
     );

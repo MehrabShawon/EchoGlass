@@ -6,6 +6,7 @@ import 'controller.dart';
 import 'glass.dart';
 import 'library_screen.dart';
 import 'models.dart';
+import 'motion.dart';
 import 'player_screen.dart';
 import 'widgets.dart';
 
@@ -173,7 +174,7 @@ class Shell extends StatelessWidget {
                 child: GlowBackdrop(song: c.current, accent: accentOf(c)),
               ),
               Padding(
-                padding: const EdgeInsets.only(bottom: 86),
+                padding: const EdgeInsets.only(bottom: 118),
                 child: LibraryScreen(c, showBackdrop: false),
               ),
               Positioned(left: 0, right: 0, bottom: 0, child: MiniPlayer(c)),
@@ -201,13 +202,11 @@ class MiniPlayer extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: Glass(
-              radius: 999,
-              reflectionStrength: 1.5,
+              radius: 36,
+              reflectionStrength: 1.2,
               padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => NowPlayingScreen(c)),
-              ),
+              onTap: () =>
+                  Navigator.push(context, expandRoute(NowPlayingScreen(c))),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -221,12 +220,7 @@ class MiniPlayer extends StatelessWidget {
                           height: 50,
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(15),
-                            gradient: LinearGradient(
-                              colors: [
-                                c.scheme.primaryContainer,
-                                c.scheme.tertiaryContainer,
-                              ],
-                            ),
+                            color: c.scheme.surfaceContainerHigh,
                           ),
                           child: const Icon(
                             Icons.music_note_rounded,
@@ -270,7 +264,7 @@ class MiniPlayer extends StatelessWidget {
                         tooltip: 'Lyrics',
                         onPressed: () => Navigator.push(
                           context,
-                          MaterialPageRoute(builder: (_) => LyricsScreen(c)),
+                          expandRoute(LyricsScreen(c)),
                         ),
                       ),
                       StreamBuilder<PlayerState>(

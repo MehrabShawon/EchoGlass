@@ -34,16 +34,9 @@ class Artwork extends StatelessWidget {
       builder: (context, snap) {
         final bytes = snap.data;
         final scheme = Theme.of(context).colorScheme;
-        final containers = [
-          (scheme.primaryContainer, scheme.onPrimaryContainer),
-          (scheme.secondaryContainer, scheme.onSecondaryContainer),
-          (scheme.tertiaryContainer, scheme.onTertiaryContainer),
-        ];
-        var hash = 0;
-        for (final ch in (song.album + song.artist).codeUnits) {
-          hash = (hash * 31 + ch) & 0x7fffffff;
-        }
-        final (bg, fg) = containers[hash % containers.length];
+        // Neutral dark tonal placeholder, solid accent glyph — no teal slab.
+        final bg = scheme.surfaceContainerHigh;
+        final fg = scheme.primary;
         return Container(
           width: size,
           height: size,
@@ -63,11 +56,7 @@ class Artwork extends StatelessWidget {
                   gaplessPlayback: true,
                   cacheWidth: (size * 2).round(),
                 )
-              : Icon(
-                  Icons.music_note_rounded,
-                  color: fg.withValues(alpha: 0.92),
-                  size: size * 0.48,
-                ),
+              : Icon(Icons.music_note_rounded, color: fg, size: size * 0.34),
         );
       },
     );
@@ -318,13 +307,7 @@ class _BarsPainter extends CustomPainter {
                             math.cos(t * math.pi * 2.3 + i * 0.37)))
           : 0.14;
       final h = size.height * wave.clamp(0.08, 1.0);
-      final color = Color.lerp(accent, Colors.white, (i / bars) * 0.45)!;
-      final paint = Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.bottomCenter,
-          end: Alignment.topCenter,
-          colors: [color.withValues(alpha: 0.25), color],
-        ).createShader(Rect.fromLTWH(i * bw, size.height - h, bw * 0.55, h));
+      final paint = Paint()..color = accent.withValues(alpha: 0.9);
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           Rect.fromLTWH(i * bw + bw * 0.22, size.height - h, bw * 0.55, h),
@@ -352,8 +335,8 @@ class GlowBackdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final deep = _tone(scheme.primary, 0.16);
-    final deeper = _tone(scheme.tertiary, 0.10);
+    // Mostly dark NEUTRAL; scheme whispers only at the very bottom.
+    final deep = _tone(scheme.primary, 0.09);
     return RepaintBoundary(
       child: Stack(
         fit: StackFit.expand,
@@ -365,18 +348,29 @@ class GlowBackdrop extends StatelessWidget {
                 end: Alignment.bottomCenter,
                 colors: [
                   const Color(0xFF050607),
-                  Color.lerp(const Color(0xFF050607), deeper, 0.55)!,
+                  const Color(0xFF090A0C),
                   deep,
                 ],
-                stops: const [0.0, 0.55, 1.0],
+                stops: const [0.0, 0.72, 1.0],
               ),
             ),
           ),
           // Distinct soft shapes (varied hue/size/place) for refraction.
-          Positioned(top: -90, right: -70, child: _orb(_vivid(scheme.primary), 300, 0.34)),
-          Positioned(top: 300, left: -130, child: _orb(_vivid(scheme.tertiary), 280, 0.26)),
-          Positioned(bottom: 120, right: -110, child: _orb(_vivid(scheme.secondary), 320, 0.30)),
-          Positioned(bottom: -80, left: -60, child: _orb(_vivid(scheme.primary), 260, 0.36)),
+          Positioned(
+            top: -120,
+            right: -90,
+            child: _orb(_vivid(scheme.primary), 280, 0.07),
+          ),
+          Positioned(
+            bottom: 90,
+            right: -120,
+            child: _orb(_vivid(scheme.secondary), 320, 0.12),
+          ),
+          Positioned(
+            bottom: -100,
+            left: -70,
+            child: _orb(_vivid(scheme.primary), 280, 0.14),
+          ),
           // Faint diagonal light band.
           const DecoratedBox(
             decoration: BoxDecoration(
@@ -402,7 +396,7 @@ class GlowBackdrop extends StatelessWidget {
   Color _tone(Color c, double lightness) {
     final hsl = HSLColor.fromColor(c);
     return hsl
-        .withSaturation(hsl.saturation.clamp(0.45, 0.85))
+        .withSaturation(hsl.saturation.clamp(0.15, 0.35))
         .withLightness(lightness)
         .toColor();
   }
@@ -410,8 +404,8 @@ class GlowBackdrop extends StatelessWidget {
   Color _vivid(Color c) {
     final hsl = HSLColor.fromColor(c);
     return hsl
-        .withSaturation(hsl.saturation.clamp(0.65, 1.0))
-        .withLightness(0.42)
+        .withSaturation(hsl.saturation.clamp(0.25, 0.45))
+        .withLightness(0.34)
         .toColor();
   }
 
