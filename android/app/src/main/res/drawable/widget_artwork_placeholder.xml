@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Placeholder shown until Flutter sends an artworkPath via updateWidget:
+     rounded purple tile with a white music note. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp"
+    android:height="64dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+    <path
+        android:fillColor="#4A3A8C"
+        android:pathData="M16,0h32a16,16 0,0 1,16 16v32a16,16 0,0 1,-16 16H16A16,16 0,0 1,0 48V16A16,16 0,0 1,16 0z" />
+    <group
+        android:scaleX="2"
+        android:scaleY="2"
+        android:translateX="8"
+        android:translateY="8">
+        <path
+            android:fillColor="#E6FFFFFF"
+            android:pathData="M12,3v10.55c-0.59,-0.34 -1.27,-0.55 -2,-0.55 -2.21,0 -4,1.79 -4,4s1.79,4 4,4 4,-1.79 4,-4V7h4V3h-6z" />
+    </group>
+</vector>
