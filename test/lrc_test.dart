@@ -57,8 +57,8 @@ void main() {
     for (final preset in GlassSettings.presets) {
       g.setPercent(preset);
       // Dark translucent veil, never opaque, never invisible.
-      expect(g.tintAlpha, lessThanOrEqualTo(0.45), reason: 'preset $preset');
-      expect(g.tintAlpha, greaterThan(0.25), reason: 'preset $preset');
+      expect(g.tintAlpha, lessThanOrEqualTo(0.21), reason: 'preset $preset');
+      expect(g.tintAlpha, greaterThan(0.08), reason: 'preset $preset');
       // Clear lens: light blur only, content recognisable behind glass.
       expect(g.blurSigma, lessThanOrEqualTo(8), reason: 'preset $preset');
     }

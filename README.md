@@ -52,16 +52,18 @@ song jumps straight there.
   drift after seeks, pauses or track changes.
 
 ### 🫧 Liquid glass, your percentage
-- Real liquid glass (rebuilt in v1.0.4 following the Eclipse-2 reference,
-  neutralised in v1.0.5 after a scheme-tinted veil painted the UI teal):
-  clear-lens NEUTRAL glass — very light backdrop blur (sigma ~6.5 at
-  default, content stays recognisable behind floating surfaces), a dark
-  neutral veil (alpha ~0.30, black/white family only), bright white
-  specular rim, top sheen and one soft shadow. Glass is reserved for
-  floating elements (mini-player pill, search, header buttons, sheets)
-  over a mostly dark-neutral backdrop with only a whisper of scheme
-  color at the very bottom; cards/rows are solid dark neutral tonal and
-  accent color lives on small elements (play/Lyrics buttons, icons).
+- Real liquid glass (v1.0.6): glass over plain black reads as grey
+  shapes, so the backdrop is a rich seed-colour field — deep saturated
+  gradient plus large soft primary/tertiary/secondary orbs, visible in
+  the gaps between cards. Floating elements (mini-player pill, search,
+  header buttons) are near-clear NEUTRAL lenses (veil alpha ~0.10) with
+  a fragment-shader refraction pass (`assets/shaders/liquid_glass.frag`:
+  SDF edge bend, chromatic split, specular rim; Impeller, blur fallback)
+  so colour and scrolling content visibly bend through them. The pill
+  floats over full-height scrolling content — no solid strip behind it.
+  Cards/rows stay neutral dark semi-solid; accent colour lives on small
+  elements (play/Lyrics buttons, icons). Solid MD3 colours, no icon
+  gradients.
 - **Motion (v1.0.5)**: Eclipse-2-style tab/page transitions (shared-axis
   fade-through with slide+scale, sliding pill indicator), staggered home
   card entrances, hero-like mini-player expand to the player, smooth
@@ -73,7 +75,7 @@ song jumps straight there.
 - The percentage visibly scales blur, tint and shine everywhere, applies
   instantly, and is remembered across restarts.
 
-### 🎨 Material You theme, AMOLED black (v1.0.2, glass rebuilt v1.0.5)
+### 🎨 Material You theme, AMOLED black (v1.0.2, glass rebuilt v1.0.6)
 - The whole UI is built from a Material 3 `ColorScheme.fromSeed` — primary,
   containers, surfaces and outlines all follow one seed color. No fixed
   neon gradients. The base surface stays true `#000000` for OLED, with
@@ -195,7 +197,7 @@ ideas with credit:
 
 ## Status
 
-EchoGlass is young (v1.0.5, following v1.0.4, v1.0.3, v1.0.2 and v1.0.1). The code passes
+EchoGlass is young (v1.0.6, following v1.0.5, v1.0.4, v1.0.3, v1.0.2 and v1.0.1). The code passes
 `flutter analyze` with no issues and all 44 unit tests pass (smart
 playlists, stats, Daily Mix, duplicates, M3U, ReplayGain, LRC,
 lyrics/glass, Material You theming). It still needs device testing —

@@ -335,8 +335,10 @@ class GlowBackdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    // Mostly dark NEUTRAL; scheme whispers only at the very bottom.
-    final deep = _tone(scheme.primary, 0.09);
+    // Rich seed colour field: glass over plain black reads as grey shapes,
+    // so the backdrop itself carries deep saturated colour — visible in
+    // the gaps between cards and refracting through floating glass.
+    // Cards stay neutral semi-solid on top, keeping the UI calm.
     return RepaintBoundary(
       child: Stack(
         fit: StackFit.expand,
@@ -347,44 +349,56 @@ class GlowBackdrop extends StatelessWidget {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  const Color(0xFF050607),
-                  const Color(0xFF090A0C),
-                  deep,
+                  _tone(scheme.primary, 0.055, 0.55),
+                  _tone(scheme.tertiary, 0.085, 0.60),
+                  _tone(scheme.primary, 0.14, 0.65),
+                  _tone(scheme.secondary, 0.19, 0.70),
                 ],
-                stops: const [0.0, 0.72, 1.0],
+                stops: const [0.0, 0.38, 0.72, 1.0],
               ),
             ),
           ),
-          // Distinct soft shapes (varied hue/size/place) for refraction.
+          // Large soft saturated orbs: primary / tertiary / secondary,
+          // placed behind header+search, mid-list and the pill so every
+          // floating lens has colour to bend.
           Positioned(
-            top: -120,
-            right: -90,
-            child: _orb(_vivid(scheme.primary), 280, 0.07),
+            top: -110,
+            right: -80,
+            child: _orb(_vivid(scheme.primary), 340, 0.50),
           ),
           Positioned(
-            bottom: 90,
-            right: -120,
-            child: _orb(_vivid(scheme.secondary), 320, 0.12),
+            top: 240,
+            left: -140,
+            child: _orb(_vivid(scheme.tertiary), 380, 0.42),
           ),
           Positioned(
-            bottom: -100,
-            left: -70,
-            child: _orb(_vivid(scheme.primary), 280, 0.14),
+            top: 520,
+            right: -150,
+            child: _orb(_vivid(scheme.secondary), 400, 0.44),
           ),
-          // Faint diagonal light band.
+          Positioned(
+            bottom: -90,
+            left: -60,
+            child: _orb(_vivid(scheme.primary), 360, 0.52),
+          ),
+          Positioned(
+            bottom: 40,
+            right: -70,
+            child: _orb(_vivid(scheme.tertiary), 300, 0.40),
+          ),
+          // Gentle top/bottom darkening keeps white text readable.
           const DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
                 colors: [
-                  Color(0x00FFFFFF),
-                  Color(0x0DFFFFFF),
-                  Color(0x00FFFFFF),
-                  Color(0x08FFFFFF),
-                  Color(0x00FFFFFF),
+                  Color(0x59000000),
+                  Color(0x00000000),
+                  Color(0x00000000),
+                  Color(0x40000000),
                 ],
-                stops: [0.0, 0.32, 0.5, 0.78, 1.0],
+                stops: [0.0, 0.25, 0.8, 1.0],
               ),
             ),
           ),
@@ -393,20 +407,17 @@ class GlowBackdrop extends StatelessWidget {
     );
   }
 
-  Color _tone(Color c, double lightness) {
+  Color _tone(Color c, double lightness, double saturation) {
     final hsl = HSLColor.fromColor(c);
     return hsl
-        .withSaturation(hsl.saturation.clamp(0.15, 0.35))
+        .withSaturation(saturation)
         .withLightness(lightness)
         .toColor();
   }
 
   Color _vivid(Color c) {
     final hsl = HSLColor.fromColor(c);
-    return hsl
-        .withSaturation(hsl.saturation.clamp(0.25, 0.45))
-        .withLightness(0.34)
-        .toColor();
+    return hsl.withSaturation(0.85).withLightness(0.46).toColor();
   }
 
   Widget _orb(Color color, double size, double alpha) {

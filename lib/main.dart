@@ -173,10 +173,10 @@ class Shell extends StatelessWidget {
               Positioned.fill(
                 child: GlowBackdrop(song: c.current, accent: accentOf(c)),
               ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 118),
-                child: LibraryScreen(c, showBackdrop: false),
-              ),
+              // Library scrolls full-height BEHIND the floating pill
+              // (lists carry 132px bottom padding) so content refracts
+              // through the lens; no solid strip behind the pill.
+              LibraryScreen(c, showBackdrop: false),
               Positioned(left: 0, right: 0, bottom: 0, child: MiniPlayer(c)),
             ],
           ),
@@ -203,6 +203,7 @@ class MiniPlayer extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: Glass(
               radius: 36,
+              lens: true,
               reflectionStrength: 1.2,
               padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
               onTap: () =>

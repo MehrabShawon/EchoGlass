@@ -235,6 +235,7 @@ class _LibraryScreenState extends State<LibraryScreen>
           ),
           Glass(
             radius: 18,
+            lens: true,
             reflectionStrength: 0.3,
             child: IconButton(
               icon: const Icon(Icons.shuffle_rounded, color: Colors.white),
@@ -248,6 +249,7 @@ class _LibraryScreenState extends State<LibraryScreen>
           const SizedBox(width: 8),
           Glass(
             radius: 18,
+            lens: true,
             reflectionStrength: 0.3,
             child: IconButton(
               icon: const Icon(Icons.settings_rounded, color: Colors.white),
@@ -271,6 +273,7 @@ class _LibraryScreenState extends State<LibraryScreen>
           Expanded(
             child: Glass(
               radius: 999,
+              lens: true,
               reflectionStrength: 0.4,
               child: SizedBox(
                 height: 56,
@@ -308,6 +311,7 @@ class _LibraryScreenState extends State<LibraryScreen>
           const SizedBox(width: 8),
           Glass(
             radius: 999,
+            lens: true,
             reflectionStrength: 0.3,
             child: PopupMenuButton<SortMode>(
               icon: const Icon(Icons.sort_rounded, color: Colors.white),
@@ -386,7 +390,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   Widget _homeTab(BuildContext context) {
     final accent = accentOf(c);
     return ListView(
-      padding: const EdgeInsets.only(bottom: 28),
+      padding: const EdgeInsets.only(bottom: 132),
       children: [
         if (!c.permissionGranted) _permissionCard(context),
         if (c.libraryError.isNotEmpty)
@@ -622,7 +626,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       );
     }
     return ListView.builder(
-      padding: const EdgeInsets.only(top: 6, bottom: 28),
+      padding: const EdgeInsets.only(top: 6, bottom: 132),
       itemCount: list.length,
       itemBuilder: (context, i) =>
           SongTile(c, list[i], onTap: () => _playFrom(list, list[i])),
@@ -676,7 +680,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         Expanded(
           child: _gridAlbums
               ? GridView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 132),
                   gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
                     maxCrossAxisExtent: 190,
                     mainAxisSpacing: 14,
@@ -773,7 +777,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     bool folderStyle = false,
   }) {
     return ListView.builder(
-      padding: const EdgeInsets.only(top: 6, bottom: 28),
+      padding: const EdgeInsets.only(top: 6, bottom: 132),
       itemCount: entries.length,
       itemBuilder: (context, i) {
         final e = entries[i];
@@ -839,7 +843,7 @@ class _LibraryScreenState extends State<LibraryScreen>
 
   Widget _playlistsTab(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.only(top: 8, bottom: 28),
+      padding: const EdgeInsets.only(top: 8, bottom: 132),
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1173,7 +1177,7 @@ class GroupScreen extends StatelessWidget {
                               ),
                             )
                           : ListView.builder(
-                              padding: const EdgeInsets.only(bottom: 28),
+                              padding: const EdgeInsets.only(bottom: 132),
                               itemCount: songs.length,
                               itemBuilder: (context, i) => SongTile(
                                 c,

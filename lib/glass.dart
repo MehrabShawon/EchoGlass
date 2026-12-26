@@ -21,9 +21,9 @@ class GlassSettings extends ChangeNotifier {
   /// Backdrop blur: 6 at the lowest preset, ~22 at the 90% default, 24 max.
   double get blurSigma => enabled ? 2 + 5 * t : 0.0;
 
-  /// Base fill alpha. Default (90%) ≈ 0.13; never above 0.16 while enabled.
-  /// When glass is off the surface goes near-solid for plain readability.
-  double get tintAlpha => enabled ? 0.44 - 0.16 * t : 0.95;
+  /// Lens veil alpha: ~0.10 at the 90% default (near-clear), higher
+  /// percent = clearer. When glass is off surfaces go near-solid.
+  double get tintAlpha => enabled ? 0.20 - 0.11 * t : 0.95;
 
   /// Specular rim strength (top-left corner reaches ~0.75 at default).
   double get borderAlpha => enabled ? 0.35 + 0.60 * t : 0.0;
@@ -78,11 +78,37 @@ const _saturationMatrix = <double>[
 /// blur (GPU cost in long lists) — the backdrop color still shows through
 /// the low-alpha fill. Hero cards, bars, sheets and the mini-player keep
 /// the blur.
+/// Lazily-loaded liquid-glass fragment shader (assets/shaders/
+/// liquid_glass.frag): SDF edge refraction + chromatic split + specular
+/// rim, sampled from the backdrop. Null until loaded / if unsupported —
+/// callers fall back to plain blur, so glass never breaks.
+FragmentProgram? _lensProgram;
+bool _lensLoadStarted = false;
+
+void _ensureLensProgram(void Function() onReady) {
+  if (_lensProgram != null || _lensLoadStarted) return;
+  _lensLoadStarted = true;
+  FragmentProgram.fromAsset('assets/shaders/liquid_glass.frag')
+      .then((program) {
+        _lensProgram = program;
+        onReady();
+      })
+      .catchError((_) {
+        // Shader unavailable: blur fallback stays. Never crash for glass.
+      });
+}
+
 class Glass extends StatelessWidget {
   final Widget child;
   final double radius;
   final EdgeInsetsGeometry? padding;
   final bool blur;
+
+  /// Floating lens (mini-player pill, search, header buttons): near-clear
+  /// fill + shader refraction so the colourful backdrop/content visibly
+  /// bends through it. Non-lens surfaces are cards: neutral dark,
+  /// semi-solid, calm — glass is reserved for floating elements.
+  final bool lens;
   final Color? tint;
   final VoidCallback? onTap;
 
@@ -96,6 +122,7 @@ class Glass extends StatelessWidget {
     this.radius = 24,
     this.padding,
     this.blur = true,
+    this.lens = false,
     this.tint,
     this.onTap,
     this.reflectionStrength = 0.7,
@@ -123,8 +150,12 @@ class Glass extends StatelessWidget {
     // Small squircles (icon buttons): rim only. Diagonal streak + sheen
     // band + specular line pooled white inside them (v1.0.4 bleed).
     final small = radius < 28;
-    final a = blur ? g.tintAlpha : (g.enabled ? 0.72 : g.tintAlpha);
-    final topAlpha = g.enabled ? (a + 0.06).clamp(0.0, 0.55) : a;
+    final a = !g.enabled
+        ? g.tintAlpha
+        : lens
+        ? g.tintAlpha // ~0.10 at default: near-clear lens
+        : 0.80; // cards: neutral dark semi-solid
+    final topAlpha = g.enabled ? (a + 0.05).clamp(0.0, 0.88) : a;
     final midAlpha = a;
     final bottomAlpha = g.enabled ? a * 0.82 : a;
 
@@ -317,21 +348,61 @@ class Glass extends StatelessWidget {
       );
     }
 
-    final clipped = ClipRRect(
-      borderRadius: borderRadius,
-      child: (blur && g.enabled && g.blurSigma > 0.5)
-          ? BackdropFilter(
-              filter: ImageFilter.compose(
-                outer: ImageFilter.blur(
-                  sigmaX: g.blurSigma,
-                  sigmaY: g.blurSigma,
-                ),
-                inner: const ColorFilter.matrix(_saturationMatrix),
-              ),
-              child: inner,
-            )
-          : inner,
+    if (!(blur && g.enabled)) {
+      return RepaintBoundary(
+        child: ClipRRect(borderRadius: borderRadius, child: inner),
+      );
+    }
+    final blurFilter = ImageFilter.compose(
+      outer: ImageFilter.blur(sigmaX: g.blurSigma, sigmaY: g.blurSigma),
+      inner: const ColorFilter.matrix(_saturationMatrix),
     );
-    return RepaintBoundary(child: clipped);
+    if (!lens) {
+      return RepaintBoundary(
+        child: ClipRRect(
+          borderRadius: borderRadius,
+          child: BackdropFilter(filter: blurFilter, child: inner),
+        ),
+      );
+    }
+    // Floating lens: shader refraction over a light blur when Impeller
+    // supports it; plain blur otherwise. LayoutBuilder gives the shader
+    // the surface size for its SDF.
+    return RepaintBoundary(
+      child: LayoutBuilder(
+        builder: (context, box) {
+          _ensureLensProgram(() {
+            if (context.mounted) {
+              (context as Element).markNeedsBuild();
+            }
+          });
+          ImageFilter filter = blurFilter;
+          final program = _lensProgram;
+          if (program != null &&
+              ImageFilter.isShaderFilterSupported &&
+              box.hasBoundedWidth &&
+              box.hasBoundedHeight) {
+            final shader = program.fragmentShader();
+            shader.setFloat(0, box.maxWidth); // engine overwrites: tex size
+            shader.setFloat(1, box.maxHeight);
+            shader.setFloat(2, box.maxWidth); // u_widget
+            shader.setFloat(3, box.maxHeight);
+            shader.setFloat(4, radius > 200 ? box.maxHeight / 2 : radius);
+            shader.setFloat(5, g.t); // u_strength
+            filter = ImageFilter.compose(
+              outer: ImageFilter.shader(
+                shader,
+                filterQuality: FilterQuality.medium,
+              ),
+              inner: ImageFilter.blur(sigmaX: 2.5, sigmaY: 2.5),
+            );
+          }
+          return ClipRRect(
+            borderRadius: borderRadius,
+            child: BackdropFilter(filter: filter, child: inner),
+          );
+        },
+      ),
+    );
   }
 }
