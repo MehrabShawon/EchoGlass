@@ -242,7 +242,7 @@ class NowPlayingScreen extends StatelessWidget {
                       ? Icons.favorite_rounded
                       : Icons.favorite_border_rounded,
                   color: c.favorites.contains(song.id)
-                      ? Pop.pink
+                      ? c.scheme.tertiary
                       : Colors.white,
                   size: 29,
                 ),
@@ -302,7 +302,7 @@ class NowPlayingScreen extends StatelessWidget {
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         gradient: LinearGradient(
-                          colors: [accent, Pop.pink],
+                          colors: [accent, c.scheme.tertiary],
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                         ),
@@ -1219,7 +1219,11 @@ class _WordView extends StatelessWidget {
     // Gradient fill sweep across the letter as it is sung.
     return ShaderMask(
       shaderCallback: (rect) => LinearGradient(
-        colors: [accent, Pop.pink, Colors.white.withValues(alpha: 0.28)],
+        colors: [
+          accent,
+          accent.withValues(alpha: 0.75),
+          Colors.white.withValues(alpha: 0.28),
+        ],
         stops: [0, p.clamp(0.0, 1.0), (p + 0.001).clamp(0.0, 1.0)],
       ).createShader(rect),
       blendMode: BlendMode.srcIn,

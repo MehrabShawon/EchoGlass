@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart' show Color, ColorScheme;
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -12,6 +13,7 @@ import 'features.dart';
 import 'glass.dart';
 import 'lrc.dart';
 import 'models.dart';
+import 'theme.dart';
 
 const _media = MethodChannel('com.shawon.echoglass/media');
 const _eq = MethodChannel('com.shawon.echoglass/eq');
@@ -111,7 +113,26 @@ class AppController extends ChangeNotifier {
   double speed = 1.0;
   double pitch = 1.0;
   bool fadeOnPause = true; // Oto Music style fade in/out
-  int accentIndex = 0;
+  int accentIndex = 0; // legacy, migrated to paletteIndex
+  // Material You theming (v1.0.2)
+  ThemeSource themeSource = ThemeSource.wallpaper;
+  int paletteIndex = 0;
+  Color? wallpaperSeed; // from Android dynamic color, null if unavailable
+  Color? artworkSeed; // dominant color of current song artwork
+  bool wallpaperAvailable = false;
+
+  Color get paletteSeed =>
+      paletteSeeds[paletteIndex.clamp(0, paletteSeeds.length - 1)].color;
+
+  /// Active seed: chosen source, falling back to the palette seed when the
+  /// wallpaper/artwork color is unavailable.
+  Color get themeSeed => switch (themeSource) {
+    ThemeSource.wallpaper => wallpaperSeed ?? paletteSeed,
+    ThemeSource.palette => paletteSeed,
+    ThemeSource.artwork => artworkSeed ?? paletteSeed,
+  };
+
+  ColorScheme get scheme => schemeFromSeed(themeSeed);
 
   Set<String> favorites = {};
   List<String> recentIds = [];
@@ -167,6 +188,7 @@ class AppController extends ChangeNotifier {
     player.androidAudioSessionIdStream.listen((id) {
       if (id != null) _initEq(id);
     });
+    await refreshWallpaperSeed();
     await loadLibrary(request: false);
     notifyListeners();
   }
@@ -188,6 +210,10 @@ class AppController extends ChangeNotifier {
           .toList();
     } catch (_) {}
     accentIndex = p.getInt('accentIndex') ?? 0;
+    paletteIndex =
+        p.getInt('paletteIndex') ??
+        accentIndex.clamp(0, paletteSeeds.length - 1);
+    themeSource = ThemeSourceX.fromPref(p.getString('themeSource'));
     fadeOnPause = p.getBool('fadeOnPause') ?? true;
     speed = p.getDouble('speed') ?? 1.0;
     pitch = p.getDouble('pitch') ?? 1.0;
@@ -233,6 +259,8 @@ class AppController extends ChangeNotifier {
     );
     await p.setString('savedQueues', jsonEncode(savedQueues));
     await p.setInt('accentIndex', accentIndex);
+    await p.setInt('paletteIndex', paletteIndex);
+    await p.setString('themeSource', themeSource.prefValue);
     await p.setBool('fadeOnPause', fadeOnPause);
     await p.setDouble('speed', speed);
     await p.setDouble('pitch', pitch);
@@ -448,6 +476,7 @@ class AppController extends ChangeNotifier {
     }
     _updateWidget();
     _publishQueue();
+    refreshArtworkSeed(c);
     loadLyricsFor(c);
     savePrefs();
     notifyListeners();
@@ -1059,9 +1088,54 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setAccent(int i) {
-    accentIndex = i;
+  void setAccent(int i) => setPalette(i);
+
+  void setPalette(int i) {
+    paletteIndex = i.clamp(0, paletteSeeds.length - 1);
+    accentIndex = paletteIndex;
     savePrefs();
     notifyListeners();
+  }
+
+  void setThemeSource(ThemeSource source) {
+    themeSource = source;
+    savePrefs();
+    notifyListeners();
+    if (source == ThemeSource.wallpaper) refreshWallpaperSeed();
+    if (source == ThemeSource.artwork && current != null) {
+      refreshArtworkSeed(current!);
+    }
+  }
+
+  /// Android 12+ Material You: read the system dynamic accent colors via
+  /// the media channel. Unavailable (older Android / web / error) leaves
+  /// [wallpaperSeed] null and the palette seed takes over.
+  Future<void> refreshWallpaperSeed() async {
+    if (kIsWeb) return;
+    try {
+      final raw = await _media.invokeMapMethod<String, dynamic>(
+        'dynamicColors',
+      );
+      final seed = (raw?['seed'] as num?)?.toInt();
+      if (seed != null) {
+        wallpaperSeed = Color(seed);
+        wallpaperAvailable = true;
+        notifyListeners();
+      }
+    } catch (_) {
+      // Graceful fallback: palette seed.
+    }
+  }
+
+  /// Extract the current artwork's dominant color as the theme seed.
+  Future<void> refreshArtworkSeed(Song song) async {
+    if (themeSource != ThemeSource.artwork) return;
+    final bytes = await artwork(song);
+    if (bytes == null) return;
+    final color = await dominantColorFromImageBytes(bytes);
+    if (color != null && current?.id == song.id) {
+      artworkSeed = color;
+      notifyListeners();
+    }
   }
 }

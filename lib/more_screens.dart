@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'controller.dart';
 import 'feature_screens.dart';
 import 'glass.dart';
+import 'theme.dart';
 import 'widgets.dart';
 
 Widget _scaffold(
@@ -478,9 +479,13 @@ class SettingsScreen extends StatelessWidget {
                   children: [
                     Container(
                       height: 150,
-                      decoration: const BoxDecoration(
+                      decoration: BoxDecoration(
                         gradient: LinearGradient(
-                          colors: [Pop.cyan, Pop.violet, Pop.pink, Pop.amber],
+                          colors: [
+                            c.scheme.primaryContainer,
+                            c.scheme.surfaceContainerHigh,
+                            c.scheme.tertiaryContainer,
+                          ],
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                         ),
@@ -613,7 +618,7 @@ class SettingsScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      'Accent color',
+                      'Material You theme',
                       style: TextStyle(
                         color: Colors.white,
                         fontSize: 19,
@@ -622,43 +627,104 @@ class SettingsScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'Popped colors on AMOLED black — pick your glow.',
+                      'The whole app takes its colors from one seed, '
+                      'Material 3 style. Choose where that seed comes from.',
                       style: TextStyle(
                         color: Colors.white.withValues(alpha: 0.74),
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 14),
+                    RadioGroup<ThemeSource>(
+                      groupValue: c.themeSource,
+                      onChanged: (v) {
+                        if (v != null) c.setThemeSource(v);
+                      },
+                      child: Column(
+                        children: [
+                          for (final source in ThemeSource.values)
+                            RadioListTile<ThemeSource>(
+                              contentPadding: EdgeInsets.zero,
+                              value: source,
+                              title: Text(
+                                source.label,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              subtitle: Text(
+                                source == ThemeSource.wallpaper &&
+                                        !c.wallpaperAvailable
+                                    ? '${source.description} Not detected on this '
+                                          'device yet — palette is used meanwhile.'
+                                    : source.description,
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.68),
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      c.themeSource == ThemeSource.palette
+                          ? 'Palette seed'
+                          : 'Palette seed (fallback)',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.85),
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
                     Wrap(
                       spacing: 10,
+                      runSpacing: 10,
                       children: [
-                        for (var i = 0; i < Pop.all.length; i++)
+                        for (var i = 0; i < paletteSeeds.length; i++)
                           GestureDetector(
-                            onTap: () => c.setAccent(i),
-                            child: Container(
-                              width: 46,
-                              height: 46,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: Pop.all[i],
-                                border: Border.all(
-                                  color: c.accentIndex == i
-                                      ? Colors.white
-                                      : Colors.transparent,
-                                  width: 3,
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Pop.all[i].withValues(alpha: 0.6),
-                                    blurRadius: 14,
+                            onTap: () {
+                              c.setPalette(i);
+                              if (c.themeSource != ThemeSource.palette) {
+                                c.setThemeSource(ThemeSource.palette);
+                              }
+                            },
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 46,
+                                  height: 46,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: schemeFromSeed(paletteSeeds[i].color)
+                                        .primaryContainer,
+                                    border: Border.all(
+                                      color: c.paletteIndex == i
+                                          ? Colors.white
+                                          : Colors.white24,
+                                      width: c.paletteIndex == i ? 3 : 1,
+                                    ),
                                   ),
-                                ],
-                              ),
-                              child: c.accentIndex == i
-                                  ? const Icon(
-                                      Icons.check_rounded,
-                                      color: Colors.black,
-                                    )
-                                  : null,
+                                  child: c.paletteIndex == i
+                                      ? Icon(
+                                          Icons.check_rounded,
+                                          color: schemeFromSeed(
+                                            paletteSeeds[i].color,
+                                          ).onPrimaryContainer,
+                                        )
+                                      : null,
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  paletteSeeds[i].name,
+                                  style: TextStyle(
+                                    color: Colors.white.withValues(alpha: 0.75),
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                       ],
@@ -793,11 +859,11 @@ class SettingsScreen extends StatelessWidget {
                     ListTile(
                       leading: Icon(Icons.info_outline_rounded, color: accent),
                       title: const Text(
-                        'EchoGlass v1.0.1',
+                        'EchoGlass v1.0.2',
                         style: TextStyle(color: Colors.white),
                       ),
                       subtitle: Text(
-                        'Offline player • AMOLED black • letter-synced lyrics • liquid glass',
+                        'Offline player • Material You • liquid glass • letter-synced lyrics',
                         style: TextStyle(
                           color: Colors.white.withValues(alpha: 0.7),
                         ),

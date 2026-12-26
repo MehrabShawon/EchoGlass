@@ -6,8 +6,8 @@
 
 ### Your music. Pure black. Liquid glass. Every letter in sync.
 
-An offline Android music player with Material 3 Expressive design, an AMOLED
-true-black theme, frosted liquid-glass surfaces you can dial from 5% to 100%,
+An offline Android music player with Material 3 / Material You theming, an
+AMOLED true-black base, liquid-glass surfaces you can dial from 5% to 100%,
 and karaoke lyrics that light up **letter by letter** — tap any letter and the
 song jumps straight there.
 
@@ -52,22 +52,31 @@ song jumps straight there.
   drift after seeks, pauses or track changes.
 
 ### 🫧 Liquid glass, your percentage
-- Frosted-glass bars, cards, controls and panels throughout the UI —
-  backdrop blur, translucent tint, bright edge highlight.
+- Real glass, not gray rectangles: backdrop blur with a saturation lift,
+  a translucent scheme-tinted fill, a specular gradient rim that catches
+  light at the top-left, an inner top sheen and a soft shadow. A dim,
+  scheme-derived ambient glow behind the UI gives the glass something to
+  refract. Long lists use the same tint/edge without per-row blur.
 - **On/off toggle**, preset chips at exactly
   **5% · 10% · 13% · 14% · 15% · 16% · 18% · 90% · 100%**,
   plus a fine 0–100% slider.
 - The percentage visibly scales blur, tint and shine everywhere, applies
   instantly, and is remembered across restarts.
 
-### ⚫ AMOLED black + Material 3 Expressive
-- True `#000000` backgrounds for OLED screens, with vibrant accent glows and
-  blurred-artwork color floating above the black.
-- Expressive corner radii, emphasized typography, springy motion, and a
-  regular seekbar — a line, the played part highlighted, a circle thumb.
-  Tap to seek instantly; drag to scrub with live time labels.
-- Pick your accent color; artwork gets a generated gradient cover when a
-  song has no embedded art.
+### 🎨 Material You theme, AMOLED black (v1.0.2)
+- The whole UI is built from a Material 3 `ColorScheme.fromSeed` — primary,
+  containers, surfaces and outlines all follow one seed color. No fixed
+  neon gradients. The base surface stays true `#000000` for OLED, with
+  tonal containers above it.
+- **Theme source** (Settings → Material You theme): **Wallpaper** (Android
+  12+ dynamic color from your wallpaper), **Palette** (curated seed
+  swatches), or **Song artwork** (dominant color extracted from the current
+  thumbnail, updating per track). Wallpaper/artwork fall back to your
+  palette seed when unavailable. Choice is remembered.
+- Expressive corner radii, emphasized typography, and a regular seekbar —
+  a line, the played part highlighted, a circle thumb. Tap to seek
+  instantly; drag to scrub with live time labels.
+- Songs without embedded art get a tonal container cover from the scheme.
 
 ### 🎧 A real offline library
 - Scans your device with MediaStore. Tabs for **Home, Songs, Albums, Artists,
@@ -176,12 +185,12 @@ ideas with credit:
 
 ## Status
 
-EchoGlass is young (v1.0.1, following the v1.0.0 release). The v1.0.1 code passes `flutter analyze`
-with no issues and all 35 unit tests pass (smart playlists, stats,
-Daily Mix, duplicates, M3U, ReplayGain, LRC, lyrics/glass). It still
-needs an APK build pass and device testing — especially the
-home-screen widget and crossfade. It has **not yet been device-tested**
-on the maintainer's Redmi K20 Pro — reports from real phones are very
+EchoGlass is young (v1.0.2, following v1.0.1). The code passes
+`flutter analyze` with no issues and all 43 unit tests pass (smart
+playlists, stats, Daily Mix, duplicates, M3U, ReplayGain, LRC,
+lyrics/glass, Material You theming). It still needs device testing —
+especially wallpaper dynamic color, the home-screen widget and
+crossfade. Reports from real phones are very
 welcome in
 [Issues](https://github.com/MehrabShawon/EchoGlass/issues).
 

@@ -26,14 +26,8 @@ class EchoGlassApp extends StatelessWidget {
       child: AnimatedBuilder(
         animation: c,
         builder: (context, _) {
-          final accent = accentOf(c);
-          final scheme = ColorScheme.dark(
-            primary: accent,
-            secondary: Pop.pink,
-            tertiary: Pop.violet,
-            surface: Colors.black,
-            onSurface: Colors.white,
-          );
+          final scheme = c.scheme;
+          final accent = scheme.primary;
           return MaterialApp(
             title: 'EchoGlass',
             debugShowCheckedModeBanner: false,
@@ -44,68 +38,92 @@ class EchoGlassApp extends StatelessWidget {
               canvasColor: Colors.black,
               textTheme: const TextTheme(
                 displayLarge: TextStyle(
-                    fontWeight: FontWeight.w900, letterSpacing: -0.6),
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: -0.6,
+                ),
                 headlineLarge: TextStyle(
-                    fontWeight: FontWeight.w900, letterSpacing: -0.4),
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: -0.4,
+                ),
                 titleLarge: TextStyle(fontWeight: FontWeight.w800),
                 bodyLarge: TextStyle(fontSize: 16.5),
               ),
               filledButtonTheme: FilledButtonThemeData(
                 style: FilledButton.styleFrom(
-                  backgroundColor: accent,
-                  foregroundColor: Colors.black,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+                  backgroundColor: scheme.primary,
+                  foregroundColor: scheme.onPrimary,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 22,
+                    vertical: 14,
+                  ),
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(999)),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
                   textStyle: const TextStyle(
-                      fontWeight: FontWeight.w800, fontSize: 15.5),
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15.5,
+                  ),
                 ),
               ),
               outlinedButtonTheme: OutlinedButtonThemeData(
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.white,
-                  side: BorderSide(color: Colors.white.withValues(alpha: 0.4)),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+                  foregroundColor: scheme.onSurface,
+                  side: BorderSide(color: scheme.outline),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 22,
+                    vertical: 14,
+                  ),
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(999)),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
                   textStyle: const TextStyle(
-                      fontWeight: FontWeight.w800, fontSize: 15.5),
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15.5,
+                  ),
                 ),
               ),
               chipTheme: ChipThemeData(
-                backgroundColor: Colors.white.withValues(alpha: 0.08),
-                selectedColor: accent,
-                labelStyle: const TextStyle(
-                    color: Colors.white, fontWeight: FontWeight.w700),
-                secondaryLabelStyle: const TextStyle(
-                    color: Colors.black, fontWeight: FontWeight.w800),
-                side: BorderSide(color: Colors.white.withValues(alpha: 0.18)),
+                backgroundColor: scheme.surfaceContainerHigh.withValues(
+                  alpha: 0.55,
+                ),
+                selectedColor: scheme.secondaryContainer,
+                labelStyle: TextStyle(
+                  color: scheme.onSurface,
+                  fontWeight: FontWeight.w700,
+                ),
+                secondaryLabelStyle: TextStyle(
+                  color: scheme.onSecondaryContainer,
+                  fontWeight: FontWeight.w800,
+                ),
+                side: BorderSide(color: scheme.outlineVariant),
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(999)),
+                  borderRadius: BorderRadius.circular(999),
+                ),
               ),
               sliderTheme: SliderThemeData(
                 activeTrackColor: accent,
-                thumbColor: Colors.white,
-                inactiveTrackColor: Colors.white.withValues(alpha: 0.22),
+                thumbColor: scheme.primary,
+                inactiveTrackColor: scheme.surfaceContainerHighest,
                 overlayColor: accent.withValues(alpha: 0.2),
               ),
               switchTheme: SwitchThemeData(
-                thumbColor: WidgetStateProperty.resolveWith((s) =>
-                    s.contains(WidgetState.selected)
-                        ? Colors.black
-                        : Colors.white70),
-                trackColor: WidgetStateProperty.resolveWith((s) =>
-                    s.contains(WidgetState.selected)
-                        ? accent
-                        : Colors.white24),
+                thumbColor: WidgetStateProperty.resolveWith(
+                  (s) => s.contains(WidgetState.selected)
+                      ? scheme.onPrimary
+                      : scheme.outline,
+                ),
+                trackColor: WidgetStateProperty.resolveWith(
+                  (s) => s.contains(WidgetState.selected)
+                      ? scheme.primary
+                      : scheme.surfaceContainerHighest,
+                ),
               ),
               snackBarTheme: SnackBarThemeData(
-                backgroundColor: const Color(0xFF1B1B24),
-                contentTextStyle: const TextStyle(color: Colors.white),
+                backgroundColor: scheme.inverseSurface,
+                contentTextStyle: TextStyle(color: scheme.onInverseSurface),
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18)),
+                  borderRadius: BorderRadius.circular(18),
+                ),
                 behavior: SnackBarBehavior.floating,
               ),
             ),
@@ -147,12 +165,7 @@ class Shell extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 86),
               child: LibraryScreen(c),
             ),
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: MiniPlayer(c),
-            ),
+            Positioned(left: 0, right: 0, bottom: 0, child: MiniPlayer(c)),
           ],
         );
       },
@@ -195,40 +208,52 @@ class MiniPlayer extends StatelessWidget {
                           height: 50,
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(15),
-                            gradient:
-                                LinearGradient(colors: [accent, Pop.pink]),
+                            gradient: LinearGradient(
+                              colors: [
+                                c.scheme.primaryContainer,
+                                c.scheme.tertiaryContainer,
+                              ],
+                            ),
                           ),
-                          child: const Icon(Icons.music_note_rounded,
-                              color: Colors.white),
+                          child: const Icon(
+                            Icons.music_note_rounded,
+                            color: Colors.white,
+                          ),
                         ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(song?.title ?? 'EchoGlass',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w800)),
                             Text(
-                                song == null
-                                    ? 'Tap to open player • demo inside'
-                                    : '${song.artist} • ${song.album}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                    color:
-                                        Colors.white.withValues(alpha: 0.7),
-                                    fontSize: 13)),
+                              song?.title ?? 'EchoGlass',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            Text(
+                              song == null
+                                  ? 'Tap to open player • demo inside'
+                                  : '${song.artist} • ${song.album}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.7),
+                                fontSize: 13,
+                              ),
+                            ),
                           ],
                         ),
                       ),
                       IconButton(
-                        icon: const Icon(Icons.lyrics_rounded,
-                            color: Colors.white),
+                        icon: const Icon(
+                          Icons.lyrics_rounded,
+                          color: Colors.white,
+                        ),
                         tooltip: 'Lyrics',
                         onPressed: () => Navigator.push(
                           context,
@@ -255,8 +280,11 @@ class MiniPlayer extends StatelessWidget {
                         ),
                       ),
                       IconButton(
-                        icon: const Icon(Icons.skip_next_rounded,
-                            color: Colors.white, size: 30),
+                        icon: const Icon(
+                          Icons.skip_next_rounded,
+                          color: Colors.white,
+                          size: 30,
+                        ),
                         onPressed: song == null ? null : c.next,
                       ),
                     ],
@@ -264,14 +292,17 @@ class MiniPlayer extends StatelessWidget {
                   if (song != null)
                     StreamBuilder<Duration>(
                       stream: c.player.createPositionStream(
-                          minPeriod: const Duration(milliseconds: 200)),
+                        minPeriod: const Duration(milliseconds: 200),
+                      ),
                       builder: (context, snap) {
                         final dur = c.player.duration ?? song.duration;
                         final pos = snap.data ?? c.player.position;
                         final f = dur.inMilliseconds <= 0
                             ? 0.0
-                            : (pos.inMilliseconds / dur.inMilliseconds)
-                                .clamp(0.0, 1.0);
+                            : (pos.inMilliseconds / dur.inMilliseconds).clamp(
+                                0.0,
+                                1.0,
+                              );
                         return Padding(
                           padding: const EdgeInsets.only(top: 8),
                           child: ClipRRect(
@@ -279,8 +310,9 @@ class MiniPlayer extends StatelessWidget {
                             child: LinearProgressIndicator(
                               value: f,
                               minHeight: 4,
-                              backgroundColor:
-                                  Colors.white.withValues(alpha: 0.18),
+                              backgroundColor: Colors.white.withValues(
+                                alpha: 0.18,
+                              ),
                               valueColor: AlwaysStoppedAnimation(accent),
                             ),
                           ),

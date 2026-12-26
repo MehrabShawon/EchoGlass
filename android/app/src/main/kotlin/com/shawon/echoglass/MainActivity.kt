@@ -111,6 +111,26 @@ class MainActivity : AudioServiceActivity() {
         MethodChannel(messenger, "com.shawon.echoglass/media")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "dynamicColors" -> {
+                        // Material You (Android 12+): system dynamic accent
+                        // colors derived from the wallpaper. Returns the
+                        // accent1 seed for Dart-side ColorScheme.fromSeed,
+                        // or null on older Android so the app falls back
+                        // to its palette seed.
+                        if (android.os.Build.VERSION.SDK_INT >= 31) {
+                            val seed = ContextCompat.getColor(
+                                this, android.R.color.system_accent1_300
+                            )
+                            val neutral = ContextCompat.getColor(
+                                this, android.R.color.system_neutral1_800
+                            )
+                            result.success(
+                                mapOf("seed" to seed, "neutral" to neutral)
+                            )
+                        } else {
+                            result.success(null)
+                        }
+                    }
                     "hasPermission" -> result.success(
                         ContextCompat.checkSelfPermission(this, audioPermission()) ==
                             PackageManager.PERMISSION_GRANTED

@@ -109,11 +109,15 @@ class _LibraryScreenState extends State<LibraryScreen>
                       controller: _tabs,
                       isScrollable: true,
                       tabAlignment: TabAlignment.start,
-                      labelColor: Colors.white,
-                      unselectedLabelColor: Colors.white.withValues(alpha: 0.6),
+                      labelColor: c.scheme.onSecondaryContainer,
+                      unselectedLabelColor: c.scheme.onSurfaceVariant
+                          .withValues(alpha: 0.75),
                       indicator: BoxDecoration(
                         borderRadius: BorderRadius.circular(999),
-                        gradient: LinearGradient(colors: [accent, Pop.pink]),
+                        color: c.scheme.secondaryContainer,
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.18),
+                        ),
                       ),
                       indicatorSize: TabBarIndicatorSize.tab,
                       dividerColor: Colors.transparent,
@@ -167,14 +171,12 @@ class _LibraryScreenState extends State<LibraryScreen>
             height: 46,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(15),
-              gradient: LinearGradient(colors: [accent, Pop.pink]),
-              boxShadow: [
-                BoxShadow(color: accent.withValues(alpha: 0.5), blurRadius: 18),
-              ],
+              color: c.scheme.primaryContainer,
+              border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.graphic_eq_rounded,
-              color: Colors.white,
+              color: c.scheme.onPrimaryContainer,
               size: 27,
             ),
           ),
@@ -193,7 +195,7 @@ class _LibraryScreenState extends State<LibraryScreen>
                   ),
                 ),
                 Text(
-                  'Offline • AMOLED • Liquid glass',
+                  'Offline • Material You • Liquid glass',
                   style: TextStyle(color: Colors.white70, fontSize: 12.5),
                 ),
               ],
@@ -256,7 +258,7 @@ class _LibraryScreenState extends State<LibraryScreen>
             child: PopupMenuButton<SortMode>(
               icon: const Icon(Icons.sort_rounded, color: Colors.white),
               tooltip: 'Sort',
-              color: const Color(0xFF17171F),
+              color: c.scheme.surfaceContainerHigh,
               initialValue: _sort,
               onSelected: (v) => setState(() => _sort = v),
               itemBuilder: (_) => [
@@ -835,12 +837,16 @@ class _LibraryScreenState extends State<LibraryScreen>
           child: Glass(
             radius: 20,
             blur: false,
-            tint: Pop.pink,
+            tint: c.scheme.tertiaryContainer,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
             onTap: () => _openGroup(context, 'Favorites', c.favoriteSongs),
             child: Row(
               children: [
-                const Icon(Icons.favorite_rounded, color: Pop.pink, size: 30),
+                Icon(
+                  Icons.favorite_rounded,
+                  color: c.scheme.tertiary,
+                  size: 30,
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
@@ -896,7 +902,7 @@ class _LibraryScreenState extends State<LibraryScreen>
                       Icons.more_vert_rounded,
                       color: Colors.white70,
                     ),
-                    color: const Color(0xFF17171F),
+                    color: c.scheme.surfaceContainerHigh,
                     onSelected: (v) async {
                       if (v == 'rename') {
                         final name = await promptText(

@@ -136,7 +136,7 @@ class SmartPlaylistsScreen extends StatelessWidget {
               child: Glass(
                 radius: 20,
                 blur: false,
-                tint: Pop.violet,
+                tint: Theme.of(context).colorScheme.secondaryContainer,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12,
                   vertical: 12,
@@ -144,9 +144,9 @@ class SmartPlaylistsScreen extends StatelessWidget {
                 onTap: c.playDailyMix,
                 child: Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.auto_awesome_rounded,
-                      color: Pop.violet,
+                      color: Theme.of(context).colorScheme.secondary,
                       size: 30,
                     ),
                     const SizedBox(width: 12),
@@ -328,10 +328,16 @@ class StatsScreen extends StatelessWidget {
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(28),
-                  gradient: const LinearGradient(
-                    colors: [Pop.violet, Pop.cyan, Pop.pink],
+                  gradient: LinearGradient(
+                    colors: [
+                      c.scheme.primaryContainer,
+                      c.scheme.tertiaryContainer,
+                    ],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
+                  ),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.16),
                   ),
                 ),
                 child: Column(

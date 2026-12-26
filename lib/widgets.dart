@@ -8,7 +8,10 @@ import 'controller.dart';
 import 'glass.dart';
 import 'models.dart';
 
-Color accentOf(AppController c) => Pop.all[c.accentIndex % Pop.all.length];
+/// Primary accent from the active Material 3 scheme (wallpaper / palette /
+/// artwork seed). All surfaces should take colors from the scheme, never
+/// from a hardcoded palette.
+Color accentOf(AppController c) => c.scheme.primary;
 
 /// Album artwork with a vibrant generated fallback (gradient + note glyph),
 /// so every song looks designed even without embedded art.
@@ -31,19 +34,27 @@ class Artwork extends StatelessWidget {
       future: c.artwork(song),
       builder: (context, snap) {
         final bytes = snap.data;
+        final scheme = Theme.of(context).colorScheme;
+        final containers = [
+          (scheme.primaryContainer, scheme.onPrimaryContainer),
+          (scheme.secondaryContainer, scheme.onSecondaryContainer),
+          (scheme.tertiaryContainer, scheme.onTertiaryContainer),
+        ];
+        var hash = 0;
+        for (final ch in (song.album + song.artist).codeUnits) {
+          hash = (hash * 31 + ch) & 0x7fffffff;
+        }
+        final (bg, fg) = containers[hash % containers.length];
         return Container(
           width: size,
           height: size,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(radius),
-            gradient: Pop.gradientFor(song.album + song.artist),
-            boxShadow: [
-              BoxShadow(
-                color: Pop.forKey(song.album).withValues(alpha: 0.35),
-                blurRadius: size * 0.25,
-                offset: const Offset(0, 4),
-              ),
-            ],
+            color: bg,
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.14),
+              width: 1,
+            ),
           ),
           clipBehavior: Clip.antiAlias,
           child: bytes != null
@@ -55,7 +66,7 @@ class Artwork extends StatelessWidget {
                 )
               : Icon(
                   Icons.music_note_rounded,
-                  color: Colors.white.withValues(alpha: 0.92),
+                  color: fg.withValues(alpha: 0.92),
                   size: size * 0.48,
                 ),
         );
@@ -200,8 +211,7 @@ class _SeekPainter extends CustomPainter {
     canvas.drawLine(Offset(2, y), Offset(size.width - 2, y), track);
     final playedX = 2 + (size.width - 4) * fraction;
     final played = Paint()
-      ..shader = LinearGradient(colors: [accent, Pop.pink])
-          .createShader(Rect.fromLTWH(0, y - 2, size.width, 4))
+      ..color = accent
       ..strokeWidth = 4
       ..strokeCap = StrokeCap.round;
     canvas.drawLine(Offset(2, y), Offset(playedX, y), played);
@@ -309,7 +319,7 @@ class _BarsPainter extends CustomPainter {
                             math.cos(t * math.pi * 2.3 + i * 0.37)))
           : 0.14;
       final h = size.height * wave.clamp(0.08, 1.0);
-      final color = Color.lerp(accent, Pop.pink, i / bars)!;
+      final color = Color.lerp(accent, Colors.white, (i / bars) * 0.45)!;
       final paint = Paint()
         ..shader = LinearGradient(
           begin: Alignment.bottomCenter,
@@ -330,8 +340,11 @@ class _BarsPainter extends CustomPainter {
   bool shouldRepaint(_BarsPainter old) => old.t != t || old.playing != playing;
 }
 
-/// Blurred-artwork / color-orb backdrop over AMOLED black (Oto Editorial Blur
-/// meets liquid glass). Pure black stays the base; color glows float above.
+/// Ambient backdrop: true-black AMOLED base with soft, scheme-derived
+/// tonal glows floating above it. This is what the liquid glass refracts —
+/// without something behind it, blur has nothing to show. Colors come from
+/// the active Material 3 scheme (primary / tertiary / secondary), kept
+/// dim and desaturated so it reads as atmosphere, not a gradient poster.
 class GlowBackdrop extends StatelessWidget {
   final Song? song;
   final Color accent;
@@ -339,16 +352,19 @@ class GlowBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final a = song == null ? accent : Pop.forKey(song!.album + song!.artist);
-    final b = song == null ? Pop.pink : Pop.forKey('${song!.title}#glow');
+    final scheme = Theme.of(context).colorScheme;
     return RepaintBoundary(
       child: Stack(
         fit: StackFit.expand,
         children: [
-          const ColoredBox(color: Colors.black),
-          Positioned(top: -120, left: -80, child: _orb(a, 340)),
-          Positioned(bottom: -140, right: -90, child: _orb(b, 380)),
-          Positioned(top: 260, right: -160, child: _orb(Pop.violet, 300)),
+          ColoredBox(color: scheme.surface),
+          Positioned(top: -140, left: -90, child: _orb(scheme.primary, 360)),
+          Positioned(
+            bottom: -160,
+            right: -100,
+            child: _orb(scheme.tertiary, 400),
+          ),
+          Positioned(top: 300, right: -180, child: _orb(scheme.secondary, 320)),
         ],
       ),
     );
@@ -356,13 +372,13 @@ class GlowBackdrop extends StatelessWidget {
 
   Widget _orb(Color color, double size) {
     return ImageFiltered(
-      imageFilter: ImageFilter.blur(sigmaX: 70, sigmaY: 70),
+      imageFilter: ImageFilter.blur(sigmaX: 90, sigmaY: 90),
       child: Container(
         width: size,
         height: size,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: color.withValues(alpha: 0.42),
+          color: color.withValues(alpha: 0.20),
         ),
       ),
     );
@@ -683,9 +699,13 @@ class SongTile extends StatelessWidget {
               ),
             ),
             if (c.favorites.contains(song.id))
-              const Padding(
-                padding: EdgeInsets.only(right: 6),
-                child: Icon(Icons.favorite_rounded, color: Pop.pink, size: 18),
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: Icon(
+                  Icons.favorite_rounded,
+                  color: c.scheme.tertiary,
+                  size: 18,
+                ),
               ),
             Text(
               fmtDur(song.duration),
