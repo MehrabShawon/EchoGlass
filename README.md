@@ -206,6 +206,19 @@ crossfade. Reports from real phones are very
 welcome in
 [Issues](https://github.com/MehrabShawon/EchoGlass/issues).
 
+## Screenshot previews
+
+Every CI build renders screenshot previews (home + player controls at
+glass 5% clear-liquid and 100% frosted) via `test/screenshot_test.dart`
+and uploads them as the `echoglass-screenshots` workflow artifact
+(`home-glass-005.png`, `home-glass-100.png`, `player-glass-005.png`,
+`player-glass-100.png`). They are previews to eyeball, not golden
+comparisons, so they never fail a build over a deliberate visual change.
+Locally: `flutter test test/screenshot_test.dart` writes the same PNGs
+to `build/screenshots/`. The test renderer has no refraction shader, so
+lens surfaces show the blur fallback; the on-device screenshot remains
+the verdict on liquid glass.
+
 ## Contributing
 
 Issues and pull requests are welcome. Please keep the standing priorities:

@@ -1,0 +1,402 @@
+/// Screenshot previews generated on every build (CI uploads them as the
+/// `echoglass-screenshots` workflow artifact).
+///
+/// These are NOT golden comparisons: nothing here fails when pixels change,
+/// so CI never goes red over a deliberate visual tweak. The PNGs land in
+/// `build/screenshots/` for a human/agent to eyeball before a release is
+/// judged on-device — ash-grey glass, missing surfaces and unreadable text
+/// should be caught here first.
+///
+/// Coverage: the real LibraryScreen home (header, search lens, tabs, cards,
+/// song rows) with the floating mini-player pill over it, and the player
+/// controls composition (top pill/buttons, artwork, controls bar, bottom
+/// buttons) built from the same real Glass lens surfaces — each at glass
+/// 5% (clear liquid) and 100% (frosted).
+///
+/// Limits of the test renderer, stated plainly:
+///  * The refraction fragment shader is not supported in flutter_test, so
+///    lens surfaces fall back to backdrop blur exactly as they do on a
+///    device without shader-filter support. Rim/fill/frost still render.
+///  * BackdropFilter blur renders in the software test renderer, but its
+///    exact softness can differ slightly from Impeller on a phone.
+///  * NowPlayingScreen/MiniPlayer themselves read live just_audio streams,
+///    which have no platform player in tests; the player/pill previews
+///    therefore compose the identical Glass surfaces/layout instead of
+///    pumping those widgets. The home screen is the real LibraryScreen.
+///  * Fonts: Roboto/MaterialIcons are loaded from the Flutter SDK cache
+///    when found; otherwise text falls back to the test font and layout
+///    widths differ from a phone.
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:echoglass/controller.dart';
+import 'package:echoglass/glass.dart';
+import 'package:echoglass/library_screen.dart';
+import 'package:echoglass/models.dart';
+import 'package:echoglass/theme.dart';
+import 'package:echoglass/widgets.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+const _outDir = 'build/screenshots';
+
+Song _song(int i) => Song(
+  id: 'preview-$i',
+  uri: 'preview://$i',
+  path: '',
+  title: 'Preview Track Number $i',
+  artist: 'EchoGlass Preview',
+  album: 'Screenshot Album',
+  folder: 'Preview',
+  durationMs: 180000 + i * 17000,
+  dateAdded: 1000 + i,
+  genre: 'Preview',
+  year: 2026,
+);
+
+AppController _controller(double percent) {
+  final c = AppController();
+  c.glass.percent = percent;
+  c.loadingLibrary = false;
+  c.permissionGranted = true;
+  c.songs = [demoSong, for (var i = 1; i <= 8; i++) _song(i)];
+  c.recentIds = [for (var i = 1; i <= 5; i++) 'preview-$i'];
+  c.playCounts = {'preview-1': 12, 'preview-2': 7, 'preview-3': 3};
+  return c;
+}
+
+Future<void> _loadSdkFonts() async {
+  // flutter_tester lives at <sdk>/bin/cache/artifacts/engine/<platform>/,
+  // material fonts at <sdk>/bin/cache/artifacts/material_fonts/.
+  final exe = File(Platform.resolvedExecutable);
+  final candidates = <String>[
+    '${exe.parent.path}/../../material_fonts',
+    '${exe.parent.path}/../../../artifacts/material_fonts',
+  ];
+  for (final dir in candidates) {
+    final roboto = File('$dir/Roboto-Regular.ttf');
+    final icons = File('$dir/MaterialIcons-Regular.otf');
+    try {
+      if (roboto.existsSync()) {
+        final loader = FontLoader('Roboto')
+          ..addFont(
+            roboto.readAsBytes().then((b) => ByteData.sublistView(b)),
+          );
+        await loader.load();
+      }
+      if (icons.existsSync()) {
+        final loader = FontLoader('MaterialIcons')
+          ..addFont(icons.readAsBytes().then((b) => ByteData.sublistView(b)));
+        await loader.load();
+      }
+    } catch (_) {
+      // Best effort only; Ahem fallback still produces a usable preview.
+    }
+  }
+}
+
+Widget _app(AppController c, Widget home) {
+  final scheme = schemeFromSeed(paletteSeeds.first.color);
+  return GlassScope(
+    settings: c.glass,
+    child: MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: scheme,
+        scaffoldBackgroundColor: Colors.black,
+        fontFamily: 'Roboto',
+      ),
+      home: home,
+    ),
+  );
+}
+
+/// Floating mini-player pill, same Glass lens/layout as MiniPlayer in
+/// main.dart (which needs live player streams, unavailable in tests).
+Widget _pill(AppController c) {
+  return SafeArea(
+    top: false,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: Glass(
+        radius: 36,
+        lens: true,
+        reflectionStrength: 1.2,
+        padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+        child: Row(
+          children: [
+            Artwork(c, demoSong, size: 50, radius: 15),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'EchoGlass Demo — Letter Sync',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  Text(
+                    'EchoGlass • Built-in Demo',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: Colors.white70, fontSize: 13),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.lyrics_rounded, color: Colors.white),
+            Icon(
+              Icons.play_circle_filled_rounded,
+              color: c.scheme.primary,
+              size: 44,
+            ),
+            const Icon(
+              Icons.skip_next_rounded,
+              color: Colors.white,
+              size: 30,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+Widget _home(AppController c) {
+  return Stack(
+    children: [
+      Positioned.fill(
+        child: GlowBackdrop(song: demoSong, accent: accentOf(c)),
+      ),
+      LibraryScreen(c, showBackdrop: false),
+      Positioned(left: 0, right: 0, bottom: 0, child: _pill(c)),
+    ],
+  );
+}
+
+/// Player controls composition from the real Glass lens surfaces, mirroring
+/// NowPlayingScreen (top pill/buttons, artwork, controls bar, bottom row).
+Widget _player(AppController c) {
+  Widget lensButton(IconData icon, {double radius = 18}) => Glass(
+    lens: true,
+    radius: radius,
+    child: IconButton(
+      icon: Icon(icon, color: Colors.white),
+      onPressed: () {},
+    ),
+  );
+  return Scaffold(
+    backgroundColor: Colors.black,
+    body: Stack(
+      fit: StackFit.expand,
+      children: [
+        GlowBackdrop(song: demoSong, accent: accentOf(c)),
+        SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    lensButton(Icons.keyboard_arrow_down_rounded),
+                    const Spacer(),
+                    const Glass(
+                      lens: true,
+                      radius: 999,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 10,
+                      ),
+                      child: Text(
+                        'DEMO TRACK',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.2,
+                        ),
+                      ),
+                    ),
+                    const Spacer(),
+                    lensButton(Icons.queue_music_rounded),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                Artwork(c, demoSong, size: 300, radius: 32),
+                const SizedBox(height: 24),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'EchoGlass Demo — Letter Sync',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 26,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'EchoGlass • Built-in Demo',
+                    style: TextStyle(color: Colors.white70, fontSize: 15),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                LinearProgressIndicator(
+                  value: 0.55,
+                  minHeight: 4,
+                  backgroundColor: Colors.white24,
+                  valueColor: AlwaysStoppedAnimation(c.scheme.primary),
+                ),
+                const SizedBox(height: 18),
+                Glass(
+                  lens: true,
+                  radius: 36,
+                  reflectionStrength: 1.2,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      const Icon(Icons.shuffle_rounded, color: Colors.white70),
+                      const Icon(
+                        Icons.skip_previous_rounded,
+                        color: Colors.white,
+                        size: 34,
+                      ),
+                      Icon(
+                        Icons.pause_circle_filled_rounded,
+                        color: c.scheme.primary,
+                        size: 72,
+                      ),
+                      const Icon(
+                        Icons.skip_next_rounded,
+                        color: Colors.white,
+                        size: 34,
+                      ),
+                      const Icon(Icons.repeat_rounded, color: Colors.white70),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Glass(
+                        lens: true,
+                        radius: 28,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        child: const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.lyrics_rounded, color: Colors.white),
+                            SizedBox(width: 8),
+                            Text(
+                              'Lyrics',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    lensButton(Icons.bar_chart_rounded, radius: 28),
+                    const SizedBox(width: 10),
+                    lensButton(Icons.nightlight_round, radius: 28),
+                    const SizedBox(width: 10),
+                    lensButton(Icons.speed_rounded, radius: 28),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+Future<void> _capture(
+  WidgetTester tester,
+  GlobalKey key,
+  String name,
+) async {
+  await tester.runAsync(() async {
+    final boundary =
+        key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final image = await boundary.toImage(pixelRatio: 2);
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    final dir = Directory(_outDir);
+    await dir.create(recursive: true);
+    final file = File('$_outDir/$name.png');
+    await file.writeAsBytes(bytes!.buffer.asUint8List());
+    // ignore: avoid_print
+    print('screenshot: ${file.path} (${await file.length()} bytes)');
+  });
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUpAll(_loadSdkFonts);
+
+  for (final percent in [5.0, 100.0]) {
+    final tag = percent.toInt().toString().padLeft(3, '0');
+    testWidgets('screenshot home glass $tag%', (tester) async {
+      tester.view.physicalSize = const Size(824, 1830);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      final key = GlobalKey();
+      final c = _controller(percent);
+      await tester.pumpWidget(
+        RepaintBoundary(key: key, child: _app(c, _home(c))),
+      );
+      // Let staggered entrances finish; no pumpAndSettle (streams/timers).
+      await tester.pump(const Duration(milliseconds: 900));
+      await tester.pump(const Duration(milliseconds: 300));
+      final ex = tester.takeException();
+      if (ex != null) {
+        // Preview generation must not fail the build over a layout warning
+        // in the test font; the PNG is the deliverable, judged by eye.
+        // ignore: avoid_print
+        print('screenshot home $tag% layout exception (ignored): $ex');
+      }
+      await _capture(tester, key, 'home-glass-$tag');
+      expect(File('$_outDir/home-glass-$tag.png').existsSync(), isTrue);
+    });
+
+    testWidgets('screenshot player glass $tag%', (tester) async {
+      tester.view.physicalSize = const Size(824, 1830);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      final key = GlobalKey();
+      final c = _controller(percent);
+      await tester.pumpWidget(
+        RepaintBoundary(key: key, child: _app(c, _player(c))),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      final ex = tester.takeException();
+      if (ex != null) {
+        // ignore: avoid_print
+        print('screenshot player $tag% layout exception (ignored): $ex');
+      }
+      await _capture(tester, key, 'player-glass-$tag');
+      expect(File('$_outDir/player-glass-$tag.png').existsSync(), isTrue);
+    });
+  }
+}
