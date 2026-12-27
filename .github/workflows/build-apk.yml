@@ -35,6 +35,14 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
+      - name: Upload screenshot previews
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: echoglass-screenshots
+          path: build/screenshots/*.png
+          if-no-files-found: warn
+        
       - name: Build release APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.ECHOGLASS_KEYSTORE_PASSWORD }}
