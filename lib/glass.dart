@@ -23,13 +23,13 @@ class GlassSettings extends ChangeNotifier {
 
   /// Lens veil alpha: ~0.10 at the 90% default (near-clear), higher
   /// percent = clearer. When glass is off surfaces go near-solid.
-  double get tintAlpha => enabled ? 0.20 - 0.11 * t : 0.95;
+  double get tintAlpha => enabled ? 0.05 - 0.03 * t : 0.95; // 0.023 default: transparent, no ash
 
   /// Specular rim strength (top-left corner reaches ~0.75 at default).
   double get borderAlpha => enabled ? 0.35 + 0.60 * t : 0.0;
 
   /// Inner top sheen strength.
-  double get highlightAlpha => enabled ? 0.08 + 0.20 * t : 0.0;
+  double get highlightAlpha => enabled ? 0.02 + 0.04 * t : 0.0;
 
   void setEnabled(bool v) {
     enabled = v;
@@ -138,13 +138,13 @@ class Glass extends StatelessWidget {
     // explicit [tint] becomes a colored wash at the same low alpha.
     // NEUTRAL dark fill only — a scheme-tinted veil painted the whole UI
     // teal in v1.0.4. [tint] nudges lightness; its hue is discarded.
-    final fillBase = tint == null
-        ? const Color(0xFF101114)
-        : Color.lerp(
-            const Color(0xFF0C0D0F),
-            const Color(0xFF1B1C20),
-            HSLColor.fromColor(tint!).lightness.clamp(0.0, 1.0),
-          )!;
+    final seedHsl = HSLColor.fromColor(tint ?? scheme.primary);
+    final fillBase = lens
+        ? Colors.black // slight dark scrim only, never grey
+        : seedHsl
+              .withSaturation(0.38)
+              .withLightness(0.055)
+              .toColor(); // deep scheme-tinted near-black, no ash
     // Small surfaces (icon buttons): quieter rim, no white corner bleed.
     final rimScale = radius < 24 ? 0.5 : 1.0;
     // Small squircles (icon buttons): rim only. Diagonal streak + sheen
@@ -154,10 +154,10 @@ class Glass extends StatelessWidget {
         ? g.tintAlpha
         : lens
         ? g.tintAlpha // ~0.10 at default: near-clear lens
-        : 0.80; // cards: neutral dark semi-solid
-    final topAlpha = g.enabled ? (a + 0.05).clamp(0.0, 0.88) : a;
+        : 0.88; // cards: deep tinted dark, backdrop hint only
+    final topAlpha = a; // no light falloff wash
     final midAlpha = a;
-    final bottomAlpha = g.enabled ? a * 0.82 : a;
+    final bottomAlpha = a;
 
     final Widget content = Stack(
       children: [
@@ -194,37 +194,18 @@ class Glass extends StatelessWidget {
                   colors: [
                     Colors.white.withValues(alpha: 0),
                     Colors.white.withValues(
-                      alpha: (0.14 * g.t * reflectionStrength).clamp(0.0, 0.22),
+                      alpha: (0.035 * g.t * reflectionStrength).clamp(0.0, 0.05),
                     ),
                     Colors.white.withValues(
-                      alpha: 0.08 * g.t * reflectionStrength,
+                      alpha: 0.02 * g.t * reflectionStrength,
                     ),
                     Colors.white.withValues(alpha: 0),
                     Colors.white.withValues(
-                      alpha: (0.12 * g.t * reflectionStrength).clamp(0.0, 0.18),
+                      alpha: (0.03 * g.t * reflectionStrength).clamp(0.0, 0.045),
                     ),
                     Colors.white.withValues(alpha: 0),
                   ],
                   stops: const [0.0, 0.30, 0.46, 0.62, 0.78, 1.0],
-                ),
-              ),
-            ),
-          ),
-          // Inner top sheen band: light pooling under the top edge.
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: radius * 2.2,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.white.withValues(alpha: g.highlightAlpha * 0.85),
-                    Colors.white.withValues(alpha: 0),
-                  ],
                 ),
               ),
             ),
@@ -241,7 +222,7 @@ class Glass extends StatelessWidget {
                   colors: [
                     Colors.white.withValues(alpha: 0),
                     Colors.white.withValues(
-                      alpha: (g.highlightAlpha + 0.40).clamp(0.0, 0.95),
+                      alpha: (g.highlightAlpha + 0.55).clamp(0.0, 0.95),
                     ),
                     Colors.white.withValues(alpha: 0),
                   ],
@@ -260,7 +241,7 @@ class Glass extends StatelessWidget {
                 gradient: LinearGradient(
                   colors: [
                     Colors.white.withValues(alpha: 0),
-                    Colors.white.withValues(alpha: 0.30 * g.t + 0.08),
+                    Colors.white.withValues(alpha: 0.14 * g.t + 0.03),
                     Colors.white.withValues(alpha: 0),
                   ],
                 ),

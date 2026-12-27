@@ -52,6 +52,10 @@ const paletteSeeds = <PaletteSeed>[
 /// true black, while containers keep the scheme's tonal steps so hierarchy
 /// still reads. Everything else (primary, containers, outlines) comes from
 /// ColorScheme.fromSeed — no hardcoded accent pairs.
+Color _deep(Color seed, double lightness) => HSLColor.fromColor(
+  seed,
+).withSaturation(0.42).withLightness(lightness).toColor();
+
 ColorScheme schemeFromSeed(Color seed) {
   final base = ColorScheme.fromSeed(
     seedColor: seed,
@@ -64,11 +68,12 @@ ColorScheme schemeFromSeed(Color seed) {
     // Keep tonal containers but pull them toward black for AMOLED depth.
     surfaceContainerLowest: Colors.black,
     // Neutral tonal containers — accent lives on small elements only.
-    surfaceContainerLow: const Color(0xFF0A0A0C),
-    surfaceContainer: const Color(0xFF101013),
-    surfaceContainerHigh: const Color(0xFF16171B),
-    surfaceContainerHighest: const Color(0xFF1E1F24),
-    secondaryContainer: const Color(0xFF26282E),
+    // Deep scheme-tinted dark tones — no ash grey containers.
+    surfaceContainerLow: _deep(seed, 0.035),
+    surfaceContainer: _deep(seed, 0.05),
+    surfaceContainerHigh: _deep(seed, 0.07),
+    surfaceContainerHighest: _deep(seed, 0.095),
+    secondaryContainer: _deep(seed, 0.13),
     onSecondaryContainer: Colors.white,
   );
 }

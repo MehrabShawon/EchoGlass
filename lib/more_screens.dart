@@ -851,7 +851,7 @@ class SettingsScreen extends StatelessWidget {
                     ListTile(
                       leading: Icon(Icons.info_outline_rounded, color: accent),
                       title: const Text(
-                        'EchoGlass v1.0.6',
+                        'EchoGlass v1.0.7',
                         style: TextStyle(color: Colors.white),
                       ),
                       subtitle: Text(

@@ -104,6 +104,7 @@ class NowPlayingScreen extends StatelessWidget {
         children: [
           if (!embedded)
             Glass(
+              lens: true,
               radius: 18,
               child: IconButton(
                 icon: const Icon(
@@ -116,6 +117,7 @@ class NowPlayingScreen extends StatelessWidget {
             ),
           const Spacer(),
           Glass(
+            lens: true,
             radius: 999,
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             child: Text(
@@ -130,6 +132,7 @@ class NowPlayingScreen extends StatelessWidget {
           ),
           const Spacer(),
           Glass(
+            lens: true,
             radius: 18,
             child: IconButton(
               icon: const Icon(Icons.queue_music_rounded, color: Colors.white),
@@ -268,6 +271,8 @@ class NowPlayingScreen extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Glass(
+            lens: true,
+            reflectionStrength: 1.2,
             radius: 32,
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
             child: Row(
@@ -420,6 +425,7 @@ class NowPlayingScreen extends StatelessWidget {
             children: [
               Expanded(
                 child: Glass(
+                  lens: true,
                   radius: 22,
                   onTap: () => Navigator.push(
                     context,
@@ -448,6 +454,7 @@ class NowPlayingScreen extends StatelessWidget {
               ),
               const SizedBox(width: 10),
               Glass(
+                lens: true,
                 radius: 22,
                 child: IconButton(
                   icon: const Icon(
@@ -463,6 +470,7 @@ class NowPlayingScreen extends StatelessWidget {
               ),
               const SizedBox(width: 10),
               Glass(
+                lens: true,
                 radius: 22,
                 child: IconButton(
                   icon: Icon(
@@ -477,6 +485,7 @@ class NowPlayingScreen extends StatelessWidget {
               ),
               const SizedBox(width: 10),
               Glass(
+                lens: true,
                 radius: 22,
                 child: IconButton(
                   icon: const Icon(Icons.speed_rounded, color: Colors.white),

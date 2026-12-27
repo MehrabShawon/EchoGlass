@@ -34,8 +34,12 @@ class Artwork extends StatelessWidget {
       builder: (context, snap) {
         final bytes = snap.data;
         final scheme = Theme.of(context).colorScheme;
-        // Neutral dark tonal placeholder, solid accent glyph — no teal slab.
-        final bg = scheme.surfaceContainerHigh;
+        // Deep scheme-tinted placeholder (not flat black, not ash),
+        // solid accent glyph, glass rim overlay below.
+        final bg = HSLColor.fromColor(scheme.primary)
+            .withSaturation(0.42)
+            .withLightness(0.09)
+            .toColor();
         final fg = scheme.primary;
         return Container(
           width: size,
@@ -49,14 +53,50 @@ class Artwork extends StatelessWidget {
             ),
           ),
           clipBehavior: Clip.antiAlias,
-          child: bytes != null
-              ? Image.memory(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (bytes != null)
+                Image.memory(
                   bytes,
                   fit: BoxFit.cover,
                   gaplessPlayback: true,
                   cacheWidth: (size * 2).round(),
                 )
-              : Icon(Icons.music_note_rounded, color: fg, size: size * 0.34),
+              else
+                Icon(Icons.music_note_rounded, color: fg, size: size * 0.34),
+              // Glass rim: specular top edge + faint bottom refraction,
+              // no fill wash over the artwork.
+              IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(radius),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.28),
+                      width: 1,
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 0,
+                left: radius,
+                right: radius,
+                height: 1.2,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        Colors.white.withValues(alpha: 0),
+                        Colors.white.withValues(alpha: 0.55),
+                        Colors.white.withValues(alpha: 0),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         );
       },
     );
