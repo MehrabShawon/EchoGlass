@@ -1,31 +1,31 @@
-/// Screenshot previews generated on every build (CI uploads them as the
-/// `echoglass-screenshots` workflow artifact).
-///
-/// These are NOT golden comparisons: nothing here fails when pixels change,
-/// so CI never goes red over a deliberate visual tweak. The PNGs land in
-/// `build/screenshots/` for a human/agent to eyeball before a release is
-/// judged on-device — ash-grey glass, missing surfaces and unreadable text
-/// should be caught here first.
-///
-/// Coverage: the real LibraryScreen home (header, search lens, tabs, cards,
-/// song rows) with the floating mini-player pill over it, and the player
-/// controls composition (top pill/buttons, artwork, controls bar, bottom
-/// buttons) built from the same real Glass lens surfaces — each at glass
-/// 5% (clear liquid) and 100% (frosted).
-///
-/// Limits of the test renderer, stated plainly:
-///  * The refraction fragment shader is not supported in flutter_test, so
-///    lens surfaces fall back to backdrop blur exactly as they do on a
-///    device without shader-filter support. Rim/fill/frost still render.
-///  * BackdropFilter blur renders in the software test renderer, but its
-///    exact softness can differ slightly from Impeller on a phone.
-///  * NowPlayingScreen/MiniPlayer themselves read live just_audio streams,
-///    which have no platform player in tests; the player/pill previews
-///    therefore compose the identical Glass surfaces/layout instead of
-///    pumping those widgets. The home screen is the real LibraryScreen.
-///  * Fonts: Roboto/MaterialIcons are loaded from the Flutter SDK cache
-///    when found; otherwise text falls back to the test font and layout
-///    widths differ from a phone.
+// Screenshot previews generated on every build (CI uploads them as the
+// `echoglass-screenshots` workflow artifact).
+//
+// These are NOT golden comparisons: nothing here fails when pixels change,
+// so CI never goes red over a deliberate visual tweak. The PNGs land in
+// `build/screenshots/` for a human/agent to eyeball before a release is
+// judged on-device — ash-grey glass, missing surfaces and unreadable text
+// should be caught here first.
+//
+// Coverage: the real LibraryScreen home (header, search lens, tabs, cards,
+// song rows) with the floating mini-player pill over it, and the player
+// controls composition (top pill/buttons, artwork, controls bar, bottom
+// buttons) built from the same real Glass lens surfaces — each at glass
+// 5% (clear liquid) and 100% (frosted).
+//
+// Limits of the test renderer, stated plainly:
+//  * The refraction fragment shader is not supported in flutter_test, so
+//    lens surfaces fall back to backdrop blur exactly as they do on a
+//    device without shader-filter support. Rim/fill/frost still render.
+//  * BackdropFilter blur renders in the software test renderer, but its
+//    exact softness can differ slightly from Impeller on a phone.
+//  * NowPlayingScreen/MiniPlayer themselves read live just_audio streams,
+//    which have no platform player in tests; the player/pill previews
+//    therefore compose the identical Glass surfaces/layout instead of
+//    pumping those widgets. The home screen is the real LibraryScreen.
+//  * Fonts: Roboto/MaterialIcons are loaded from the Flutter SDK cache
+//    when found; otherwise text falls back to the test font and layout
+//    widths differ from a phone.
 import 'dart:io';
 import 'dart:ui' as ui;
 
