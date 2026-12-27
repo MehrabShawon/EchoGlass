@@ -45,13 +45,13 @@ void main() {
 
   // Vibrancy lift so colour through the lens looks richer.
   float lum = dot(col, vec3(0.299, 0.587, 0.114));
-  col = mix(vec3(lum), col, 1.18);
+  col = mix(vec3(lum), col, 1.12) * 0.72; // darken: dark glass, no ash lift
 
   // Specular rim: bright where the SDF gradient faces top-left light.
   float rim = smoothstep(2.2, 0.6, abs(d + 1.0));
   vec2 n = normalize(p - center + vec2(0.001));
   float facing = clamp(dot(n, normalize(vec2(-0.7, -0.7))) * 0.5 + 0.5, 0.0, 1.0);
-  col += rim * (0.10 + 0.38 * facing) * u_strength;
+  col += rim * (0.04 + 0.30 * facing) * u_strength;
 
   frag_color = vec4(col, 1.0);
 }

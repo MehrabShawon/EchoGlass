@@ -12,18 +12,20 @@ import 'package:material_ui/material_ui.dart';
 /// color over a near-black backdrop, which rendered as opaque grey slabs.
 class GlassSettings extends ChangeNotifier {
   bool enabled = true;
-  double percent = 90;
+  double percent = 15; // default: clear liquid glass
 
   static const presets = <double>[5, 10, 13, 14, 15, 16, 18, 90, 100];
 
   double get t => enabled ? (percent / 100).clamp(0.0, 1.0) : 0.0;
 
   /// Backdrop blur: 6 at the lowest preset, ~22 at the 90% default, 24 max.
-  double get blurSigma => enabled ? 2 + 5 * t : 0.0;
+  double get blurSigma => enabled ? 1.5 + 16.5 * t : 0.0; // 5%=clear lens, 100%=frosted
 
   /// Lens veil alpha: ~0.10 at the 90% default (near-clear), higher
   /// percent = clearer. When glass is off surfaces go near-solid.
-  double get tintAlpha => enabled ? 0.05 - 0.03 * t : 0.95; // 0.023 default: transparent, no ash
+  double get tintAlpha => enabled ? 0.34 - 0.14 * t : 0.95; // dark veil, clears as frost rises
+  /// White frost diffusion: 0 at clear-liquid, soft frost at 100%.
+  double get frostAlpha => enabled ? 0.24 * t * t : 0.0;
 
   /// Specular rim strength (top-left corner reaches ~0.75 at default).
   double get borderAlpha => enabled ? 0.35 + 0.60 * t : 0.0;
@@ -140,7 +142,7 @@ class Glass extends StatelessWidget {
     // teal in v1.0.4. [tint] nudges lightness; its hue is discarded.
     final seedHsl = HSLColor.fromColor(tint ?? scheme.primary);
     final fillBase = lens
-        ? Colors.black // slight dark scrim only, never grey
+        ? Color.lerp(Colors.black, Colors.white, g.frostAlpha * 2.2)!
         : seedHsl
               .withSaturation(0.38)
               .withLightness(0.055)
@@ -153,8 +155,8 @@ class Glass extends StatelessWidget {
     final a = !g.enabled
         ? g.tintAlpha
         : lens
-        ? g.tintAlpha // ~0.10 at default: near-clear lens
-        : 0.88; // cards: deep tinted dark, backdrop hint only
+        ? g.tintAlpha + g.frostAlpha // dark veil + frost diffusion
+        : 1.0; // cards: SOLID MD3 color, no in-between ash
     final topAlpha = a; // no light falloff wash
     final midAlpha = a;
     final bottomAlpha = a;
@@ -275,34 +277,16 @@ class Glass extends StatelessWidget {
     Widget inner = Container(
       decoration: BoxDecoration(
         borderRadius: borderRadius,
-        // Specular rim: bright near-white top-left, quiet mid-edge,
-        // scheme-tinted refraction bottom-right.
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: g.enabled
-              ? [
-                  Colors.white.withValues(
-                    alpha: (g.borderAlpha * rimScale).clamp(0.0, 0.95),
-                  ),
-                  Colors.white.withValues(
-                    alpha: (0.22 + 0.20 * g.t) * rimScale,
-                  ),
-                  Colors.white.withValues(
-                    alpha: (0.38 + 0.30 * g.t) * rimScale,
-                  ),
-                ]
-              : [
-                  scheme.outlineVariant.withValues(alpha: 0.5),
-                  scheme.outlineVariant.withValues(alpha: 0.5),
-                  scheme.outlineVariant.withValues(alpha: 0.5),
-                ],
-          stops: const [0.0, 0.5, 1.0],
+        // Border ONLY. A gradient decoration here fills the whole surface
+        // behind the translucent fill and reads as ash grey (v1.0.7 bug).
+        border: Border.all(
+          color: g.enabled
+              ? Colors.white.withValues(alpha: (0.28 + 0.25 * g.t) * rimScale)
+              : scheme.outlineVariant.withValues(alpha: 0.5),
+          width: 1.2,
         ),
         boxShadow: g.enabled
             ? [
-                // One soft shadow only: no colored glow, no hard backing
-                // shape peeking behind floating surfaces.
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.28),
                   blurRadius: 18,
@@ -311,11 +295,11 @@ class Glass extends StatelessWidget {
               ]
             : null,
       ),
-      padding: const EdgeInsets.all(1.5),
+      padding: const EdgeInsets.all(1.2),
       child: ClipRRect(
         // Inner radius shrinks by the rim inset, else corners bleed.
         borderRadius: BorderRadius.circular(
-          (radius - 1.5).clamp(0.0, double.infinity),
+          (radius - 1.2).clamp(0.0, double.infinity),
         ),
         clipBehavior: Clip.antiAlias,
         child: content,
@@ -369,13 +353,13 @@ class Glass extends StatelessWidget {
             shader.setFloat(2, box.maxWidth); // u_widget
             shader.setFloat(3, box.maxHeight);
             shader.setFloat(4, radius > 200 ? box.maxHeight / 2 : radius);
-            shader.setFloat(5, g.t); // u_strength
+            shader.setFloat(5, 1.0 - g.t * 0.7); // refraction strongest when clear
             filter = ImageFilter.compose(
               outer: ImageFilter.shader(
                 shader,
                 filterQuality: FilterQuality.medium,
               ),
-              inner: ImageFilter.blur(sigmaX: 2.5, sigmaY: 2.5),
+              inner: ImageFilter.blur(sigmaX: g.blurSigma, sigmaY: g.blurSigma),
             );
           }
           return ClipRRect(

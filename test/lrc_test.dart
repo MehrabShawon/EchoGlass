@@ -47,7 +47,8 @@ void main() {
     final lowTint = g.tintAlpha;
     g.setPercent(100);
     expect(g.blurSigma > lowBlur, isTrue);
-    expect(g.tintAlpha < lowTint, isTrue); // higher % = clearer veil
+    expect(g.tintAlpha < lowTint, isTrue); // higher % = more frost, less dark veil
+    expect(g.frostAlpha, greaterThan(0.15));
     g.setEnabled(false);
     expect(g.blurSigma, 0);
   });
@@ -57,13 +58,16 @@ void main() {
     for (final preset in GlassSettings.presets) {
       g.setPercent(preset);
       // Dark translucent veil, never opaque, never invisible.
-      expect(g.tintAlpha, lessThanOrEqualTo(0.05), reason: 'preset $preset: no ash fill');
-      expect(g.tintAlpha, greaterThanOrEqualTo(0.02), reason: 'preset $preset');
+      expect(g.tintAlpha, lessThanOrEqualTo(0.40), reason: 'preset $preset: dark veil');
+      expect(g.tintAlpha, greaterThanOrEqualTo(0.18), reason: 'preset $preset: dark glass');
       // Clear lens: light blur only, content recognisable behind glass.
-      expect(g.blurSigma, lessThanOrEqualTo(8), reason: 'preset $preset');
+      expect(g.blurSigma, lessThanOrEqualTo(18), reason: 'preset $preset');
     }
-    g.setPercent(90); // default look must already be glassy
-    expect(g.blurSigma, greaterThan(5));
+    g.setPercent(5); // clear liquid
+    expect(g.blurSigma, lessThan(3));
+    expect(g.frostAlpha, lessThan(0.01));
+    g.setPercent(100); // frosted
+    expect(g.blurSigma, greaterThan(15));
     expect(g.borderAlpha, greaterThan(0.8));
   });
 }
