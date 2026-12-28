@@ -24,14 +24,18 @@ class GlassSettings extends ChangeNotifier {
 
   double get t => enabled ? (percent / 100).clamp(0.0, 1.0) : 0.0;
 
-  /// Backdrop blur carries the frost: ~2.8 at 5% (clear liquid, content
-  /// recognisable behind the lens), 28 at 100% (frosted diffusion).
-  double get blurSigma => enabled ? 1.5 + 26.5 * t * t : 0.0;
+  /// Backdrop blur carries the frost. Base sigma is high even at 5%:
+  /// Maximoff's correction (v1.1.0) — the interior must be a FROSTED
+  /// version of the background (colours/shapes softened, background text
+  /// melted into frost), never a lightly-blurred readable copy. Sigma
+  /// ~10 at 5% melts text while colour blocks stay recognisable; 28 at
+  /// 100% is full frosted diffusion.
+  double get blurSigma => enabled ? 10.0 + 18.0 * t * t : 0.0;
 
   /// Lens veil alpha: a thin dark veil that thins further as frost
   /// (blur) rises, so backdrop colour stays vivid through the lens at
   /// both ends. When glass is off surfaces go near-solid.
-  double get tintAlpha => enabled ? 0.20 - 0.08 * t : 0.95;
+  double get tintAlpha => enabled ? 0.21 - 0.07 * t : 0.95;
 
   /// Frost diffusion whisper, capped so it can never wash grey.
   double get frostAlpha => enabled ? 0.02 * t * t : 0.0;
@@ -56,12 +60,23 @@ class GlassSettings extends ChangeNotifier {
 /// lens does; the percentage only adds a little. The band is narrow
 /// (see stops in [Glass]) so this never becomes a white wash.
 double glassReflectionAlpha(double t, double strength) =>
-    ((0.15 + 0.09 * t) * strength).clamp(0.0, 0.30);
+    ((0.13 + 0.08 * t) * strength).clamp(0.0, 0.26);
 
 /// Alpha of the single outline at its brightest (top-left, where the
 /// light catches). Also base-led: visible at 5%, a touch stronger at
 /// 100% where the frosted edge diffuses it.
-double glassOutlineAlpha(double t) => 0.72 + 0.23 * t;
+/// Uniform outline alpha: ONE consistent colour all the way around
+/// every element (v1.1.0 — Maximoff rejected the white-to-ash
+/// gradient stroke). Subtle, theme-harmonised; reflection lives in
+/// the shader rim + streak, not in a two-tone painted outline.
+double glassOutlineAlpha(double t) => 0.34 + 0.10 * t;
+
+/// The single uniform outline colour for glass surfaces.
+Color glassOutlineColor(Color tint, double t) => Color.lerp(
+  tint,
+  Colors.white,
+  0.55,
+)!.withValues(alpha: glassOutlineAlpha(t));
 
 class GlassScope extends InheritedNotifier<GlassSettings> {
   const GlassScope({
@@ -102,27 +117,22 @@ void _ensureLensProgram(void Function() onReady) {
       });
 }
 
-/// The one and only outline of a glass surface: a gradient stroke drawn
-/// on the same rect as the clip, brightest at the top-left where light
-/// catches the edge, dimming toward the bottom-right with a hint of
-/// scheme colour (refracted light). Still a single outline — the
-/// gradient only modulates it, it never forms a second layer.
+/// The one and only outline of a glass surface: a uniform stroke on
+/// the same rect as the clip, one consistent theme-harmonised colour
+/// all the way around. Reflection/bending lives in the shader rim
+/// and the streak — never in a two-tone painted outline.
 class GlassOutlinePainter extends CustomPainter {
   final double radius;
-  final double alpha; // brightest-point alpha
-  final Color tint; // scheme colour for the dim end
-  const GlassOutlinePainter({
-    required this.radius,
-    required this.alpha,
-    required this.tint,
-  });
+
+  /// One uniform colour, same on every side — no gradient stroke,
+  /// no white side, no ash side (v1.1.0).
+  final Color color;
+  const GlassOutlinePainter({required this.radius, required this.color});
 
   @override
   void paint(Canvas canvas, Size size) {
-    const stroke = 1.4;
+    const stroke = 1.2;
     final rect = Offset.zero & size;
-    // Inset by half the stroke so the outline hugs the clip edge exactly
-    // — the corner surface all around the pill, nothing inside it.
     final rrect = RRect.fromRectAndRadius(
       rect.deflate(stroke / 2),
       Radius.circular((radius - stroke / 2).clamp(0.0, double.infinity)),
@@ -130,23 +140,13 @@ class GlassOutlinePainter extends CustomPainter {
     final paint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke
-      ..shader = LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          Colors.white.withValues(alpha: alpha),
-          Colors.white.withValues(alpha: alpha * 0.45),
-          tint.withValues(alpha: alpha * 0.55),
-          Colors.white.withValues(alpha: alpha * 0.30),
-        ],
-        stops: const [0.0, 0.38, 0.78, 1.0],
-      ).createShader(rect);
+      ..color = color;
     canvas.drawRRect(rrect, paint);
   }
 
   @override
   bool shouldRepaint(GlassOutlinePainter old) =>
-      old.radius != radius || old.alpha != alpha || old.tint != tint;
+      old.radius != radius || old.color != color;
 }
 
 /// Liquid glass surface (Apple / ColorOS / Eclipse-2 style).
@@ -171,6 +171,10 @@ class Glass extends StatelessWidget {
   final bool blur;
   final bool lens;
   final Color? tint;
+
+  /// Solid unique colour card (home feature cards): the tint hue at a
+  /// real lightness, fully solid — colour blocking, not a dark veil.
+  final bool solidTint;
   final VoidCallback? onTap;
 
   /// Diagonal specular reflection strength. Hero surfaces pass >1 for a
@@ -185,6 +189,7 @@ class Glass extends StatelessWidget {
     this.blur = true,
     this.lens = false,
     this.tint,
+    this.solidTint = false,
     this.onTap,
     this.reflectionStrength = 0.7,
   });
@@ -205,6 +210,8 @@ class Glass extends StatelessWidget {
               .withSaturation(0.50)
               .withLightness(0.030 + 0.020 * g.t)
               .toColor()
+        : solidTint
+        ? seedHsl.withSaturation(0.58).withLightness(0.21).toColor()
         : seedHsl.withSaturation(0.38).withLightness(0.055).toColor();
     final fillAlpha = !g.enabled
         ? g.tintAlpha
@@ -248,27 +255,6 @@ class Glass extends StatelessWidget {
               ),
             ),
           ),
-          // Short top specular arc segment where the rim catches light.
-          // A segment only — it must never trace a second pill shape.
-          Positioned(
-            top: 0.7,
-            left: radius * 0.9,
-            right: radius * 1.6,
-            height: 1.4,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    Colors.white.withValues(alpha: 0),
-                    Colors.white.withValues(
-                      alpha: (0.55 + 0.25 * g.t).clamp(0.0, 0.85),
-                    ),
-                    Colors.white.withValues(alpha: 0),
-                  ],
-                ),
-              ),
-            ),
-          ),
         ],
         Padding(padding: padding ?? EdgeInsets.zero, child: child),
         // THE outline. One, on the clip rect, above everything.
@@ -277,10 +263,9 @@ class Glass extends StatelessWidget {
             child: CustomPaint(
               painter: GlassOutlinePainter(
                 radius: radius,
-                alpha: g.enabled
-                    ? glassOutlineAlpha(g.t) * (small ? 0.8 : 1.0)
-                    : 0.35,
-                tint: scheme.primary,
+                color: g.enabled
+                    ? glassOutlineColor(scheme.primary, g.t)
+                    : scheme.outlineVariant.withValues(alpha: 0.5),
               ),
             ),
           ),
@@ -357,7 +342,7 @@ class Glass extends StatelessWidget {
             shader.setFloat(3, box.maxHeight);
             shader.setFloat(4, radius > 200 ? box.maxHeight / 2 : radius);
             // Refraction strongest when clear, still present frosted.
-            shader.setFloat(5, 1.0 - g.t * 0.45);
+            shader.setFloat(5, 0.85 - g.t * 0.35);
             // Fresnel reflection: strong at 5% AND 100% (base-led).
             shader.setFloat(6, 0.85 + 0.30 * g.t);
             filter = ImageFilter.compose(

@@ -41,8 +41,13 @@ void main() {
   vec2 center = u_widget * 0.5;
   float r = min(u_radius, min(center.x, center.y));
   float d = sdRoundBox(p - center, center, r); // <0 inside
-  float edge = clamp(-d / 26.0, 0.0, 1.0);     // 0 at rim, 1 deep inside
-  float bend = pow(1.0 - edge, 2.2) * u_strength;
+  // Rim bevel only (v1.1.0 frosted-interior correction): bending lives
+  // in the outer ~12px. Deep inside, edge==1, offset==0, sampling is
+  // 1:1 — the interior is the frosted backdrop itself, never a zoomed
+  // or warped copy. Text under the pill melts in the blur (Dart side),
+  // colours flare where they cross the bevel.
+  float edge = clamp(-d / 12.0, 0.0, 1.0);     // 0 at rim, 1 deep inside
+  float bend = pow(1.0 - edge, 3.0) * u_strength;
 
   // Surface normal from the SDF gradient (numeric), so the specular
   // follows the actual pill/circle shape, corners included.
@@ -57,11 +62,11 @@ void main() {
   // Refraction: near the rim, sample pulled toward the centre, like a
   // thick lens edge. Chromatic split (dispersion) sells the glass.
   vec2 dir = (center - p) / max(u_widget, vec2(1.0));
-  vec2 offset = dir * bend * 0.085;
+  vec2 offset = dir * bend * 0.045;
   vec3 col;
-  col.r = texture(u_texture, uv + offset * 1.18).r;
+  col.r = texture(u_texture, uv + offset * 1.10).r;
   col.g = texture(u_texture, uv + offset).g;
-  col.b = texture(u_texture, uv + offset * 0.82).b;
+  col.b = texture(u_texture, uv + offset * 0.90).b;
 
   // Vibrancy lift so colour through the lens looks richer. No darkening.
   float lum = dot(col, vec3(0.299, 0.587, 0.114));
@@ -72,14 +77,14 @@ void main() {
   // what makes the surface visibly reflect instead of just tinting.
   vec2 lightDir = normalize(vec2(-0.7, -0.7));
   float facing = clamp(dot(n, lightDir), 0.0, 1.0);
-  float rimBand = pow(1.0 - edge, 3.0);
+  float rimBand = pow(1.0 - edge, 2.0);
   float fresnel = rimBand * pow(facing, 2.0);
   col += fresnel * 0.55 * u_reflect;
 
   // Bright edge line exactly on the rim, lit side strongest — this is
   // part of the single outline, coincident with the Dart outline rect.
   float rim = smoothstep(2.4, 0.5, abs(d + 0.7));
-  col += rim * (0.10 + 0.45 * facing) * u_reflect;
+  col += rim * (0.16 + 0.16 * facing) * u_reflect; // near-uniform edge
 
   // Faint warm caustic where light exits the far side (bottom-right).
   float caustic = rimBand * pow(clamp(dot(n, -lightDir), 0.0, 1.0), 3.0);

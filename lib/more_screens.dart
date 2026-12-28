@@ -641,6 +641,27 @@ class SettingsScreen extends StatelessWidget {
                     icon: const Icon(Icons.tune_rounded),
                     label: const Text('Customize pill'),
                   ),
+                  const SizedBox(height: 8),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text(
+                      'Adaptive pill',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    subtitle: Text(
+                      c.adaptiveNav
+                          ? 'Adaptive: pill shrinks scrolling down, expands scrolling up.'
+                          : 'Expanded: pill always stays full size.',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.74),
+                      ),
+                    ),
+                    value: c.adaptiveNav,
+                    onChanged: c.setAdaptiveNav,
+                  ),
                 ],
               ),
             ),
@@ -891,7 +912,7 @@ class SettingsScreen extends StatelessWidget {
                   ListTile(
                     leading: Icon(Icons.info_outline_rounded, color: accent),
                     title: const Text(
-                      'EchoGlass v1.0.9',
+                      'EchoGlass v1.1.0',
                       style: TextStyle(color: Colors.white),
                     ),
                     subtitle: Text(

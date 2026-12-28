@@ -31,11 +31,15 @@ class LibraryScreen extends StatefulWidget {
   /// False on wide two-pane layouts, where the player is already
   /// visible beside the library.
   final bool showNowPlayingCircle;
+
+  /// Section shown first (nav element id). Used by screenshot previews.
+  final String initialSection;
   const LibraryScreen(
     this.c, {
     super.key,
     this.showBackdrop = true,
     this.showNowPlayingCircle = true,
+    this.initialSection = 'home',
   });
 
   @override
@@ -49,7 +53,28 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   /// Selected navigation-pill element id. If the user removes it in the
   /// pill editor, build() falls back to the first remaining element.
-  String _selectedId = 'home';
+  late String _selectedId = widget.initialSection;
+
+  /// Adaptive pill state: compact while scrolling down (Eclipse 2
+  /// bar behaviour), expanded scrolling up / on section change.
+  bool _navCompact = false;
+  double _scrollAccum = 0;
+
+  bool _onScroll(ScrollNotification n) {
+    if (!c.adaptiveNav || n.metrics.axis != Axis.vertical) return false;
+    if (n is ScrollUpdateNotification && n.scrollDelta != null) {
+      _scrollAccum += n.scrollDelta!;
+      if (_scrollAccum > 36 && !_navCompact) {
+        setState(() => _navCompact = true);
+        _scrollAccum = 0;
+      } else if (_scrollAccum < -24 && _navCompact) {
+        setState(() => _navCompact = false);
+        _scrollAccum = 0;
+      }
+      if (_scrollAccum.abs() > 120) _scrollAccum = 0;
+    }
+    return false;
+  }
 
   /// Music section sub-view: songs / artists / folders / playlists.
   String _musicSub = 'songs';
@@ -149,7 +174,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
                                   ),
                               child: KeyedSubtree(
                                 key: ValueKey('$_effectiveId/$_musicSub'),
-                                child: _sectionBody(context),
+                                child: NotificationListener<ScrollNotification>(
+                                  onNotification: _onScroll,
+                                  child: _sectionBody(context),
+                                ),
                               ),
                             ),
                     ),
@@ -170,8 +198,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     child: GlassNavPill(
                       elements: c.navElements,
                       selectedId: _effectiveId,
+                      compact: c.adaptiveNav && _navCompact,
                       onSelect: (id) => setState(() {
                         _selectedId = id;
+                        _navCompact = false;
                         if (id == 'songs') _musicSub = 'songs';
                       }),
                       onLongPress: () => showNavPillEditor(context, c),
@@ -536,6 +566,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
             child: Glass(
               radius: 28,
               reflectionStrength: 1.15,
+              solidTint: true,
+              tint: c.scheme.primary,
               padding: const EdgeInsets.all(18),
               child: Row(
                 children: [
@@ -589,6 +621,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 Expanded(
                   child: Glass(
                     radius: 22,
+                    solidTint: true,
+                    tint: HSLColor.fromColor(c.scheme.tertiary)
+                        .withHue(
+                          (HSLColor.fromColor(c.scheme.tertiary).hue + 45) %
+                              360,
+                        )
+                        .toColor(),
                     padding: const EdgeInsets.all(14),
                     onTap: () => Navigator.push(
                       context,
@@ -599,7 +638,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(Icons.auto_awesome_rounded, color: accent),
+                        const Icon(
+                          Icons.auto_awesome_rounded,
+                          color: Colors.white,
+                        ),
                         const SizedBox(height: 8),
                         const Text(
                           'Smart playlists',
@@ -623,6 +665,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 Expanded(
                   child: Glass(
                     radius: 22,
+                    solidTint: true,
+                    tint: HSLColor.fromColor(c.scheme.secondary)
+                        .withHue(
+                          (HSLColor.fromColor(c.scheme.secondary).hue - 55) %
+                              360,
+                        )
+                        .toColor(),
                     padding: const EdgeInsets.all(14),
                     onTap: () => Navigator.push(
                       context,
@@ -631,7 +680,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(Icons.bar_chart_rounded, color: accent),
+                        const Icon(
+                          Icons.bar_chart_rounded,
+                          color: Colors.white,
+                        ),
                         const SizedBox(height: 8),
                         const Text(
                           'Your Wrapped',
@@ -1331,14 +1383,25 @@ class GroupScreen extends StatelessWidget {
 }
 
 /// Floating now-playing circle (FAB-style, bottom-right above the nav
-/// pill): album artwork inside one glass circle, progress ring around
-/// the artwork, small play/pause badge. Tap pops up the full-screen
-/// player, expanding from the circle. Always shown — with nothing
-/// playing it shows the demo/empty state and tap still opens the
-/// player. Lyrics/next live in the full player.
+/// pill): one glass circle, artwork disc inset inside it with
+/// breathing room, progress ring around the disc, play/pause badge
+/// fully inside the bounds. Tap pops up the full-screen player,
+/// expanding from the circle. Always shown — with nothing playing it
+/// shows the demo/empty state and tap still opens the player.
+///
+/// v1.1.0 crop fix: the artwork used to fill the circle edge-to-edge
+/// with BoxFit.cover, so wide waveform artwork was cut at the left/
+/// right edges and the badge hung half outside (Maximoff's v1.0.9
+/// screenshot). Now the disc is inset 8px from the glass edge and the
+/// artwork is contained whole inside the disc — no cropping at any
+/// artwork aspect ratio.
 class NowPlayingCircle extends StatelessWidget {
   final AppController c;
   const NowPlayingCircle(this.c, {super.key});
+
+  /// Outer glass diameter; artwork disc diameter (inset, uncropped).
+  static const double outerSize = 70;
+  static const double discSize = 50;
 
   @override
   Widget build(BuildContext context) {
@@ -1357,7 +1420,6 @@ class NowPlayingCircle extends StatelessWidget {
             radius: 999,
             lens: true,
             reflectionStrength: 1.2,
-            padding: const EdgeInsets.all(5),
             onTap: () => Navigator.push(
               context,
               expandRoute(
@@ -1366,81 +1428,100 @@ class NowPlayingCircle extends StatelessWidget {
               ),
             ),
             child: SizedBox(
-              width: 60,
-              height: 60,
+              width: outerSize,
+              height: outerSize,
               child: Stack(
-                fit: StackFit.expand,
+                alignment: Alignment.center,
                 children: [
-                  // Artwork clipped to a circle — no extra outline of
-                  // its own inside the glass (single-layer rule).
-                  ClipOval(
+                  // Artwork disc, inset from the glass edge. Artwork is
+                  // contained whole (never cover-cropped) on a deep
+                  // solid ground so waveform art keeps both edges.
+                  Container(
+                    key: const Key('now-playing-disc'),
+                    width: discSize,
+                    height: discSize,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: HSLColor.fromColor(c.scheme.primary)
+                          .withSaturation(0.42)
+                          .withLightness(0.10)
+                          .toColor(),
+                    ),
+                    clipBehavior: Clip.antiAlias,
                     child: FutureBuilder<Uint8List?>(
                       future: c.artwork(shown),
                       builder: (context, snap) {
                         final bytes = snap.data;
                         if (bytes != null) {
-                          return Image.memory(
-                            bytes,
-                            fit: BoxFit.cover,
-                            gaplessPlayback: true,
-                            cacheWidth: 140,
+                          return Padding(
+                            padding: const EdgeInsets.all(5),
+                            child: Image.memory(
+                              key: const Key('now-playing-artwork'),
+                              bytes,
+                              fit: BoxFit.contain,
+                              gaplessPlayback: true,
+                              cacheWidth: 140,
+                            ),
                           );
                         }
-                        final bg = HSLColor.fromColor(c.scheme.primary)
-                            .withSaturation(0.42)
-                            .withLightness(0.10)
-                            .toColor();
-                        return ColoredBox(
-                          color: bg,
-                          child: Icon(
-                            Icons.music_note_rounded,
-                            color: accent,
-                            size: 28,
-                          ),
+                        return Icon(
+                          Icons.music_note_rounded,
+                          color: accent,
+                          size: 26,
                         );
                       },
                     ),
                   ),
-                  // Progress ring around the artwork.
-                  if (song != null && c.playerReady)
-                    StreamBuilder<Duration>(
-                      stream: c.player.createPositionStream(
-                        minPeriod: const Duration(milliseconds: 250),
-                      ),
-                      builder: (context, snap) {
-                        final dur = c.player.duration ?? song.duration;
-                        final pos = snap.data ?? c.player.position;
-                        final f = dur.inMilliseconds <= 0
-                            ? 0.0
-                            : (pos.inMilliseconds / dur.inMilliseconds).clamp(
-                                0.0,
-                                1.0,
+                  // Progress ring around the disc, inside the glass.
+                  SizedBox(
+                    width: discSize + 7,
+                    height: discSize + 7,
+                    child: song != null && c.playerReady
+                        ? StreamBuilder<Duration>(
+                            stream: c.player.createPositionStream(
+                              minPeriod: const Duration(milliseconds: 250),
+                            ),
+                            builder: (context, snap) {
+                              final dur = c.player.duration ?? song.duration;
+                              final pos = snap.data ?? c.player.position;
+                              final f = dur.inMilliseconds <= 0
+                                  ? 0.0
+                                  : (pos.inMilliseconds / dur.inMilliseconds)
+                                        .clamp(0.0, 1.0);
+                              return CircularProgressIndicator(
+                                value: f,
+                                strokeWidth: 2.5,
+                                backgroundColor: Colors.white.withValues(
+                                  alpha: 0.22,
+                                ),
+                                valueColor: AlwaysStoppedAnimation(accent),
                               );
-                        return CircularProgressIndicator(
-                          value: f,
-                          strokeWidth: 2.5,
-                          backgroundColor: Colors.white.withValues(alpha: 0.22),
-                          valueColor: AlwaysStoppedAnimation(accent),
-                        );
-                      },
-                    )
-                  else
-                    CircularProgressIndicator(
-                      value: 0,
-                      strokeWidth: 2.5,
-                      backgroundColor: Colors.white.withValues(alpha: 0.22),
-                      valueColor: AlwaysStoppedAnimation(accent),
-                    ),
-                  // Play/pause state badge (visual; tap opens player).
+                            },
+                          )
+                        : CircularProgressIndicator(
+                            value: 0,
+                            strokeWidth: 2.5,
+                            backgroundColor: Colors.white.withValues(
+                              alpha: 0.22,
+                            ),
+                            valueColor: AlwaysStoppedAnimation(accent),
+                          ),
+                  ),
+                  // Play/pause badge, fully inside the outer bounds.
                   Positioned(
-                    right: 0,
-                    bottom: 0,
+                    right: 3,
+                    bottom: 3,
                     child: Container(
+                      key: const Key('now-playing-badge'),
                       width: 22,
                       height: 22,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: accent,
+                        border: Border.all(
+                          color: Colors.black.withValues(alpha: 0.35),
+                          width: 1,
+                        ),
                       ),
                       child: c.playerReady
                           ? StreamBuilder<PlayerState>(

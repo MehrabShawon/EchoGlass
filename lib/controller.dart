@@ -103,6 +103,10 @@ class AppController extends ChangeNotifier {
 
   /// Customizable navigation-pill elements (ids, see nav_config.dart).
   List<String> navElements = List.of(navDefaultElements);
+
+  /// Adaptive navigation pill: shrinks scrolling down, expands up
+  /// (Eclipse 2 bar behaviour). Settings toggle; default on.
+  bool adaptiveNav = true;
   final GlassSettings glass = GlassSettings();
   SharedPreferences? _prefs;
 
@@ -219,6 +223,7 @@ class AppController extends ChangeNotifier {
           .map((e) => Map<String, dynamic>.from(e as Map))
           .toList();
     } catch (_) {}
+    adaptiveNav = p.getBool('adaptiveNav') ?? true;
     navElements = sanitizeNavElements(
       p.getStringList('navElements') ?? navDefaultElements,
       playlistNames: playlists.map((e) => e.name).toSet(),
@@ -287,6 +292,7 @@ class AppController extends ChangeNotifier {
     await p.setString('editedLyrics', jsonEncode(editedLyrics));
     await p.setString('bookmarks', jsonEncode(bookmarks));
     await p.setStringList('navElements', navElements);
+    await p.setBool('adaptiveNav', adaptiveNav);
   }
 
   // ---------- Library ----------
@@ -1113,6 +1119,12 @@ class AppController extends ChangeNotifier {
     } catch (_) {
       return null;
     }
+  }
+
+  void setAdaptiveNav(bool v) {
+    adaptiveNav = v;
+    savePrefs();
+    notifyListeners();
   }
 
   void setGlass({bool? enabled, double? percent}) {

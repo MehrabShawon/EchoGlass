@@ -101,7 +101,7 @@ class EchoGlassApp extends StatelessWidget {
                   color: scheme.onSecondaryContainer,
                   fontWeight: FontWeight.w800,
                 ),
-                side: BorderSide(color: scheme.outlineVariant),
+                side: BorderSide(color: Colors.white.withValues(alpha: 0.18)),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(999),
                 ),

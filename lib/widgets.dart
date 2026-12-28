@@ -36,21 +36,20 @@ class Artwork extends StatelessWidget {
         final scheme = Theme.of(context).colorScheme;
         // Deep scheme-tinted placeholder (not flat black, not ash),
         // solid accent glyph, glass rim overlay below.
-        final bg = HSLColor.fromColor(scheme.primary)
-            .withSaturation(0.42)
-            .withLightness(0.09)
+        // Unique solid placeholder colour per song (hue rotated from
+        // the scheme seed by id) — colour blocking, no gradient.
+        final seed = HSLColor.fromColor(scheme.primary);
+        final bg = seed
+            .withHue((seed.hue + (song.id.hashCode % 5) * 36) % 360)
+            .withSaturation(0.52)
+            .withLightness(0.16)
             .toColor();
-        final fg = scheme.primary;
         return Container(
           width: size,
           height: size,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(radius),
             color: bg,
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.14),
-              width: 1,
-            ),
           ),
           clipBehavior: Clip.antiAlias,
           child: Stack(
@@ -64,33 +63,22 @@ class Artwork extends StatelessWidget {
                   cacheWidth: (size * 2).round(),
                 )
               else
-                Icon(Icons.music_note_rounded, color: fg, size: size * 0.34),
-              // Glass rim: specular top edge + faint bottom refraction,
-              // no fill wash over the artwork.
+                Icon(
+                  Icons.music_note_rounded,
+                  color: Colors.white.withValues(alpha: 0.85),
+                  size: size * 0.34,
+                ),
+              // Subtle rim only. v1.1.0: the bright specular line across
+              // the top edge pooled into a white flash on every small
+              // rounded-square tile (Maximoff's screenshot) — removed.
+              // One faint outline, nothing on the top edge.
               IgnorePointer(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(radius),
                     border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.28),
+                      color: Colors.white.withValues(alpha: 0.16),
                       width: 1,
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
-                top: 0,
-                left: radius,
-                right: radius,
-                height: 1.2,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        Colors.white.withValues(alpha: 0),
-                        Colors.white.withValues(alpha: 0.55),
-                        Colors.white.withValues(alpha: 0),
-                      ],
                     ),
                   ),
                 ),
@@ -362,11 +350,14 @@ class _BarsPainter extends CustomPainter {
   bool shouldRepaint(_BarsPainter old) => old.t != t || old.playing != playing;
 }
 
-/// Ambient backdrop, Eclipse-2 composition: calm vertical gradient,
-/// near-black at the top deepening into a scheme-tinted glow at the
-/// bottom, with a few distinct soft color shapes so floating glass has
-/// something to refract. Cards sit mostly solid on it; glass is reserved
-/// for floating elements (mini-player pill, search, header, sheets).
+/// Solid colour-block backdrop (v1.1.0, PixelPlayer expressive colour
+/// blocking + Eclipse 2's preview background): a deep solid base with
+/// large saturated SOLID shapes — circles and rounded blocks in unique
+/// theme-derived hues, crisp edges, no gradient field and no soft
+/// radial orbs. Floating glass needs saturated colour with real edges
+/// passing behind it: that is what bends and flares at the pill's rim
+/// and melts into colour frost in its interior. A random gradient
+/// gives the glass nothing to reflect (Maximoff's verdict).
 class GlowBackdrop extends StatelessWidget {
   final Song? song;
   final Color accent;
@@ -375,72 +366,60 @@ class GlowBackdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    // Rich seed colour field: glass over plain black reads as grey shapes,
-    // so the backdrop itself carries deep saturated colour — visible in
-    // the gaps between cards and refracting through floating glass.
-    // Cards stay neutral semi-solid on top, keeping the UI calm.
     return RepaintBoundary(
       child: Stack(
         fit: StackFit.expand,
         children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  _tone(scheme.primary, 0.055, 0.55),
-                  _tone(scheme.tertiary, 0.085, 0.60),
-                  _tone(scheme.primary, 0.14, 0.65),
-                  _tone(scheme.secondary, 0.19, 0.70),
-                ],
-                stops: const [0.0, 0.38, 0.72, 1.0],
-              ),
+          // Deep solid base.
+          ColoredBox(color: _tone(scheme.primary, 0.065, 0.55)),
+          // Top-right solid disc behind header + shuffle button.
+          Positioned(
+            top: -130,
+            right: -90,
+            child: _disc(_solid(scheme.primary, 0, 0.27), 330),
+          ),
+          // Left rounded block behind search / first cards.
+          Positioned(
+            top: 190,
+            left: -150,
+            child: Transform.rotate(
+              angle: -0.32,
+              child: _block(_solid(scheme.tertiary, 30, 0.24), 330, 240, 64),
             ),
           ),
-          // Large soft saturated orbs: primary / tertiary / secondary,
-          // placed behind header+search, mid-list and the pill so every
-          // floating lens has colour to bend.
+          // Mid-right disc in a rotated hue (unique colour, not a
+          // scheme repeat) behind the list.
           Positioned(
-            top: -110,
-            right: -80,
-            child: _orb(_vivid(scheme.primary), 340, 0.50),
+            top: 470,
+            right: -160,
+            child: _disc(_solid(scheme.secondary, 70, 0.23), 380),
           ),
+          // Small bright accent disc, left, for a colour pop in gaps.
           Positioned(
-            top: 240,
-            left: -140,
-            child: _orb(_vivid(scheme.tertiary), 380, 0.42),
+            top: 640,
+            left: -40,
+            child: _disc(_solid(scheme.tertiary, 110, 0.27), 150),
           ),
+          // Bottom colour field: two solid blocks meeting under the
+          // navigation pill + circle, so the frosted pill interior
+          // shows real saturated colour with an edge crossing it.
           Positioned(
-            top: 520,
-            right: -150,
-            child: _orb(_vivid(scheme.secondary), 400, 0.44),
-          ),
-          Positioned(
-            bottom: -90,
             left: -60,
-            child: _orb(_vivid(scheme.primary), 360, 0.52),
+            bottom: -70,
+            child: _block(_solid(scheme.primary, 40, 0.26), 300, 230, 72),
           ),
           Positioned(
-            bottom: 40,
             right: -70,
-            child: _orb(_vivid(scheme.tertiary), 300, 0.40),
+            bottom: -50,
+            child: _disc(_solid(scheme.secondary, -30, 0.27), 300),
           ),
-          // Gentle top/bottom darkening keeps white text readable.
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Color(0x59000000),
-                  Color(0x00000000),
-                  Color(0x00000000),
-                  Color(0x40000000),
-                ],
-                stops: [0.0, 0.25, 0.8, 1.0],
-              ),
-            ),
+          // Thin solid dark veil only at the very top, for header text.
+          const Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: 120,
+            child: ColoredBox(color: Color(0x2E000000)),
           ),
         ],
       ),
@@ -449,34 +428,34 @@ class GlowBackdrop extends StatelessWidget {
 
   Color _tone(Color c, double lightness, double saturation) {
     final hsl = HSLColor.fromColor(c);
+    return hsl.withSaturation(saturation).withLightness(lightness).toColor();
+  }
+
+  /// Solid saturated colour: scheme hue rotated by [shift] degrees at a
+  /// controlled lightness so white text stays readable over it.
+  Color _solid(Color c, double shift, double lightness) {
+    final hsl = HSLColor.fromColor(c);
     return hsl
-        .withSaturation(saturation)
+        .withHue((hsl.hue + shift) % 360)
+        .withSaturation(0.62)
         .withLightness(lightness)
         .toColor();
   }
 
-  Color _vivid(Color c) {
-    final hsl = HSLColor.fromColor(c);
-    return hsl.withSaturation(0.85).withLightness(0.46).toColor();
-  }
+  Widget _disc(Color color, double size) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+  );
 
-  Widget _orb(Color color, double size, double alpha) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: RadialGradient(
-          colors: [
-            color.withValues(alpha: alpha),
-            color.withValues(alpha: alpha * 0.45),
-            color.withValues(alpha: 0),
-          ],
-          stops: const [0.0, 0.55, 1.0],
-        ),
-      ),
-    );
-  }
+  Widget _block(Color color, double w, double h, double radius) => Container(
+    width: w,
+    height: h,
+    decoration: BoxDecoration(
+      color: color,
+      borderRadius: BorderRadius.circular(radius),
+    ),
+  );
 }
 
 void showSongMenu(

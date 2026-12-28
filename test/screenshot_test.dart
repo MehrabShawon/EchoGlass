@@ -115,13 +115,13 @@ Widget _app(AppController c, Widget home) {
   );
 }
 
-Widget _home(AppController c) {
+Widget _home(AppController c, {String section = 'home'}) {
   return Stack(
     children: [
       Positioned.fill(
         child: GlowBackdrop(song: demoSong, accent: accentOf(c)),
       ),
-      LibraryScreen(c, showBackdrop: false),
+      LibraryScreen(c, showBackdrop: false, initialSection: section),
     ],
   );
 }
@@ -335,6 +335,30 @@ void main() {
       }
       await _capture(tester, key, 'player-glass-$tag');
       expect(File('$_outDir/player-glass-$tag.png').existsSync(), isTrue);
+    });
+
+    testWidgets('screenshot music glass $tag%', (tester) async {
+      tester.view.physicalSize = const Size(824, 1830);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      final key = GlobalKey();
+      final c = _controller(percent);
+      c.navElements = ['home', 'songs', 'settings'];
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: key,
+          child: _app(c, _home(c, section: 'songs')),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 900));
+      await tester.pump(const Duration(milliseconds: 300));
+      final ex = tester.takeException();
+      if (ex != null) {
+        // ignore: avoid_print
+        print('screenshot music $tag% layout exception (ignored): $ex');
+      }
+      await _capture(tester, key, 'music-glass-$tag');
+      expect(File('$_outDir/music-glass-$tag.png').existsSync(), isTrue);
     });
   }
   testWidgets('screenshot home 2-item nav pill glass 005%', (tester) async {

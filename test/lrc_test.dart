@@ -74,7 +74,7 @@ void main() {
         greaterThanOrEqualTo(0.10),
         reason: 'preset $preset: dark glass',
       );
-      // Clear lens: light blur only, content recognisable behind glass.
+      // Frost blur bounded; colour recognisable, text melted.
       expect(g.blurSigma, lessThanOrEqualTo(28), reason: 'preset $preset');
       expect(
         g.lensFillAlpha,
@@ -82,11 +82,14 @@ void main() {
         reason: 'preset $preset: total lens fill, no ash slab',
       );
     }
-    g.setPercent(5); // clear liquid
-    expect(g.blurSigma, lessThan(3));
+    g.setPercent(5); // clear liquid, frosted interior (v1.1.0)
+    // Sigma melts background text into frost even at 5% — never a
+    // lightly-blurred readable copy under the pill.
+    expect(g.blurSigma, greaterThan(8));
     expect(g.frostAlpha, lessThan(0.01));
     g.setPercent(100); // frosted
     expect(g.blurSigma, greaterThan(24)); // frosted = strong diffusion
-    expect(glassOutlineAlpha(g.t), greaterThan(0.8));
+    // Uniform subtle outline, no white-to-ash gradient stroke.
+    expect(glassOutlineAlpha(g.t), inInclusiveRange(0.4, 0.5));
   });
 }

@@ -14,12 +14,17 @@ class GlassNavPill extends StatelessWidget {
   final String selectedId;
   final ValueChanged<String> onSelect;
   final VoidCallback onLongPress;
+
+  /// Adaptive shrink (Eclipse 2 bar behaviour): compact = shorter pill,
+  /// icons only, while scrolling down; expands scrolling up.
+  final bool compact;
   const GlassNavPill({
     super.key,
     required this.elements,
     required this.selectedId,
     required this.onSelect,
     required this.onLongPress,
+    this.compact = false,
   });
 
   @override
@@ -33,7 +38,10 @@ class GlassNavPill extends StatelessWidget {
         // ~88px per item, capped by the available width; the pill
         // itself resizes so 2 items is a compact centred pill, not a
         // wide bar with two lonely icons.
-        final width = (elements.length * 94.0 + 12).clamp(0.0, box.maxWidth);
+        final width = (elements.length * (compact ? 62.0 : 94.0) + 12).clamp(
+          0.0,
+          box.maxWidth,
+        );
         return Center(
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 380),
@@ -46,8 +54,10 @@ class GlassNavPill extends StatelessWidget {
                 lens: true,
                 reflectionStrength: 1.2,
                 padding: const EdgeInsets.all(6),
-                child: SizedBox(
-                  height: 58,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 320),
+                  curve: Curves.easeOutCubic,
+                  height: compact ? 42 : 58,
                   child: LayoutBuilder(
                     builder: (context, inner) {
                       final itemW = inner.maxWidth / elements.length;
@@ -74,6 +84,7 @@ class GlassNavPill extends StatelessWidget {
                                   child: _NavItem(
                                     id: id,
                                     selected: id == selectedId,
+                                    compact: compact,
                                     onTap: () => onSelect(id),
                                   ),
                                 ),
@@ -96,11 +107,13 @@ class GlassNavPill extends StatelessWidget {
 class _NavItem extends StatelessWidget {
   final String id;
   final bool selected;
+  final bool compact;
   final VoidCallback onTap;
   const _NavItem({
     required this.id,
     required this.selected,
     required this.onTap,
+    this.compact = false,
   });
 
   @override
@@ -119,18 +132,19 @@ class _NavItem extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(navIcon(id), color: color, size: 23),
-            const SizedBox(height: 2),
-            Text(
-              navLabel(id),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: color,
-                fontSize: 11.5,
-                fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+            Icon(navIcon(id), color: color, size: compact ? 21 : 23),
+            if (!compact) const SizedBox(height: 2),
+            if (!compact)
+              Text(
+                navLabel(id),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: color,
+                  fontSize: 11.5,
+                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                ),
               ),
-            ),
           ],
         ),
       ),
