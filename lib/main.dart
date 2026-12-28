@@ -1,12 +1,9 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:just_audio/just_audio.dart';
 
 import 'controller.dart';
 import 'glass.dart';
 import 'library_screen.dart';
-import 'models.dart';
-import 'motion.dart';
 import 'player_screen.dart';
 import 'widgets.dart';
 
@@ -144,8 +141,8 @@ class EchoGlassApp extends StatelessWidget {
   }
 }
 
-/// Responsive shell: phones get library + glass mini-player; tablets and
-/// foldables (wide) get a two-pane library + now-playing layout.
+/// Responsive shell: phones get library + glass nav pill + now-playing
+/// circle; tablets/foldables (wide) get two-pane library + player.
 class Shell extends StatelessWidget {
   final AppController c;
   const Shell(this.c, {super.key});
@@ -158,7 +155,10 @@ class Shell extends StatelessWidget {
         if (wide) {
           return Row(
             children: [
-              Expanded(flex: 5, child: LibraryScreen(c)),
+              Expanded(
+                flex: 5,
+                child: LibraryScreen(c, showNowPlayingCircle: false),
+              ),
               Container(width: 1, color: Colors.white.withValues(alpha: 0.12)),
               Expanded(flex: 4, child: NowPlayingScreen(c, embedded: true)),
             ],
@@ -173,163 +173,12 @@ class Shell extends StatelessWidget {
               Positioned.fill(
                 child: GlowBackdrop(song: c.current, accent: accentOf(c)),
               ),
-              // Library scrolls full-height BEHIND the floating pill
-              // (lists carry 132px bottom padding) so content refracts
-              // through the lens; no solid strip behind the pill.
+              // Library scrolls full-height BEHIND the floating nav
+              // pill + now-playing circle (lists carry bottom padding)
+              // so content refracts through the glass; no solid strip
+              // behind either.
               LibraryScreen(c, showBackdrop: false),
-              Positioned(left: 0, right: 0, bottom: 0, child: MiniPlayer(c)),
             ],
-          ),
-        );
-      },
-    );
-  }
-}
-
-class MiniPlayer extends StatelessWidget {
-  final AppController c;
-  const MiniPlayer(this.c, {super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: c,
-      builder: (context, _) {
-        final song = c.current;
-        final accent = accentOf(c);
-        return SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: Glass(
-              radius: 36,
-              lens: true,
-              reflectionStrength: 1.2,
-              padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-              onTap: () =>
-                  Navigator.push(context, expandRoute(NowPlayingScreen(c))),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    children: [
-                      if (song != null)
-                        Artwork(c, song, size: 50, radius: 15)
-                      else
-                        Container(
-                          width: 50,
-                          height: 50,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(15),
-                            color: c.scheme.surfaceContainerHigh,
-                          ),
-                          child: const Icon(
-                            Icons.music_note_rounded,
-                            color: Colors.white,
-                          ),
-                        ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              song?.title ?? 'EchoGlass',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            Text(
-                              song == null
-                                  ? 'Tap to open player • demo inside'
-                                  : '${song.artist} • ${song.album}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.7),
-                                fontSize: 13,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(
-                          Icons.lyrics_rounded,
-                          color: Colors.white,
-                        ),
-                        tooltip: 'Lyrics',
-                        onPressed: () => Navigator.push(
-                          context,
-                          expandRoute(LyricsScreen(c)),
-                        ),
-                      ),
-                      StreamBuilder<PlayerState>(
-                        stream: c.player.playerStateStream,
-                        builder: (context, snap) => IconButton(
-                          icon: Icon(
-                            (snap.data?.playing ?? false)
-                                ? Icons.pause_circle_filled_rounded
-                                : Icons.play_circle_filled_rounded,
-                            color: accent,
-                            size: 44,
-                          ),
-                          onPressed: () {
-                            if (song == null) {
-                              c.playQueue([demoSong], 0);
-                            } else {
-                              c.togglePlay();
-                            }
-                          },
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(
-                          Icons.skip_next_rounded,
-                          color: Colors.white,
-                          size: 30,
-                        ),
-                        onPressed: song == null ? null : c.next,
-                      ),
-                    ],
-                  ),
-                  if (song != null)
-                    StreamBuilder<Duration>(
-                      stream: c.player.createPositionStream(
-                        minPeriod: const Duration(milliseconds: 200),
-                      ),
-                      builder: (context, snap) {
-                        final dur = c.player.duration ?? song.duration;
-                        final pos = snap.data ?? c.player.position;
-                        final f = dur.inMilliseconds <= 0
-                            ? 0.0
-                            : (pos.inMilliseconds / dur.inMilliseconds).clamp(
-                                0.0,
-                                1.0,
-                              );
-                        return Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(999),
-                            child: LinearProgressIndicator(
-                              value: f,
-                              minHeight: 4,
-                              backgroundColor: Colors.white.withValues(
-                                alpha: 0.18,
-                              ),
-                              valueColor: AlwaysStoppedAnimation(accent),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                ],
-              ),
-            ),
           ),
         );
       },

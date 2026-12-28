@@ -47,8 +47,14 @@ void main() {
     final lowTint = g.tintAlpha;
     g.setPercent(100);
     expect(g.blurSigma > lowBlur, isTrue);
-    expect(g.tintAlpha < lowTint, isTrue); // higher % = more frost, less dark veil
-    expect(g.frostAlpha, greaterThan(0.15));
+    expect(
+      g.tintAlpha < lowTint,
+      isTrue,
+    ); // higher % = more frost, less dark veil
+    expect(
+      g.frostAlpha,
+      lessThanOrEqualTo(0.08),
+    ); // frost is blur, not white paint (ash)
     g.setEnabled(false);
     expect(g.blurSigma, 0);
   });
@@ -58,16 +64,29 @@ void main() {
     for (final preset in GlassSettings.presets) {
       g.setPercent(preset);
       // Dark translucent veil, never opaque, never invisible.
-      expect(g.tintAlpha, lessThanOrEqualTo(0.40), reason: 'preset $preset: dark veil');
-      expect(g.tintAlpha, greaterThanOrEqualTo(0.18), reason: 'preset $preset: dark glass');
+      expect(
+        g.tintAlpha,
+        lessThanOrEqualTo(0.40),
+        reason: 'preset $preset: dark veil',
+      );
+      expect(
+        g.tintAlpha,
+        greaterThanOrEqualTo(0.10),
+        reason: 'preset $preset: dark glass',
+      );
       // Clear lens: light blur only, content recognisable behind glass.
-      expect(g.blurSigma, lessThanOrEqualTo(18), reason: 'preset $preset');
+      expect(g.blurSigma, lessThanOrEqualTo(28), reason: 'preset $preset');
+      expect(
+        g.lensFillAlpha,
+        lessThanOrEqualTo(0.22),
+        reason: 'preset $preset: total lens fill, no ash slab',
+      );
     }
     g.setPercent(5); // clear liquid
     expect(g.blurSigma, lessThan(3));
     expect(g.frostAlpha, lessThan(0.01));
     g.setPercent(100); // frosted
-    expect(g.blurSigma, greaterThan(15));
-    expect(g.borderAlpha, greaterThan(0.8));
+    expect(g.blurSigma, greaterThan(24)); // frosted = strong diffusion
+    expect(glassOutlineAlpha(g.t), greaterThan(0.8));
   });
 }

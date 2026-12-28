@@ -100,9 +100,12 @@ class TabPage extends StatelessWidget {
   }
 }
 
-/// Hero-like expand route (mini-player pill -> player): fade-through with
-/// rise + scale, springy ease, mirrored on pop.
-Route<T> expandRoute<T>(Widget page) {
+/// Hero-like expand route (now-playing circle -> player): fade-through
+/// with rise + scale from [alignment], springy ease, mirrored on pop.
+Route<T> expandRoute<T>(
+  Widget page, {
+  Alignment alignment = Alignment.bottomCenter,
+}) {
   return PageRouteBuilder<T>(
     transitionDuration: const Duration(milliseconds: 440),
     reverseTransitionDuration: const Duration(milliseconds: 340),
@@ -123,7 +126,7 @@ Route<T> expandRoute<T>(Widget page) {
           ).animate(curved),
           child: ScaleTransition(
             scale: Tween<double>(begin: 0.96, end: 1).animate(curved),
-            alignment: Alignment.bottomCenter,
+            alignment: alignment,
             child: child,
           ),
         ),

@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'controller.dart';
 import 'feature_screens.dart';
 import 'glass.dart';
+import 'nav_config.dart';
+import 'nav_pill.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -456,7 +458,11 @@ class EqualizerScreen extends StatelessWidget {
 /// accent colors, playback options. Live preview card shows glass strength.
 class SettingsScreen extends StatelessWidget {
   final AppController c;
-  const SettingsScreen(this.c, {super.key});
+
+  /// True when shown as a navigation-pill section: body only, no
+  /// back button / duplicate chrome (the pill is the chrome).
+  final bool embedded;
+  const SettingsScreen(this.c, {super.key, this.embedded = false});
 
   @override
   Widget build(BuildContext context) {
@@ -465,408 +471,443 @@ class SettingsScreen extends StatelessWidget {
       builder: (context, _) {
         final g = c.glass;
         final accent = accentOf(c);
-        return _scaffold(
-          context,
-          c,
-          'Settings',
-          ListView(
-            padding: const EdgeInsets.fromLTRB(16, 6, 16, 28),
-            children: [
-              // Live preview: colorful backdrop + glass card on top.
-              ClipRRect(
-                borderRadius: BorderRadius.circular(28),
-                child: Stack(
-                  children: [
-                    Container(
-                      height: 150,
-                      decoration: BoxDecoration(
-                        color: c.scheme.surfaceContainer,
+        final body = ListView(
+          padding: EdgeInsets.fromLTRB(16, 6, 16, embedded ? 218 : 28),
+          children: [
+            // Live preview: colorful backdrop + glass card on top.
+            ClipRRect(
+              borderRadius: BorderRadius.circular(28),
+              child: Stack(
+                children: [
+                  Container(
+                    height: 150,
+                    decoration: BoxDecoration(color: c.scheme.surfaceContainer),
+                  ),
+                  Positioned.fill(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Glass(
+                        radius: 24,
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Text(
+                              'Liquid glass preview',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 19,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                            Text(
+                              g.enabled
+                                  ? 'Glass at ${g.percent.round()}% — blur, tint and shine scale with the percentage.'
+                                  : 'Glass is off — surfaces are clean and flat.',
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.92),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                    Positioned.fill(
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Glass(
-                          radius: 24,
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Text(
-                                'Liquid glass preview',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 19,
-                                  fontWeight: FontWeight.w900,
-                                ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            Glass(
+              radius: 26,
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.blur_on_rounded, color: accent, size: 28),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Text(
+                          'Liquid glass',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 19,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      Switch(
+                        value: g.enabled,
+                        onChanged: (v) => c.setGlass(enabled: v),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Frosted glass on bars, cards, controls and panels. Pick a preset or fine-tune with the slider — it applies everywhere, instantly.',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.74),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final p in GlassSettings.presets)
+                        ChoiceChip(
+                          label: Text('${p.round()}%'),
+                          selected: g.enabled && g.percent == p,
+                          onSelected: (_) =>
+                              c.setGlass(enabled: true, percent: p),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      const Text('0%', style: TextStyle(color: Colors.white70)),
+                      Expanded(
+                        child: Slider(
+                          value: g.percent,
+                          min: 0,
+                          max: 100,
+                          divisions: 100,
+                          label: '${g.percent.round()}%',
+                          onChanged: (v) =>
+                              c.setGlass(enabled: true, percent: v),
+                        ),
+                      ),
+                      const Text(
+                        '100%',
+                        style: TextStyle(color: Colors.white70),
+                      ),
+                    ],
+                  ),
+                  Center(
+                    child: Text(
+                      g.enabled ? '${g.percent.round()}%' : 'Off',
+                      style: TextStyle(
+                        color: accent,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            Glass(
+              radius: 26,
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.view_carousel_rounded,
+                        color: accent,
+                        size: 28,
+                      ),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Text(
+                          'Navigation pill',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 19,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Currently: ${c.navElements.map(navLabel).join(' • ')}. '
+                    'Add, remove or reorder items — even Settings. '
+                    'Long-press the pill itself to reopen the editor.',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.74),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    onPressed: () => showNavPillEditor(context, c),
+                    icon: const Icon(Icons.tune_rounded),
+                    label: const Text('Customize pill'),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            Glass(
+              radius: 26,
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Material You theme',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 19,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'The whole app takes its colors from one seed, '
+                    'Material 3 style. Choose where that seed comes from.',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.74),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  RadioGroup<ThemeSource>(
+                    groupValue: c.themeSource,
+                    onChanged: (v) {
+                      if (v != null) c.setThemeSource(v);
+                    },
+                    child: Column(
+                      children: [
+                        for (final source in ThemeSource.values)
+                          RadioListTile<ThemeSource>(
+                            contentPadding: EdgeInsets.zero,
+                            value: source,
+                            title: Text(
+                              source.label,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
                               ),
+                            ),
+                            subtitle: Text(
+                              source == ThemeSource.wallpaper &&
+                                      !c.wallpaperAvailable
+                                  ? '${source.description} Not detected on this '
+                                        'device yet — palette is used meanwhile.'
+                                  : source.description,
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.68),
+                                fontSize: 12.5,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    c.themeSource == ThemeSource.palette
+                        ? 'Palette seed'
+                        : 'Palette seed (fallback)',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.85),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      for (var i = 0; i < paletteSeeds.length; i++)
+                        GestureDetector(
+                          onTap: () {
+                            c.setPalette(i);
+                            if (c.themeSource != ThemeSource.palette) {
+                              c.setThemeSource(ThemeSource.palette);
+                            }
+                          },
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 46,
+                                height: 46,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: schemeFromSeed(paletteSeeds[i].color)
+                                      .primaryContainer,
+                                  border: Border.all(
+                                    color: c.paletteIndex == i
+                                        ? Colors.white
+                                        : Colors.white24,
+                                    width: c.paletteIndex == i ? 3 : 1,
+                                  ),
+                                ),
+                                child: c.paletteIndex == i
+                                    ? Icon(
+                                        Icons.check_rounded,
+                                        color: schemeFromSeed(
+                                          paletteSeeds[i].color,
+                                        ).onPrimaryContainer,
+                                      )
+                                    : null,
+                              ),
+                              const SizedBox(height: 4),
                               Text(
-                                g.enabled
-                                    ? 'Glass at ${g.percent.round()}% — blur, tint and shine scale with the percentage.'
-                                    : 'Glass is off — surfaces are clean and flat.',
+                                paletteSeeds[i].name,
                                 style: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.92),
+                                  color: Colors.white.withValues(alpha: 0.75),
+                                  fontSize: 11,
                                 ),
                               ),
                             ],
                           ),
                         ),
-                      ),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
+                ],
               ),
-              const SizedBox(height: 16),
-              Glass(
-                radius: 26,
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(Icons.blur_on_rounded, color: accent, size: 28),
-                        const SizedBox(width: 10),
-                        const Expanded(
-                          child: Text(
-                            'Liquid glass',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 19,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                        Switch(
-                          value: g.enabled,
-                          onChanged: (v) => c.setGlass(enabled: v),
-                        ),
-                      ],
+            ),
+            const SizedBox(height: 14),
+            Glass(
+              radius: 26,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: Column(
+                children: [
+                  SwitchListTile(
+                    title: const Text(
+                      'Fade in / out on play & pause',
+                      style: TextStyle(color: Colors.white),
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Frosted glass on bars, cards, controls and panels. Pick a preset or fine-tune with the slider — it applies everywhere, instantly.',
+                    subtitle: Text(
+                      'Smooth volume ramp, Oto Music style',
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.74),
+                        color: Colors.white.withValues(alpha: 0.7),
                       ),
                     ),
-                    const SizedBox(height: 14),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final p in GlassSettings.presets)
-                          ChoiceChip(
-                            label: Text('${p.round()}%'),
-                            selected: g.enabled && g.percent == p,
-                            onSelected: (_) =>
-                                c.setGlass(enabled: true, percent: p),
-                          ),
-                      ],
+                    value: c.fadeOnPause,
+                    onChanged: (v) {
+                      c.fadeOnPause = v;
+                      c.savePrefs();
+                      c.setGlass(); // notify
+                    },
+                  ),
+                  ListTile(
+                    leading: Icon(Icons.library_music_rounded, color: accent),
+                    title: const Text(
+                      'Rescan music library',
+                      style: TextStyle(color: Colors.white),
                     ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        const Text(
-                          '0%',
-                          style: TextStyle(color: Colors.white70),
-                        ),
-                        Expanded(
-                          child: Slider(
-                            value: g.percent,
-                            min: 0,
-                            max: 100,
-                            divisions: 100,
-                            label: '${g.percent.round()}%',
-                            onChanged: (v) =>
-                                c.setGlass(enabled: true, percent: v),
-                          ),
-                        ),
-                        const Text(
-                          '100%',
-                          style: TextStyle(color: Colors.white70),
-                        ),
-                      ],
-                    ),
-                    Center(
-                      child: Text(
-                        g.enabled ? '${g.percent.round()}%' : 'Off',
-                        style: TextStyle(
-                          color: accent,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-              Glass(
-                radius: 26,
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Material You theme',
+                    subtitle: Text(
+                      '${c.songs.length} songs loaded',
                       style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 19,
-                        fontWeight: FontWeight.w800,
+                        color: Colors.white.withValues(alpha: 0.7),
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'The whole app takes its colors from one seed, '
-                      'Material 3 style. Choose where that seed comes from.',
+                    onTap: () => c.loadLibrary(),
+                  ),
+                  SwitchListTile(
+                    title: const Text(
+                      'Gapless playback',
+                      style: TextStyle(color: Colors.white),
+                    ),
+                    subtitle: Text(
+                      'Seamless track transitions (built into the queue)',
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.74),
+                        color: Colors.white.withValues(alpha: 0.7),
                       ),
                     ),
-                    const SizedBox(height: 14),
-                    RadioGroup<ThemeSource>(
-                      groupValue: c.themeSource,
-                      onChanged: (v) {
-                        if (v != null) c.setThemeSource(v);
-                      },
-                      child: Column(
-                        children: [
-                          for (final source in ThemeSource.values)
-                            RadioListTile<ThemeSource>(
-                              contentPadding: EdgeInsets.zero,
-                              value: source,
-                              title: Text(
-                                source.label,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              subtitle: Text(
-                                source == ThemeSource.wallpaper &&
-                                        !c.wallpaperAvailable
-                                    ? '${source.description} Not detected on this '
-                                          'device yet — palette is used meanwhile.'
-                                    : source.description,
-                                style: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.68),
-                                  fontSize: 12.5,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
+                    value: c.gapless,
+                    onChanged: c.setGapless,
+                  ),
+                  ListTile(
+                    leading: Icon(Icons.swap_horiz_rounded, color: accent),
+                    title: Text(
+                      'Crossfade: ${c.crossfadeSecs == 0 ? 'Off' : '${c.crossfadeSecs.round()}s'}',
+                      style: const TextStyle(color: Colors.white),
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      c.themeSource == ThemeSource.palette
-                          ? 'Palette seed'
-                          : 'Palette seed (fallback)',
+                    subtitle: Slider(
+                      value: c.crossfadeSecs,
+                      min: 0,
+                      max: 12,
+                      divisions: 12,
+                      label: '${c.crossfadeSecs.round()}s',
+                      onChanged: c.setCrossfade,
+                    ),
+                  ),
+                  SwitchListTile(
+                    title: const Text(
+                      'Volume normalization (ReplayGain trim)',
+                      style: TextStyle(color: Colors.white),
+                    ),
+                    subtitle: Text(
+                      'Preamp ${c.preampDb >= 0 ? '+' : ''}${c.preampDb.toStringAsFixed(1)} dB — per-track RG tags are not read yet',
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.85),
-                        fontWeight: FontWeight.w700,
+                        color: Colors.white.withValues(alpha: 0.7),
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 10,
-                      children: [
-                        for (var i = 0; i < paletteSeeds.length; i++)
-                          GestureDetector(
-                            onTap: () {
-                              c.setPalette(i);
-                              if (c.themeSource != ThemeSource.palette) {
-                                c.setThemeSource(ThemeSource.palette);
-                              }
-                            },
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Container(
-                                  width: 46,
-                                  height: 46,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: schemeFromSeed(paletteSeeds[i].color)
-                                        .primaryContainer,
-                                    border: Border.all(
-                                      color: c.paletteIndex == i
-                                          ? Colors.white
-                                          : Colors.white24,
-                                      width: c.paletteIndex == i ? 3 : 1,
-                                    ),
-                                  ),
-                                  child: c.paletteIndex == i
-                                      ? Icon(
-                                          Icons.check_rounded,
-                                          color: schemeFromSeed(
-                                            paletteSeeds[i].color,
-                                          ).onPrimaryContainer,
-                                        )
-                                      : null,
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  paletteSeeds[i].name,
-                                  style: TextStyle(
-                                    color: Colors.white.withValues(alpha: 0.75),
-                                    fontSize: 11,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-              Glass(
-                radius: 26,
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                child: Column(
-                  children: [
-                    SwitchListTile(
-                      title: const Text(
-                        'Fade in / out on play & pause',
-                        style: TextStyle(color: Colors.white),
-                      ),
-                      subtitle: Text(
-                        'Smooth volume ramp, Oto Music style',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.7),
-                        ),
-                      ),
-                      value: c.fadeOnPause,
-                      onChanged: (v) {
-                        c.fadeOnPause = v;
-                        c.savePrefs();
-                        c.setGlass(); // notify
-                      },
-                    ),
+                    value: c.replayGain,
+                    onChanged: (v) => c.setReplayGain(v),
+                  ),
+                  if (c.replayGain)
                     ListTile(
-                      leading: Icon(Icons.library_music_rounded, color: accent),
+                      leading: Icon(Icons.volume_up_rounded, color: accent),
                       title: const Text(
-                        'Rescan music library',
+                        'Preamp',
                         style: TextStyle(color: Colors.white),
-                      ),
-                      subtitle: Text(
-                        '${c.songs.length} songs loaded',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.7),
-                        ),
-                      ),
-                      onTap: () => c.loadLibrary(),
-                    ),
-                    SwitchListTile(
-                      title: const Text(
-                        'Gapless playback',
-                        style: TextStyle(color: Colors.white),
-                      ),
-                      subtitle: Text(
-                        'Seamless track transitions (built into the queue)',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.7),
-                        ),
-                      ),
-                      value: c.gapless,
-                      onChanged: c.setGapless,
-                    ),
-                    ListTile(
-                      leading: Icon(Icons.swap_horiz_rounded, color: accent),
-                      title: Text(
-                        'Crossfade: ${c.crossfadeSecs == 0 ? 'Off' : '${c.crossfadeSecs.round()}s'}',
-                        style: const TextStyle(color: Colors.white),
                       ),
                       subtitle: Slider(
-                        value: c.crossfadeSecs,
-                        min: 0,
-                        max: 12,
-                        divisions: 12,
-                        label: '${c.crossfadeSecs.round()}s',
-                        onChanged: c.setCrossfade,
+                        value: c.preampDb,
+                        min: -12,
+                        max: 0,
+                        divisions: 24,
+                        label: '${c.preampDb.toStringAsFixed(1)} dB',
+                        onChanged: (v) => c.setReplayGain(true, preamp: v),
                       ),
                     ),
-                    SwitchListTile(
-                      title: const Text(
-                        'Volume normalization (ReplayGain trim)',
-                        style: TextStyle(color: Colors.white),
-                      ),
-                      subtitle: Text(
-                        'Preamp ${c.preampDb >= 0 ? '+' : ''}${c.preampDb.toStringAsFixed(1)} dB — per-track RG tags are not read yet',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.7),
-                        ),
-                      ),
-                      value: c.replayGain,
-                      onChanged: (v) => c.setReplayGain(v),
+                  ListTile(
+                    leading: Icon(Icons.bar_chart_rounded, color: accent),
+                    title: const Text(
+                      'Listening stats / Wrapped',
+                      style: TextStyle(color: Colors.white),
                     ),
-                    if (c.replayGain)
-                      ListTile(
-                        leading: Icon(Icons.volume_up_rounded, color: accent),
-                        title: const Text(
-                          'Preamp',
-                          style: TextStyle(color: Colors.white),
-                        ),
-                        subtitle: Slider(
-                          value: c.preampDb,
-                          min: -12,
-                          max: 0,
-                          divisions: 24,
-                          label: '${c.preampDb.toStringAsFixed(1)} dB',
-                          onChanged: (v) => c.setReplayGain(true, preamp: v),
-                        ),
-                      ),
-                    ListTile(
-                      leading: Icon(Icons.bar_chart_rounded, color: accent),
-                      title: const Text(
-                        'Listening stats / Wrapped',
-                        style: TextStyle(color: Colors.white),
-                      ),
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => StatsScreen(c)),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => StatsScreen(c)),
+                    ),
+                  ),
+                  ListTile(
+                    leading: Icon(
+                      Icons.cleaning_services_rounded,
+                      color: accent,
+                    ),
+                    title: const Text(
+                      'Duplicates & storage',
+                      style: TextStyle(color: Colors.white),
+                    ),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => LibraryToolsScreen(c)),
+                    ),
+                  ),
+                  ListTile(
+                    leading: Icon(Icons.info_outline_rounded, color: accent),
+                    title: const Text(
+                      'EchoGlass v1.0.9',
+                      style: TextStyle(color: Colors.white),
+                    ),
+                    subtitle: Text(
+                      'Offline player • Material You • liquid glass • letter-synced lyrics',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.7),
                       ),
                     ),
-                    ListTile(
-                      leading: Icon(
-                        Icons.cleaning_services_rounded,
-                        color: accent,
-                      ),
-                      title: const Text(
-                        'Duplicates & storage',
-                        style: TextStyle(color: Colors.white),
-                      ),
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => LibraryToolsScreen(c),
-                        ),
-                      ),
-                    ),
-                    ListTile(
-                      leading: Icon(Icons.info_outline_rounded, color: accent),
-                      title: const Text(
-                        'EchoGlass v1.0.8',
-                        style: TextStyle(color: Colors.white),
-                      ),
-                      subtitle: Text(
-                        'Offline player • Material You • liquid glass • letter-synced lyrics',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.7),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         );
+        if (embedded) return body;
+        return _scaffold(context, c, 'Settings', body);
       },
     );
   }

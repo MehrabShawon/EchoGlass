@@ -3,13 +3,19 @@ import 'dart:ui';
 import 'package:material_ui/material_ui.dart';
 
 /// Liquid-glass settings: on/off + intensity percentage.
-/// Percentage maps to backdrop blur sigma, fill opacity and rim strength.
 ///
-/// The fill is deliberately *barely there* (alpha ~0.05–0.16): liquid glass
-/// reads as glass because you see the saturated backdrop through it, blurred
-/// and brightened, with a bright specular rim — not because the card itself
-/// is painted. Earlier versions used alpha ~0.44–0.66 of a grey container
-/// color over a near-black backdrop, which rendered as opaque grey slabs.
+/// v1.0.9 glass model (after Maximoff's v1.0.8 verdict: real glass, but
+/// not reflective enough, and two asymmetrical layers instead of one):
+///  * ONE surface, ONE outline. The outline is painted on the exact rect
+///    of the clip — no inset second border, no inner pill-shaped line.
+///  * Reflection is a property of the surface, not of the percentage:
+///    the diagonal streak and the Fresnel rim have a real base strength
+///    at 5% (clear liquid) and stay visible at 100% (frosted). In
+///    v1.0.8 the streak alpha was multiplied by t, so at 5% it was
+///    ~0.002 — invisible.
+///  * Frost comes from backdrop blur only. Fill stays near-zero and deep
+///    scheme-tinted at both ends; any white/grey wash in the fill is
+///    ash (the v1.0.2–v1.0.7 failure), never frost.
 class GlassSettings extends ChangeNotifier {
   bool enabled = true;
   double percent = 15; // default: clear liquid glass
@@ -18,20 +24,21 @@ class GlassSettings extends ChangeNotifier {
 
   double get t => enabled ? (percent / 100).clamp(0.0, 1.0) : 0.0;
 
-  /// Backdrop blur: 6 at the lowest preset, ~22 at the 90% default, 24 max.
-  double get blurSigma => enabled ? 1.5 + 16.5 * t : 0.0; // 5%=clear lens, 100%=frosted
+  /// Backdrop blur carries the frost: ~2.8 at 5% (clear liquid, content
+  /// recognisable behind the lens), 28 at 100% (frosted diffusion).
+  double get blurSigma => enabled ? 1.5 + 26.5 * t * t : 0.0;
 
-  /// Lens veil alpha: ~0.10 at the 90% default (near-clear), higher
-  /// percent = clearer. When glass is off surfaces go near-solid.
-  double get tintAlpha => enabled ? 0.34 - 0.14 * t : 0.95; // dark veil, clears as frost rises
-  /// White frost diffusion: 0 at clear-liquid, soft frost at 100%.
-  double get frostAlpha => enabled ? 0.24 * t * t : 0.0;
+  /// Lens veil alpha: a thin dark veil that thins further as frost
+  /// (blur) rises, so backdrop colour stays vivid through the lens at
+  /// both ends. When glass is off surfaces go near-solid.
+  double get tintAlpha => enabled ? 0.20 - 0.08 * t : 0.95;
 
-  /// Specular rim strength (top-left corner reaches ~0.75 at default).
-  double get borderAlpha => enabled ? 0.35 + 0.60 * t : 0.0;
+  /// Frost diffusion whisper, capped so it can never wash grey.
+  double get frostAlpha => enabled ? 0.02 * t * t : 0.0;
 
-  /// Inner top sheen strength.
-  double get highlightAlpha => enabled ? 0.02 + 0.04 * t : 0.0;
+  /// Total lens fill alpha (veil + frost). Ceiling asserted in tests so
+  /// the ash wash cannot creep back.
+  double get lensFillAlpha => tintAlpha + frostAlpha;
 
   void setEnabled(bool v) {
     enabled = v;
@@ -43,6 +50,18 @@ class GlassSettings extends ChangeNotifier {
     notifyListeners();
   }
 }
+
+/// Peak alpha of the narrow diagonal reflection streak. Has a real base
+/// (0.15 at t=0) so the surface reflects at 5% exactly as a polished
+/// lens does; the percentage only adds a little. The band is narrow
+/// (see stops in [Glass]) so this never becomes a white wash.
+double glassReflectionAlpha(double t, double strength) =>
+    ((0.15 + 0.09 * t) * strength).clamp(0.0, 0.30);
+
+/// Alpha of the single outline at its brightest (top-left, where the
+/// light catches). Also base-led: visible at 5%, a touch stronger at
+/// 100% where the frosted edge diffuses it.
+double glassOutlineAlpha(double t) => 0.72 + 0.23 * t;
 
 class GlassScope extends InheritedNotifier<GlassSettings> {
   const GlassScope({
@@ -63,27 +82,10 @@ const _saturationMatrix = <double>[
   0, 0, 0, 1, 0,
 ];
 
-/// Liquid glass surface (Apple-style).
-///
-/// What makes it read as glass rather than a translucent rectangle:
-///  * a real [BackdropFilter] blur + saturation lift of the colorful
-///    backdrop behind it (see GlowBackdrop — glass needs color behind it),
-///  * a very low-alpha white/scheme-tinted fill with a light falloff, so
-///    the backdrop stays clearly visible through the surface,
-///  * a bright specular rim: 1.2px gradient border, near-white at the
-///    top-left where light catches, tinting to the scheme color at the
-///    bottom-right (refracted light),
-///  * an inner top sheen band, a faint bottom inner glow, and a soft
-///    drop shadow for lift.
-///
-/// List rows pass [blur] false: same fill/rim/sheen, no per-row backdrop
-/// blur (GPU cost in long lists) — the backdrop color still shows through
-/// the low-alpha fill. Hero cards, bars, sheets and the mini-player keep
-/// the blur.
 /// Lazily-loaded liquid-glass fragment shader (assets/shaders/
-/// liquid_glass.frag): SDF edge refraction + chromatic split + specular
-/// rim, sampled from the backdrop. Null until loaded / if unsupported —
-/// callers fall back to plain blur, so glass never breaks.
+/// liquid_glass.frag): SDF edge refraction + chromatic split + Fresnel
+/// specular rim, sampled from the backdrop. Null until loaded / if
+/// unsupported — callers fall back to plain blur, so glass never breaks.
 FragmentProgram? _lensProgram;
 bool _lensLoadStarted = false;
 
@@ -100,22 +102,79 @@ void _ensureLensProgram(void Function() onReady) {
       });
 }
 
+/// The one and only outline of a glass surface: a gradient stroke drawn
+/// on the same rect as the clip, brightest at the top-left where light
+/// catches the edge, dimming toward the bottom-right with a hint of
+/// scheme colour (refracted light). Still a single outline — the
+/// gradient only modulates it, it never forms a second layer.
+class GlassOutlinePainter extends CustomPainter {
+  final double radius;
+  final double alpha; // brightest-point alpha
+  final Color tint; // scheme colour for the dim end
+  const GlassOutlinePainter({
+    required this.radius,
+    required this.alpha,
+    required this.tint,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const stroke = 1.4;
+    final rect = Offset.zero & size;
+    // Inset by half the stroke so the outline hugs the clip edge exactly
+    // — the corner surface all around the pill, nothing inside it.
+    final rrect = RRect.fromRectAndRadius(
+      rect.deflate(stroke / 2),
+      Radius.circular((radius - stroke / 2).clamp(0.0, double.infinity)),
+    );
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Colors.white.withValues(alpha: alpha),
+          Colors.white.withValues(alpha: alpha * 0.45),
+          tint.withValues(alpha: alpha * 0.55),
+          Colors.white.withValues(alpha: alpha * 0.30),
+        ],
+        stops: const [0.0, 0.38, 0.78, 1.0],
+      ).createShader(rect);
+    canvas.drawRRect(rrect, paint);
+  }
+
+  @override
+  bool shouldRepaint(GlassOutlinePainter old) =>
+      old.radius != radius || old.alpha != alpha || old.tint != tint;
+}
+
+/// Liquid glass surface (Apple / ColorOS / Eclipse-2 style).
+///
+/// Structure is deliberately single-layer:
+///  * backdrop blur (+ shader refraction/Fresnel for floating lenses),
+///  * near-zero deep-tinted fill — backdrop colour dominates,
+///  * one narrow diagonal reflection streak + a short top specular arc
+///    segment (a segment, never a second pill outline),
+///  * child content,
+///  * exactly one gradient outline on the clip rect ([GlassOutlinePainter]).
+///
+/// Floating lenses ([lens] true: navigation pill, now-playing circle,
+/// search, header/player buttons) get the shader. Cards are solid MD3
+/// colour with the same single outline and reflection streak. Small
+/// buttons (radius < 28) get rim reflection only — a streak pools white
+/// inside squircles (v1.0.4 bleed).
 class Glass extends StatelessWidget {
   final Widget child;
   final double radius;
   final EdgeInsetsGeometry? padding;
   final bool blur;
-
-  /// Floating lens (mini-player pill, search, header buttons): near-clear
-  /// fill + shader refraction so the colourful backdrop/content visibly
-  /// bends through it. Non-lens surfaces are cards: neutral dark,
-  /// semi-solid, calm — glass is reserved for floating elements.
   final bool lens;
   final Color? tint;
   final VoidCallback? onTap;
 
-  /// Diagonal specular reflection strength. Hero card / mini-player pass
-  /// >1 for a pronounced light streak; list rows keep the default whisper.
+  /// Diagonal specular reflection strength. Hero surfaces pass >1 for a
+  /// pronounced light streak; list rows keep the default.
   final double reflectionStrength;
 
   const Glass({
@@ -135,57 +194,40 @@ class Glass extends StatelessWidget {
     final g = GlassScope.of(context);
     final scheme = Theme.of(context).colorScheme;
     final borderRadius = BorderRadius.circular(radius);
+    final small = radius < 28;
 
-    // Fill color: white kissed with the scheme primary by default; an
-    // explicit [tint] becomes a colored wash at the same low alpha.
-    // NEUTRAL dark fill only — a scheme-tinted veil painted the whole UI
-    // teal in v1.0.4. [tint] nudges lightness; its hue is discarded.
+    // Fill: deep scheme tint at both ends, lightness barely lifts with
+    // frost while blur does the frosting — frosted coloured glass,
+    // never ash grey. Cards: solid MD3 colour, no in-between.
     final seedHsl = HSLColor.fromColor(tint ?? scheme.primary);
     final fillBase = lens
-        ? Color.lerp(Colors.black, Colors.white, g.frostAlpha * 2.2)!
-        : seedHsl
-              .withSaturation(0.38)
-              .withLightness(0.055)
-              .toColor(); // deep scheme-tinted near-black, no ash
-    // Small surfaces (icon buttons): quieter rim, no white corner bleed.
-    final rimScale = radius < 24 ? 0.5 : 1.0;
-    // Small squircles (icon buttons): rim only. Diagonal streak + sheen
-    // band + specular line pooled white inside them (v1.0.4 bleed).
-    final small = radius < 28;
-    final a = !g.enabled
+        ? seedHsl
+              .withSaturation(0.50)
+              .withLightness(0.030 + 0.020 * g.t)
+              .toColor()
+        : seedHsl.withSaturation(0.38).withLightness(0.055).toColor();
+    final fillAlpha = !g.enabled
         ? g.tintAlpha
         : lens
-        ? g.tintAlpha + g.frostAlpha // dark veil + frost diffusion
-        : 1.0; // cards: SOLID MD3 color, no in-between ash
-    final topAlpha = a; // no light falloff wash
-    final midAlpha = a;
-    final bottomAlpha = a;
+        ? g.lensFillAlpha
+        : 1.0;
 
+    final streak = glassReflectionAlpha(g.t, reflectionStrength);
     final Widget content = Stack(
       children: [
-        // Barely-there fill with a light falloff: brightest top-left,
-        // clearing toward the bottom so backdrop color dominates.
         Positioned.fill(
           child: DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: borderRadius,
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  fillBase.withValues(alpha: topAlpha),
-                  fillBase.withValues(alpha: midAlpha),
-                  fillBase.withValues(alpha: bottomAlpha),
-                ],
-                stops: const [0.0, 0.45, 1.0],
-              ),
+              color: fillBase.withValues(alpha: fillAlpha),
             ),
           ),
         ),
         if (g.enabled && !small) ...[
-          // Diagonal specular reflection: a soft band of light raking
-          // across the surface, plus a narrower companion streak — the
-          // reflection that sells polished glass.
+          // Narrow diagonal reflection: one bright band raking across
+          // the surface plus a fainter companion — the polished-glass
+          // streak. Narrow stops only; the rest of the surface stays
+          // clear so this can never read as a white wash.
           Positioned.fill(
             child: DecoratedBox(
               decoration: BoxDecoration(
@@ -195,75 +237,33 @@ class Glass extends StatelessWidget {
                   end: Alignment.bottomRight,
                   colors: [
                     Colors.white.withValues(alpha: 0),
-                    Colors.white.withValues(
-                      alpha: (0.035 * g.t * reflectionStrength).clamp(0.0, 0.05),
-                    ),
-                    Colors.white.withValues(
-                      alpha: 0.02 * g.t * reflectionStrength,
-                    ),
+                    Colors.white.withValues(alpha: streak),
+                    Colors.white.withValues(alpha: streak * 0.35),
                     Colors.white.withValues(alpha: 0),
-                    Colors.white.withValues(
-                      alpha: (0.03 * g.t * reflectionStrength).clamp(0.0, 0.045),
-                    ),
+                    Colors.white.withValues(alpha: streak * 0.45),
                     Colors.white.withValues(alpha: 0),
                   ],
-                  stops: const [0.0, 0.30, 0.46, 0.62, 0.78, 1.0],
+                  stops: const [0.0, 0.40, 0.47, 0.56, 0.68, 1.0],
                 ),
               ),
             ),
           ),
-          // Specular line hugging the very top edge.
+          // Short top specular arc segment where the rim catches light.
+          // A segment only — it must never trace a second pill shape.
           Positioned(
-            top: 0,
-            left: radius * 0.5,
-            right: radius * 0.5,
-            height: 1.2,
+            top: 0.7,
+            left: radius * 0.9,
+            right: radius * 1.6,
+            height: 1.4,
             child: DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: [
                     Colors.white.withValues(alpha: 0),
                     Colors.white.withValues(
-                      alpha: (g.highlightAlpha + 0.55).clamp(0.0, 0.95),
+                      alpha: (0.55 + 0.25 * g.t).clamp(0.0, 0.85),
                     ),
                     Colors.white.withValues(alpha: 0),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          // Faint bottom inner glow: light refracting out of the lower edge.
-          Positioned(
-            bottom: 0,
-            left: radius * 0.7,
-            right: radius * 0.7,
-            height: 1.2,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    Colors.white.withValues(alpha: 0),
-                    Colors.white.withValues(alpha: 0.14 * g.t + 0.03),
-                    Colors.white.withValues(alpha: 0),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          // Inner bottom shadow: depth where the glass meets its edge.
-          Positioned(
-            bottom: 1.5,
-            left: radius * 0.5,
-            right: radius * 0.5,
-            height: 10,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.bottomCenter,
-                  end: Alignment.topCenter,
-                  colors: [
-                    Colors.black.withValues(alpha: 0.22 * g.t),
-                    Colors.black.withValues(alpha: 0),
                   ],
                 ),
               ),
@@ -271,41 +271,24 @@ class Glass extends StatelessWidget {
           ),
         ],
         Padding(padding: padding ?? EdgeInsets.zero, child: child),
+        // THE outline. One, on the clip rect, above everything.
+        Positioned.fill(
+          child: IgnorePointer(
+            child: CustomPaint(
+              painter: GlassOutlinePainter(
+                radius: radius,
+                alpha: g.enabled
+                    ? glassOutlineAlpha(g.t) * (small ? 0.8 : 1.0)
+                    : 0.35,
+                tint: scheme.primary,
+              ),
+            ),
+          ),
+        ),
       ],
     );
 
-    Widget inner = Container(
-      decoration: BoxDecoration(
-        borderRadius: borderRadius,
-        // Border ONLY. A gradient decoration here fills the whole surface
-        // behind the translucent fill and reads as ash grey (v1.0.7 bug).
-        border: Border.all(
-          color: g.enabled
-              ? Colors.white.withValues(alpha: (0.28 + 0.25 * g.t) * rimScale)
-              : scheme.outlineVariant.withValues(alpha: 0.5),
-          width: 1.2,
-        ),
-        boxShadow: g.enabled
-            ? [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.28),
-                  blurRadius: 18,
-                  offset: const Offset(0, 6),
-                ),
-              ]
-            : null,
-      ),
-      padding: const EdgeInsets.all(1.2),
-      child: ClipRRect(
-        // Inner radius shrinks by the rim inset, else corners bleed.
-        borderRadius: BorderRadius.circular(
-          (radius - 1.2).clamp(0.0, double.infinity),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: content,
-      ),
-    );
-
+    Widget inner = content;
     if (onTap != null) {
       inner = Material(
         color: Colors.transparent,
@@ -313,9 +296,27 @@ class Glass extends StatelessWidget {
       );
     }
 
+    // Soft lift shadow outside the clip (no colour fill of its own, so
+    // it cannot grey the glass body).
+    Widget surface(Widget child) => DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: borderRadius,
+        boxShadow: g.enabled
+            ? [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.20),
+                  blurRadius: 16,
+                  offset: const Offset(0, 5),
+                ),
+              ]
+            : null,
+      ),
+      child: child,
+    );
+
     if (!(blur && g.enabled)) {
       return RepaintBoundary(
-        child: ClipRRect(borderRadius: borderRadius, child: inner),
+        child: surface(ClipRRect(borderRadius: borderRadius, child: inner)),
       );
     }
     final blurFilter = ImageFilter.compose(
@@ -324,15 +325,17 @@ class Glass extends StatelessWidget {
     );
     if (!lens) {
       return RepaintBoundary(
-        child: ClipRRect(
-          borderRadius: borderRadius,
-          child: BackdropFilter(filter: blurFilter, child: inner),
+        child: surface(
+          ClipRRect(
+            borderRadius: borderRadius,
+            child: BackdropFilter(filter: blurFilter, child: inner),
+          ),
         ),
       );
     }
-    // Floating lens: shader refraction over a light blur when Impeller
-    // supports it; plain blur otherwise. LayoutBuilder gives the shader
-    // the surface size for its SDF.
+    // Floating lens: shader refraction + Fresnel rim over the frost
+    // blur when Impeller supports it; plain blur otherwise.
+    // LayoutBuilder gives the shader the surface size for its SDF.
     return RepaintBoundary(
       child: LayoutBuilder(
         builder: (context, box) {
@@ -353,18 +356,29 @@ class Glass extends StatelessWidget {
             shader.setFloat(2, box.maxWidth); // u_widget
             shader.setFloat(3, box.maxHeight);
             shader.setFloat(4, radius > 200 ? box.maxHeight / 2 : radius);
-            shader.setFloat(5, 1.0 - g.t * 0.7); // refraction strongest when clear
+            // Refraction strongest when clear, still present frosted.
+            shader.setFloat(5, 1.0 - g.t * 0.45);
+            // Fresnel reflection: strong at 5% AND 100% (base-led).
+            shader.setFloat(6, 0.85 + 0.30 * g.t);
             filter = ImageFilter.compose(
               outer: ImageFilter.shader(
                 shader,
                 filterQuality: FilterQuality.medium,
               ),
-              inner: ImageFilter.blur(sigmaX: g.blurSigma, sigmaY: g.blurSigma),
+              inner: ImageFilter.compose(
+                outer: ImageFilter.blur(
+                  sigmaX: g.blurSigma,
+                  sigmaY: g.blurSigma,
+                ),
+                inner: const ColorFilter.matrix(_saturationMatrix),
+              ),
             );
           }
-          return ClipRRect(
-            borderRadius: borderRadius,
-            child: BackdropFilter(filter: filter, child: inner),
+          return surface(
+            ClipRRect(
+              borderRadius: borderRadius,
+              child: BackdropFilter(filter: filter, child: inner),
+            ),
           );
         },
       ),

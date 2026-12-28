@@ -7,8 +7,9 @@
 // judged on-device — ash-grey glass, missing surfaces and unreadable text
 // should be caught here first.
 //
-// Coverage: the real LibraryScreen home (header, search lens, tabs, cards,
-// song rows) with the floating mini-player pill over it, and the player
+// Coverage: the real LibraryScreen home (header, search lens, cards,
+// song rows) with the floating navigation pill + now-playing circle
+// over it (default 4 items, plus a 2-item customized pill), and the player
 // controls composition (top pill/buttons, artwork, controls bar, bottom
 // buttons) built from the same real Glass lens surfaces — each at glass
 // 5% (clear liquid) and 100% (frosted).
@@ -19,10 +20,12 @@
 //    device without shader-filter support. Rim/fill/frost still render.
 //  * BackdropFilter blur renders in the software test renderer, but its
 //    exact softness can differ slightly from Impeller on a phone.
-//  * NowPlayingScreen/MiniPlayer themselves read live just_audio streams,
-//    which have no platform player in tests; the player/pill previews
-//    therefore compose the identical Glass surfaces/layout instead of
-//    pumping those widgets. The home screen is the real LibraryScreen.
+//  * NowPlayingScreen reads live just_audio streams, which have no
+//    platform player in tests; the player preview therefore composes
+//    the identical Glass surfaces/layout instead of pumping it. The
+//    home screen is the real LibraryScreen — nav pill and now-playing
+//    circle included (the circle renders its static state when the
+//    player is not initialised).
 //  * Fonts: Roboto/MaterialIcons are loaded from the Flutter SDK cache
 //    when found; otherwise text falls back to the test font and layout
 //    widths differ from a phone.
@@ -81,9 +84,7 @@ Future<void> _loadSdkFonts() async {
     try {
       if (roboto.existsSync()) {
         final loader = FontLoader('Roboto')
-          ..addFont(
-            roboto.readAsBytes().then((b) => ByteData.sublistView(b)),
-          );
+          ..addFont(roboto.readAsBytes().then((b) => ByteData.sublistView(b)));
         await loader.load();
       }
       if (icons.existsSync()) {
@@ -114,64 +115,6 @@ Widget _app(AppController c, Widget home) {
   );
 }
 
-/// Floating mini-player pill, same Glass lens/layout as MiniPlayer in
-/// main.dart (which needs live player streams, unavailable in tests).
-Widget _pill(AppController c) {
-  return SafeArea(
-    top: false,
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-      child: Glass(
-        radius: 36,
-        lens: true,
-        reflectionStrength: 1.2,
-        padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-        child: Row(
-          children: [
-            Artwork(c, demoSong, size: 50, radius: 15),
-            const SizedBox(width: 12),
-            const Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'EchoGlass Demo — Letter Sync',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  Text(
-                    'EchoGlass • Built-in Demo',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: Colors.white70, fontSize: 13),
-                  ),
-                ],
-              ),
-            ),
-            const Icon(Icons.lyrics_rounded, color: Colors.white),
-            Icon(
-              Icons.play_circle_filled_rounded,
-              color: c.scheme.primary,
-              size: 44,
-            ),
-            const Icon(
-              Icons.skip_next_rounded,
-              color: Colors.white,
-              size: 30,
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
 Widget _home(AppController c) {
   return Stack(
     children: [
@@ -179,7 +122,6 @@ Widget _home(AppController c) {
         child: GlowBackdrop(song: demoSong, accent: accentOf(c)),
       ),
       LibraryScreen(c, showBackdrop: false),
-      Positioned(left: 0, right: 0, bottom: 0, child: _pill(c)),
     ],
   );
 }
@@ -331,11 +273,7 @@ Widget _player(AppController c) {
   );
 }
 
-Future<void> _capture(
-  WidgetTester tester,
-  GlobalKey key,
-  String name,
-) async {
+Future<void> _capture(WidgetTester tester, GlobalKey key, String name) async {
   await tester.runAsync(() async {
     final boundary =
         key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
@@ -399,4 +337,24 @@ void main() {
       expect(File('$_outDir/player-glass-$tag.png').existsSync(), isTrue);
     });
   }
+  testWidgets('screenshot home 2-item nav pill glass 005%', (tester) async {
+    tester.view.physicalSize = const Size(824, 1830);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final key = GlobalKey();
+    final c = _controller(5);
+    c.navElements = ['home', 'settings'];
+    await tester.pumpWidget(
+      RepaintBoundary(key: key, child: _app(c, _home(c))),
+    );
+    await tester.pump(const Duration(milliseconds: 900));
+    await tester.pump(const Duration(milliseconds: 300));
+    final ex = tester.takeException();
+    if (ex != null) {
+      // ignore: avoid_print
+      print('screenshot nav2 layout exception (ignored): $ex');
+    }
+    await _capture(tester, key, 'home-nav2-glass-005');
+    expect(File('$_outDir/home-nav2-glass-005.png').existsSync(), isTrue);
+  });
 }

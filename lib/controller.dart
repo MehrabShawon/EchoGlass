@@ -13,6 +13,7 @@ import 'features.dart';
 import 'glass.dart';
 import 'lrc.dart';
 import 'models.dart';
+import 'nav_config.dart';
 import 'theme.dart';
 
 const _media = MethodChannel('com.shawon.echoglass/media');
@@ -93,7 +94,15 @@ class EchoHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
 class AppController extends ChangeNotifier {
   late final EchoHandler handler;
+  bool _handlerReady = false;
+
+  /// False until [init] creates the audio handler (e.g. in widget
+  /// tests / previews) — UI must not touch [player] before then.
+  bool get playerReady => _handlerReady;
   AudioPlayer get player => handler.player;
+
+  /// Customizable navigation-pill elements (ids, see nav_config.dart).
+  List<String> navElements = List.of(navDefaultElements);
   final GlassSettings glass = GlassSettings();
   SharedPreferences? _prefs;
 
@@ -177,6 +186,7 @@ class AppController extends ChangeNotifier {
         androidStopForegroundOnPause: true,
       ),
     );
+    _handlerReady = true;
     player.currentIndexStream.listen((i) {
       if (i != null && i != queueIndex) {
         queueIndex = i;
@@ -196,7 +206,7 @@ class AppController extends ChangeNotifier {
   void _loadPrefs() {
     final p = _prefs!;
     glass.enabled = p.getBool('glassEnabled') ?? true;
-    glass.percent = p.getDouble('glassPercent') ?? 90;
+    glass.percent = p.getDouble('glassPercent') ?? 15;
     favorites = (p.getStringList('favorites') ?? []).toSet();
     recentIds = p.getStringList('recent') ?? [];
     playCounts = _decodeIntMap(p.getString('playCounts'));
@@ -209,6 +219,10 @@ class AppController extends ChangeNotifier {
           .map((e) => Map<String, dynamic>.from(e as Map))
           .toList();
     } catch (_) {}
+    navElements = sanitizeNavElements(
+      p.getStringList('navElements') ?? navDefaultElements,
+      playlistNames: playlists.map((e) => e.name).toSet(),
+    );
     accentIndex = p.getInt('accentIndex') ?? 0;
     paletteIndex =
         p.getInt('paletteIndex') ??
@@ -272,6 +286,7 @@ class AppController extends ChangeNotifier {
     await p.setString('lyricsOffsets', jsonEncode(lyricsOffsets));
     await p.setString('editedLyrics', jsonEncode(editedLyrics));
     await p.setString('bookmarks', jsonEncode(bookmarks));
+    await p.setStringList('navElements', navElements);
   }
 
   // ---------- Library ----------
@@ -732,14 +747,33 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setNavElements(List<String> ids) {
+    navElements = sanitizeNavElements(
+      ids,
+      playlistNames: playlists.map((e) => e.name).toSet(),
+    );
+    savePrefs();
+    notifyListeners();
+  }
+
   void renamePlaylist(Playlist p, String name) {
+    final old = p.name;
     p.name = name.trim().isEmpty ? p.name : name.trim();
+    navElements = [
+      for (final id in navElements)
+        id == '$navPlaylistPrefix$old' ? '$navPlaylistPrefix${p.name}' : id,
+    ];
     savePrefs();
     notifyListeners();
   }
 
   void deletePlaylist(Playlist p) {
     playlists.remove(p);
+    // A deleted custom-playlist pill element disappears gracefully.
+    navElements = sanitizeNavElements(
+      navElements,
+      playlistNames: playlists.map((e) => e.name).toSet(),
+    );
     savePrefs();
     notifyListeners();
   }

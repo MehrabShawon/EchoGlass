@@ -1,5 +1,7 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
+import 'package:just_audio/just_audio.dart' show PlayerState;
 import 'package:material_ui/material_ui.dart';
 
 import 'controller.dart';
@@ -7,38 +9,52 @@ import 'feature_screens.dart';
 import 'glass.dart';
 import 'models.dart';
 import 'motion.dart';
+import 'nav_config.dart';
+import 'nav_pill.dart';
 import 'more_screens.dart';
 import 'player_screen.dart';
 import 'widgets.dart';
 
 enum SortMode { title, artist, album, duration, dateAdded, plays }
 
+/// Bottom padding so list content scrolls clear of (and behind) the
+/// floating navigation pill + now-playing circle.
+const kBottomChromePadding = 218.0;
+
 class LibraryScreen extends StatefulWidget {
   final AppController c;
 
   /// False when the shell already paints a full-screen backdrop behind
-  /// the floating mini-player (avoids a black strip at the bottom).
+  /// the floating pill/circle (avoids a black strip at the bottom).
   final bool showBackdrop;
-  const LibraryScreen(this.c, {super.key, this.showBackdrop = true});
+
+  /// False on wide two-pane layouts, where the player is already
+  /// visible beside the library.
+  final bool showNowPlayingCircle;
+  const LibraryScreen(
+    this.c, {
+    super.key,
+    this.showBackdrop = true,
+    this.showNowPlayingCircle = true,
+  });
 
   @override
   State<LibraryScreen> createState() => _LibraryScreenState();
 }
 
-class _LibraryScreenState extends State<LibraryScreen>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabs = TabController(length: 6, vsync: this);
+class _LibraryScreenState extends State<LibraryScreen> {
   String _query = '';
   SortMode _sort = SortMode.title;
   bool _gridAlbums = true;
 
-  AppController get c => widget.c;
+  /// Selected navigation-pill element id. If the user removes it in the
+  /// pill editor, build() falls back to the first remaining element.
+  String _selectedId = 'home';
 
-  @override
-  void dispose() {
-    _tabs.dispose();
-    super.dispose();
-  }
+  /// Music section sub-view: songs / artists / folders / playlists.
+  String _musicSub = 'songs';
+
+  AppController get c => widget.c;
 
   List<Song> _sorted(List<Song> list) {
     final out = List.of(list);
@@ -110,86 +126,212 @@ class _LibraryScreenState extends State<LibraryScreen>
                 child: Column(
                   children: [
                     _header(context, accent),
-                    _searchBar(accent),
-                    TabBar(
-                      controller: _tabs,
-                      isScrollable: true,
-                      tabAlignment: TabAlignment.start,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      labelPadding: const EdgeInsets.symmetric(horizontal: 18),
-                      labelColor: Colors.white,
-                      unselectedLabelColor: c.scheme.onSurfaceVariant
-                          .withValues(alpha: 0.75),
-                      indicator: BoxDecoration(
-                        borderRadius: BorderRadius.circular(999),
-                        color: c.scheme.secondaryContainer,
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.18),
-                        ),
-                      ),
-                      indicatorSize: TabBarIndicatorSize.tab,
-                      dividerColor: Colors.transparent,
-                      labelStyle: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 15,
-                      ),
-                      tabs: const [
-                        Tab(text: 'Home'),
-                        Tab(text: 'Songs'),
-                        Tab(text: 'Albums'),
-                        Tab(text: 'Artists'),
-                        Tab(text: 'Folders'),
-                        Tab(text: 'Playlists'),
-                      ],
-                    ),
+                    if (_effectiveId != 'settings') _searchBar(accent),
                     Expanded(
                       child: c.loadingLibrary
                           ? Center(
                               child: CircularProgressIndicator(color: accent),
                             )
-                          : TabBarView(
-                              controller: _tabs,
-                              children: [
-                                TabPage(
-                                  controller: _tabs,
-                                  index: 0,
-                                  child: _homeTab(context),
-                                ),
-                                TabPage(
-                                  controller: _tabs,
-                                  index: 1,
-                                  child: _songsTab(context, _filtered),
-                                ),
-                                TabPage(
-                                  controller: _tabs,
-                                  index: 2,
-                                  child: _albumsTab(context),
-                                ),
-                                TabPage(
-                                  controller: _tabs,
-                                  index: 3,
-                                  child: _artistsTab(context),
-                                ),
-                                TabPage(
-                                  controller: _tabs,
-                                  index: 4,
-                                  child: _foldersTab(context),
-                                ),
-                                TabPage(
-                                  controller: _tabs,
-                                  index: 5,
-                                  child: _playlistsTab(context),
-                                ),
-                              ],
+                          : AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 380),
+                              switchInCurve: Curves.easeOutCubic,
+                              switchOutCurve: Curves.easeInCubic,
+                              transitionBuilder: (child, anim) =>
+                                  FadeTransition(
+                                    opacity: anim,
+                                    child: SlideTransition(
+                                      position: Tween<Offset>(
+                                        begin: const Offset(0.04, 0),
+                                        end: Offset.zero,
+                                      ).animate(anim),
+                                      child: child,
+                                    ),
+                                  ),
+                              child: KeyedSubtree(
+                                key: ValueKey('$_effectiveId/$_musicSub'),
+                                child: _sectionBody(context),
+                              ),
                             ),
                     ),
                   ],
                 ),
               ),
+              // Floating bottom chrome: navigation pill + now-playing
+              // circle. No solid strip behind either — content scrolls
+              // behind the glass so refraction/reflection is visible.
+              Positioned(
+                left: 12,
+                right: 12,
+                bottom: 0,
+                child: SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: GlassNavPill(
+                      elements: c.navElements,
+                      selectedId: _effectiveId,
+                      onSelect: (id) => setState(() {
+                        _selectedId = id;
+                        if (id == 'songs') _musicSub = 'songs';
+                      }),
+                      onLongPress: () => showNavPillEditor(context, c),
+                    ),
+                  ),
+                ),
+              ),
+              if (widget.showNowPlayingCircle)
+                Positioned(
+                  right: 18,
+                  bottom: 0,
+                  child: SafeArea(
+                    top: false,
+                    child: Padding(
+                      // Above the pill (12 margin + 70 pill + 14 gap).
+                      padding: const EdgeInsets.only(bottom: 96),
+                      child: NowPlayingCircle(c),
+                    ),
+                  ),
+                ),
             ],
           ),
         );
       },
+    );
+  }
+
+  /// Selected element, or the first remaining one if it was removed
+  /// from the pill in the editor.
+  String get _effectiveId =>
+      c.navElements.contains(_selectedId) ? _selectedId : c.navElements.first;
+
+  Widget _sectionBody(BuildContext context) {
+    final id = _effectiveId;
+    if (isNavPlaylistId(id)) return _playlistSection(context, id);
+    return switch (id) {
+      'home' => _homeTab(context),
+      'songs' => _musicSection(context),
+      'albums' => _albumsTab(context),
+      'artists' => _artistsTab(context),
+      'folders' => _foldersTab(context),
+      'playlists' => _playlistsTab(context),
+      'settings' => SettingsScreen(c, embedded: true),
+      _ => _homeTab(context),
+    };
+  }
+
+  /// Music section: Songs by default, secondary chips keep Artists /
+  /// Folders / Playlists reachable even when they are not in the pill.
+  Widget _musicSection(BuildContext context) {
+    final chips = <(String, String)>[
+      ('songs', 'Songs'),
+      ('artists', 'Artists'),
+      ('folders', 'Folders'),
+      ('playlists', 'Playlists'),
+    ];
+    return Column(
+      children: [
+        SizedBox(
+          height: 46,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            children: [
+              for (final (id, label) in chips)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(label),
+                    selected: _musicSub == id,
+                    onSelected: (_) => setState(() => _musicSub = id),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: switch (_musicSub) {
+            'artists' => _artistsTab(context),
+            'folders' => _foldersTab(context),
+            'playlists' => _playlistsTab(context),
+            _ => _songsTab(context, _filtered),
+          },
+        ),
+      ],
+    );
+  }
+
+  /// A custom-playlist pill element opens that playlist inline.
+  Widget _playlistSection(BuildContext context, String id) {
+    final name = navPlaylistName(id);
+    final playlist = c.playlists.where((p) => p.name == name).firstOrNull;
+    if (playlist == null) return _homeTab(context);
+    final songs = _sorted(c.playlistSongs(playlist));
+    return ListView(
+      padding: const EdgeInsets.only(bottom: kBottomChromePadding),
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 10, 18, 6),
+          child: Row(
+            children: [
+              Icon(Icons.playlist_play_rounded, color: accentOf(c)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+              Text(
+                '${songs.length} songs',
+                style: const TextStyle(color: Colors.white70),
+              ),
+            ],
+          ),
+        ),
+        if (songs.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: () => c.playQueue(songs, 0),
+                    icon: const Icon(Icons.play_arrow_rounded),
+                    label: const Text('Play all'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      final list = List.of(songs)..shuffle(math.Random());
+                      c.playQueue(list, 0);
+                    },
+                    icon: const Icon(Icons.shuffle_rounded),
+                    label: const Text('Shuffle'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        if (songs.isEmpty)
+          const Padding(
+            padding: EdgeInsets.all(22),
+            child: Text(
+              'This playlist is empty. Add songs from any song menu.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.white70),
+            ),
+          ),
+        for (final song in songs)
+          SongTile(c, song, onTap: () => _playFrom(songs, song)),
+      ],
     );
   }
 
@@ -244,20 +386,6 @@ class _LibraryScreenState extends State<LibraryScreen>
                 final list = List.of(_filtered)..shuffle(math.Random());
                 if (list.isNotEmpty) await c.playQueue(list, 0);
               },
-            ),
-          ),
-          const SizedBox(width: 8),
-          Glass(
-            radius: 18,
-            lens: true,
-            reflectionStrength: 0.3,
-            child: IconButton(
-              icon: const Icon(Icons.settings_rounded, color: Colors.white),
-              tooltip: 'Settings',
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => SettingsScreen(c)),
-              ),
             ),
           ),
         ],
@@ -390,7 +518,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   Widget _homeTab(BuildContext context) {
     final accent = accentOf(c);
     return ListView(
-      padding: const EdgeInsets.only(bottom: 132),
+      padding: const EdgeInsets.only(bottom: kBottomChromePadding),
       children: [
         if (!c.permissionGranted) _permissionCard(context),
         if (c.libraryError.isNotEmpty)
@@ -407,7 +535,7 @@ class _LibraryScreenState extends State<LibraryScreen>
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
             child: Glass(
               radius: 28,
-              reflectionStrength: 1.5,
+              reflectionStrength: 1.15,
               padding: const EdgeInsets.all(18),
               child: Row(
                 children: [
@@ -626,7 +754,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       );
     }
     return ListView.builder(
-      padding: const EdgeInsets.only(top: 6, bottom: 132),
+      padding: const EdgeInsets.only(top: 6, bottom: kBottomChromePadding),
       itemCount: list.length,
       itemBuilder: (context, i) =>
           SongTile(c, list[i], onTap: () => _playFrom(list, list[i])),
@@ -680,7 +808,12 @@ class _LibraryScreenState extends State<LibraryScreen>
         Expanded(
           child: _gridAlbums
               ? GridView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 132),
+                  padding: const EdgeInsets.fromLTRB(
+                    16,
+                    4,
+                    16,
+                    kBottomChromePadding,
+                  ),
                   gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
                     maxCrossAxisExtent: 190,
                     mainAxisSpacing: 14,
@@ -777,7 +910,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     bool folderStyle = false,
   }) {
     return ListView.builder(
-      padding: const EdgeInsets.only(top: 6, bottom: 132),
+      padding: const EdgeInsets.only(top: 6, bottom: kBottomChromePadding),
       itemCount: entries.length,
       itemBuilder: (context, i) {
         final e = entries[i];
@@ -843,7 +976,7 @@ class _LibraryScreenState extends State<LibraryScreen>
 
   Widget _playlistsTab(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.only(top: 8, bottom: 132),
+      padding: const EdgeInsets.only(top: 8, bottom: kBottomChromePadding),
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1177,7 +1310,7 @@ class GroupScreen extends StatelessWidget {
                               ),
                             )
                           : ListView.builder(
-                              padding: const EdgeInsets.only(bottom: 132),
+                              padding: const EdgeInsets.only(bottom: 40),
                               itemCount: songs.length,
                               itemBuilder: (context, i) => SongTile(
                                 c,
@@ -1190,6 +1323,146 @@ class GroupScreen extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Floating now-playing circle (FAB-style, bottom-right above the nav
+/// pill): album artwork inside one glass circle, progress ring around
+/// the artwork, small play/pause badge. Tap pops up the full-screen
+/// player, expanding from the circle. Always shown — with nothing
+/// playing it shows the demo/empty state and tap still opens the
+/// player. Lyrics/next live in the full player.
+class NowPlayingCircle extends StatelessWidget {
+  final AppController c;
+  const NowPlayingCircle(this.c, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: c,
+      builder: (context, _) {
+        final song = c.current;
+        final accent = accentOf(c);
+        final shown = song ?? demoSong;
+        return Semantics(
+          button: true,
+          label: song == null
+              ? 'Open player'
+              : 'Now playing: ${song.title}. Open player',
+          child: Glass(
+            radius: 999,
+            lens: true,
+            reflectionStrength: 1.2,
+            padding: const EdgeInsets.all(5),
+            onTap: () => Navigator.push(
+              context,
+              expandRoute(
+                NowPlayingScreen(c),
+                alignment: Alignment.bottomRight,
+              ),
+            ),
+            child: SizedBox(
+              width: 60,
+              height: 60,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  // Artwork clipped to a circle — no extra outline of
+                  // its own inside the glass (single-layer rule).
+                  ClipOval(
+                    child: FutureBuilder<Uint8List?>(
+                      future: c.artwork(shown),
+                      builder: (context, snap) {
+                        final bytes = snap.data;
+                        if (bytes != null) {
+                          return Image.memory(
+                            bytes,
+                            fit: BoxFit.cover,
+                            gaplessPlayback: true,
+                            cacheWidth: 140,
+                          );
+                        }
+                        final bg = HSLColor.fromColor(c.scheme.primary)
+                            .withSaturation(0.42)
+                            .withLightness(0.10)
+                            .toColor();
+                        return ColoredBox(
+                          color: bg,
+                          child: Icon(
+                            Icons.music_note_rounded,
+                            color: accent,
+                            size: 28,
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  // Progress ring around the artwork.
+                  if (song != null && c.playerReady)
+                    StreamBuilder<Duration>(
+                      stream: c.player.createPositionStream(
+                        minPeriod: const Duration(milliseconds: 250),
+                      ),
+                      builder: (context, snap) {
+                        final dur = c.player.duration ?? song.duration;
+                        final pos = snap.data ?? c.player.position;
+                        final f = dur.inMilliseconds <= 0
+                            ? 0.0
+                            : (pos.inMilliseconds / dur.inMilliseconds).clamp(
+                                0.0,
+                                1.0,
+                              );
+                        return CircularProgressIndicator(
+                          value: f,
+                          strokeWidth: 2.5,
+                          backgroundColor: Colors.white.withValues(alpha: 0.22),
+                          valueColor: AlwaysStoppedAnimation(accent),
+                        );
+                      },
+                    )
+                  else
+                    CircularProgressIndicator(
+                      value: 0,
+                      strokeWidth: 2.5,
+                      backgroundColor: Colors.white.withValues(alpha: 0.22),
+                      valueColor: AlwaysStoppedAnimation(accent),
+                    ),
+                  // Play/pause state badge (visual; tap opens player).
+                  Positioned(
+                    right: 0,
+                    bottom: 0,
+                    child: Container(
+                      width: 22,
+                      height: 22,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: accent,
+                      ),
+                      child: c.playerReady
+                          ? StreamBuilder<PlayerState>(
+                              stream: c.player.playerStateStream,
+                              builder: (context, snap) => Icon(
+                                (snap.data?.playing ?? false)
+                                    ? Icons.pause_rounded
+                                    : Icons.play_arrow_rounded,
+                                color: c.scheme.onPrimary,
+                                size: 15,
+                              ),
+                            )
+                          : Icon(
+                              Icons.play_arrow_rounded,
+                              color: c.scheme.onPrimary,
+                              size: 15,
+                            ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         );
       },
