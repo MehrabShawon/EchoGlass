@@ -82,10 +82,13 @@ void main() {
         reason: 'preset $preset: total lens fill, no ash slab',
       );
     }
-    g.setPercent(5); // clear liquid, frosted interior (v1.1.0)
-    // Sigma melts background text into frost even at 5% — never a
-    // lightly-blurred readable copy under the pill.
-    expect(g.blurSigma, greaterThan(8));
+    g.setPercent(5); // clear LIQUID interior (v1.1.2)
+    // Liquid is clearer than frosted but still melts background text
+    // — never a zoomed readable copy under the pill.
+    expect(g.blurSigma, greaterThan(6));
+    expect(g.blurSigma, lessThan(8));
+    // Frosted style is the matte one, at any percent.
+    expect(g.frostedBlurSigma, greaterThan(14));
     expect(g.frostAlpha, lessThan(0.01));
     g.setPercent(100); // frosted
     expect(g.blurSigma, greaterThan(24)); // frosted = strong diffusion

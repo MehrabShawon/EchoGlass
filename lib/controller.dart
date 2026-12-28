@@ -107,6 +107,13 @@ class AppController extends ChangeNotifier {
   /// Adaptive navigation pill: shrinks scrolling down, expands up
   /// (Eclipse 2 bar behaviour). Settings toggle; default on.
   bool adaptiveNav = true;
+
+  /// Letter-synced-lyrics intro: first-setup onboarding only, shown
+  /// once and never again (Maximoff, v1.1.2 — it used to be a
+  /// permanent home card). Defaults true so previews/tests and
+  /// existing users never see it; _loadPrefs flips it false only on
+  /// a genuinely fresh install (no prior prefs at all).
+  bool lyricsIntroSeen = true;
   final GlassSettings glass = GlassSettings();
   SharedPreferences? _prefs;
 
@@ -224,6 +231,11 @@ class AppController extends ChangeNotifier {
           .toList();
     } catch (_) {}
     adaptiveNav = p.getBool('adaptiveNav') ?? true;
+    lyricsIntroSeen =
+        p.getBool('lyricsIntroSeen') ??
+        (p.containsKey('navElements') ||
+            p.containsKey('favorites') ||
+            p.containsKey('recent'));
     navElements = sanitizeNavElements(
       p.getStringList('navElements') ?? navDefaultElements,
       playlistNames: playlists.map((e) => e.name).toSet(),
@@ -293,6 +305,7 @@ class AppController extends ChangeNotifier {
     await p.setString('bookmarks', jsonEncode(bookmarks));
     await p.setStringList('navElements', navElements);
     await p.setBool('adaptiveNav', adaptiveNav);
+    await p.setBool('lyricsIntroSeen', lyricsIntroSeen);
   }
 
   // ---------- Library ----------
@@ -1119,6 +1132,13 @@ class AppController extends ChangeNotifier {
     } catch (_) {
       return null;
     }
+  }
+
+  void markLyricsIntroSeen() {
+    if (lyricsIntroSeen) return;
+    lyricsIntroSeen = true;
+    savePrefs();
+    notifyListeners();
   }
 
   void setAdaptiveNav(bool v) {

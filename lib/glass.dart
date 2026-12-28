@@ -24,18 +24,23 @@ class GlassSettings extends ChangeNotifier {
 
   double get t => enabled ? (percent / 100).clamp(0.0, 1.0) : 0.0;
 
-  /// Backdrop blur carries the frost. Base sigma is high even at 5%:
-  /// Maximoff's correction (v1.1.0) — the interior must be a FROSTED
-  /// version of the background (colours/shapes softened, background text
-  /// melted into frost), never a lightly-blurred readable copy. Sigma
-  /// ~10 at 5% melts text while colour blocks stay recognisable; 28 at
-  /// 100% is full frosted diffusion.
-  double get blurSigma => enabled ? 10.0 + 18.0 * t * t : 0.0;
+  /// LIQUID style blur (v1.1.2, Maximoff's v1.1.1 verdict: the pill read
+  /// frosted/blue, not liquid). Eclipse 2's Liquid = curved edges with
+  /// light bending and shine over a CLEARER interior: saturated colour
+  /// from behind stays vivid, rim does the work. Sigma ~6.5 at 5% is
+  /// enough that background text melts (never a zoomed readable copy)
+  /// while colour blocks stay recognisable; 28 at 100% is the frosted
+  /// end of the percentage. The distinct FROSTED style (playing song
+  /// row) uses [frostedBlurSigma] — matte diffusion at any percent.
+  double get blurSigma => enabled ? 6.5 + 21.5 * t * t : 0.0;
+
+  /// Frosted style: soft matte diffusion regardless of percentage.
+  double get frostedBlurSigma => enabled ? 16.0 + 12.0 * t : 0.0;
 
   /// Lens veil alpha: a thin dark veil that thins further as frost
   /// (blur) rises, so backdrop colour stays vivid through the lens at
   /// both ends. When glass is off surfaces go near-solid.
-  double get tintAlpha => enabled ? 0.21 - 0.07 * t : 0.95;
+  double get tintAlpha => enabled ? 0.14 - 0.03 * t : 0.95;
 
   /// Frost diffusion whisper, capped so it can never wash grey.
   double get frostAlpha => enabled ? 0.02 * t * t : 0.0;
@@ -77,6 +82,13 @@ Color glassOutlineColor(Color tint, double t) => Color.lerp(
   Colors.white,
   0.55,
 )!.withValues(alpha: glassOutlineAlpha(t));
+
+/// Eclipse 2 glass styles, as Maximoff separated them (v1.1.2):
+/// [liquid] = curved edges, light bending + shine, clearer neutral
+/// interior, saturated colour from behind (nav pill, cards, song rows).
+/// [frosted] = soft matte diffusion (currently-playing song row, so it
+/// reads different from every liquid row around it).
+enum GlassStyle { liquid, frosted }
 
 class GlassScope extends InheritedNotifier<GlassSettings> {
   const GlassScope({
@@ -175,6 +187,9 @@ class Glass extends StatelessWidget {
   /// Solid unique colour card (home feature cards): the tint hue at a
   /// real lightness, fully solid — colour blocking, not a dark veil.
   final bool solidTint;
+
+  /// Liquid (default) or frosted-matte surface. See [GlassStyle].
+  final GlassStyle style;
   final VoidCallback? onTap;
 
   /// Diagonal specular reflection strength. Hero surfaces pass >1 for a
@@ -190,6 +205,7 @@ class Glass extends StatelessWidget {
     this.lens = false,
     this.tint,
     this.solidTint = false,
+    this.style = GlassStyle.liquid,
     this.onTap,
     this.reflectionStrength = 0.7,
   });
@@ -205,21 +221,36 @@ class Glass extends StatelessWidget {
     // frost while blur does the frosting — frosted coloured glass,
     // never ash grey. Cards: solid MD3 colour, no in-between.
     final seedHsl = HSLColor.fromColor(tint ?? scheme.primary);
-    final fillBase = lens
+    final frosted = style == GlassStyle.frosted;
+    // NEUTRAL liquid interior (v1.1.2): saturation pulled right down so
+    // the pill/cards never wash blue — the colour you see is the
+    // saturated backdrop coming through, not a tint painted on top.
+    // Tinted cards keep their hue but as translucent liquid, not solid
+    // slabs: backdrop shapes show through the colour.
+    final fillBase = frosted
+        ? seedHsl.withSaturation(0.30).withLightness(0.34).toColor()
+        : lens
         ? seedHsl
-              .withSaturation(0.50)
-              .withLightness(0.030 + 0.020 * g.t)
+              .withSaturation(0.16)
+              .withLightness(0.035 + 0.020 * g.t)
               .toColor()
         : solidTint
-        ? seedHsl.withSaturation(0.58).withLightness(0.21).toColor()
-        : seedHsl.withSaturation(0.38).withLightness(0.055).toColor();
+        ? seedHsl.withSaturation(0.62).withLightness(0.20).toColor()
+        : seedHsl.withSaturation(0.22).withLightness(0.045).toColor();
     final fillAlpha = !g.enabled
-        ? g.tintAlpha
+        ? 0.95
+        : frosted
+        ? 0.52
         : lens
         ? g.lensFillAlpha
-        : 1.0;
+        : solidTint
+        ? 0.62
+        : 0.34;
 
-    final streak = glassReflectionAlpha(g.t, reflectionStrength);
+    final streak = glassReflectionAlpha(
+      g.t,
+      reflectionStrength * (frosted ? 0.35 : 1.0),
+    );
     final Widget content = Stack(
       children: [
         Positioned.fill(
@@ -304,8 +335,9 @@ class Glass extends StatelessWidget {
         child: surface(ClipRRect(borderRadius: borderRadius, child: inner)),
       );
     }
+    final sigma = frosted ? g.frostedBlurSigma : g.blurSigma;
     final blurFilter = ImageFilter.compose(
-      outer: ImageFilter.blur(sigmaX: g.blurSigma, sigmaY: g.blurSigma),
+      outer: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
       inner: const ColorFilter.matrix(_saturationMatrix),
     );
     if (!lens) {
@@ -342,19 +374,16 @@ class Glass extends StatelessWidget {
             shader.setFloat(3, box.maxHeight);
             shader.setFloat(4, radius > 200 ? box.maxHeight / 2 : radius);
             // Refraction strongest when clear, still present frosted.
-            shader.setFloat(5, 0.85 - g.t * 0.35);
+            shader.setFloat(5, 1.0 - g.t * 0.35);
             // Fresnel reflection: strong at 5% AND 100% (base-led).
-            shader.setFloat(6, 0.85 + 0.30 * g.t);
+            shader.setFloat(6, 1.05 + 0.25 * g.t);
             filter = ImageFilter.compose(
               outer: ImageFilter.shader(
                 shader,
                 filterQuality: FilterQuality.medium,
               ),
               inner: ImageFilter.compose(
-                outer: ImageFilter.blur(
-                  sigmaX: g.blurSigma,
-                  sigmaY: g.blurSigma,
-                ),
+                outer: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
                 inner: const ColorFilter.matrix(_saturationMatrix),
               ),
             );

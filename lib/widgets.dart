@@ -984,7 +984,14 @@ class SongTile extends StatelessWidget {
       child: Glass(
         radius: 20,
         blur: false,
-        tint: isCurrent ? accent : Colors.white,
+        // Every song row is liquid glass; the currently-playing row
+        // is FROSTED glass so it stands apart from the liquid rows
+        // around it (Maximoff, v1.1.2). No per-row backdrop blur —
+        // translucent fill + streak + rim reads liquid over the
+        // colour-block backdrop without list jank.
+        style: isCurrent ? GlassStyle.frosted : GlassStyle.liquid,
+        reflectionStrength: isCurrent ? 0.5 : 0.85,
+        tint: isCurrent ? accent : null,
         onTap: onTap,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Row(
@@ -1018,6 +1025,11 @@ class SongTile extends StatelessWidget {
                 ],
               ),
             ),
+            if (isCurrent)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Icon(Icons.graphic_eq_rounded, color: accent, size: 20),
+              ),
             if (c.favorites.contains(song.id))
               Padding(
                 padding: const EdgeInsets.only(right: 6),

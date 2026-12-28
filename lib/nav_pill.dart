@@ -29,7 +29,6 @@ class GlassNavPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final selectedIndex = elements
         .indexOf(selectedId)
         .clamp(0, elements.length - 1);
@@ -52,7 +51,7 @@ class GlassNavPill extends StatelessWidget {
               child: Glass(
                 radius: 36,
                 lens: true,
-                reflectionStrength: 1.2,
+                reflectionStrength: 1.55,
                 padding: const EdgeInsets.all(6),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 320),
@@ -73,7 +72,15 @@ class GlassNavPill extends StatelessWidget {
                             child: DecoratedBox(
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(999),
-                                color: scheme.primaryContainer,
+                                // Eclipse 2 selected oval: deep neutral, NOT solid
+                                // blue — blue indicator + tint made the pill read
+                                // frosted/blue glass (v1.1.1 verdict). Liquid
+                                // colour comes from behind the glass.
+                                color: Colors.black.withValues(alpha: 0.52),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.28),
+                                  width: 1,
+                                ),
                               ),
                             ),
                           ),
@@ -118,10 +125,9 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final color = selected
-        ? scheme.onPrimaryContainer
-        : Colors.white.withValues(alpha: 0.78);
+        ? Colors.white
+        : Colors.white.withValues(alpha: 0.72);
     return Semantics(
       button: true,
       selected: selected,

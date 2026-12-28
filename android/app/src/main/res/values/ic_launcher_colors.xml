@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Adaptive-icon background: deep ground matching the foreground
+         artwork, so no white ever shows inside the launcher mask. -->
+    <color name="ic_launcher_background">#070812</color>
+</resources>

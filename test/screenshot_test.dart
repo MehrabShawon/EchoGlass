@@ -50,9 +50,9 @@ Song _song(int i) => Song(
   uri: 'preview://$i',
   path: '',
   title: 'Preview Track Number $i',
-  artist: 'EchoGlass Preview',
-  album: 'Screenshot Album',
-  folder: 'Preview',
+  artist: 'Artist ${i % 3 + 1}',
+  album: 'Album ${i % 4 + 1}',
+  folder: 'Music/Folder ${i % 2 + 1}',
   durationMs: 180000 + i * 17000,
   dateAdded: 1000 + i,
   genre: 'Preview',
@@ -67,6 +67,10 @@ AppController _controller(double percent) {
   c.songs = [demoSong, for (var i = 1; i <= 8; i++) _song(i)];
   c.recentIds = [for (var i = 1; i <= 5; i++) 'preview-$i'];
   c.playCounts = {'preview-1': 12, 'preview-2': 7, 'preview-3': 3};
+  c.favorites = {'preview-4'};
+  // A currently-playing row so previews show frosted-vs-liquid rows.
+  c.queue = [c.songs[2]];
+  c.queueIndex = 0;
   return c;
 }
 

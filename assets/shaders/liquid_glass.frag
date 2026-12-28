@@ -46,7 +46,7 @@ void main() {
   // 1:1 — the interior is the frosted backdrop itself, never a zoomed
   // or warped copy. Text under the pill melts in the blur (Dart side),
   // colours flare where they cross the bevel.
-  float edge = clamp(-d / 12.0, 0.0, 1.0);     // 0 at rim, 1 deep inside
+  float edge = clamp(-d / 16.0, 0.0, 1.0);     // 0 at rim, 1 deep inside
   float bend = pow(1.0 - edge, 3.0) * u_strength;
 
   // Surface normal from the SDF gradient (numeric), so the specular
@@ -62,7 +62,7 @@ void main() {
   // Refraction: near the rim, sample pulled toward the centre, like a
   // thick lens edge. Chromatic split (dispersion) sells the glass.
   vec2 dir = (center - p) / max(u_widget, vec2(1.0));
-  vec2 offset = dir * bend * 0.045;
+  vec2 offset = dir * bend * 0.062;
   vec3 col;
   col.r = texture(u_texture, uv + offset * 1.10).r;
   col.g = texture(u_texture, uv + offset).g;
@@ -70,7 +70,7 @@ void main() {
 
   // Vibrancy lift so colour through the lens looks richer. No darkening.
   float lum = dot(col, vec3(0.299, 0.587, 0.114));
-  col = mix(vec3(lum), col, 1.18) * 1.03;
+  col = mix(vec3(lum), col, 1.26) * 1.04;
 
   // Fresnel specular: concentrated in the rim band where the normal
   // faces the top-left light. Grazing-angle boost (pow on 1-edge) is
@@ -79,7 +79,7 @@ void main() {
   float facing = clamp(dot(n, lightDir), 0.0, 1.0);
   float rimBand = pow(1.0 - edge, 2.0);
   float fresnel = rimBand * pow(facing, 2.0);
-  col += fresnel * 0.55 * u_reflect;
+  col += fresnel * 0.78 * u_reflect;
 
   // Bright edge line exactly on the rim, lit side strongest — this is
   // part of the single outline, coincident with the Dart outline rect.
