@@ -79,6 +79,26 @@ class _LibraryScreenState extends State<LibraryScreen> {
   /// Music section sub-view: songs / artists / folders / playlists.
   String _musicSub = 'songs';
 
+  /// Where the liquid-lens section transition grows from: the tapped
+  /// nav-pill tab (below the section body, so y > 1) or a music chip.
+  Alignment _lensOrigin = const Alignment(0, 1.18);
+
+  /// Alignment of nav element [id]'s tab centre relative to the
+  /// section body, so the incoming page grows out of that tab.
+  Alignment _tabOrigin(BuildContext context, String id) {
+    final screenW = MediaQuery.sizeOf(context).width;
+    final elements = c.navElements;
+    final index = elements.indexOf(id).clamp(0, elements.length - 1);
+    final compact = c.adaptiveNav && _navCompact;
+    final pillW = (elements.length * (compact ? 62.0 : 94.0) + 12).clamp(
+      0.0,
+      screenW - 24,
+    );
+    final itemW = (pillW - 12) / elements.length;
+    final centerX = (screenW - pillW) / 2 + 6 + itemW * (index + 0.5);
+    return Alignment(centerX / (screenW / 2) - 1, 1.18);
+  }
+
   AppController get c => widget.c;
 
   List<Song> _sorted(List<Song> list) {
@@ -158,20 +178,35 @@ class _LibraryScreenState extends State<LibraryScreen> {
                               child: CircularProgressIndicator(color: accent),
                             )
                           : AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 380),
-                              switchInCurve: Curves.easeOutCubic,
+                              // Liquid-lens section switch (v1.1.1):
+                              // incoming page grows out of the tapped
+                              // pill tab as a warped circular lens
+                              // over the outgoing page, which recedes.
+                              duration: const Duration(milliseconds: 560),
+                              switchInCurve: Curves.linear,
                               switchOutCurve: Curves.easeInCubic,
-                              transitionBuilder: (child, anim) =>
-                                  FadeTransition(
+                              transitionBuilder: (child, anim) {
+                                final incoming =
+                                    child.key ==
+                                    ValueKey('$_effectiveId/$_musicSub');
+                                if (!incoming) {
+                                  return FadeTransition(
                                     opacity: anim,
-                                    child: SlideTransition(
-                                      position: Tween<Offset>(
-                                        begin: const Offset(0.04, 0),
-                                        end: Offset.zero,
+                                    child: ScaleTransition(
+                                      scale: Tween<double>(
+                                        begin: 0.985,
+                                        end: 1,
                                       ).animate(anim),
                                       child: child,
                                     ),
-                                  ),
+                                  );
+                                }
+                                return LiquidLensReveal(
+                                  animation: anim,
+                                  origin: _lensOrigin,
+                                  child: child,
+                                );
+                              },
                               child: KeyedSubtree(
                                 key: ValueKey('$_effectiveId/$_musicSub'),
                                 child: NotificationListener<ScrollNotification>(
@@ -200,6 +235,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       selectedId: _effectiveId,
                       compact: c.adaptiveNav && _navCompact,
                       onSelect: (id) => setState(() {
+                        _lensOrigin = _tabOrigin(context, id);
                         _selectedId = id;
                         _navCompact = false;
                         if (id == 'songs') _musicSub = 'songs';
@@ -272,7 +308,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   child: ChoiceChip(
                     label: Text(label),
                     selected: _musicSub == id,
-                    onSelected: (_) => setState(() => _musicSub = id),
+                    onSelected: (_) => setState(() {
+                      // Lens grows from the chip row at the top.
+                      _lensOrigin = const Alignment(-0.55, -1.12);
+                      _musicSub = id;
+                    }),
                   ),
                 ),
             ],
@@ -714,6 +754,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             'Recently played',
             c.recentSongs,
             Icons.history_rounded,
+            hueShift: 0,
           ),
         ),
         Entrance(
@@ -723,6 +764,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             'Most played',
             c.mostPlayed,
             Icons.trending_up_rounded,
+            hueShift: 55,
           ),
         ),
         Entrance(
@@ -732,6 +774,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             'Favorites',
             c.favoriteSongs,
             Icons.favorite_rounded,
+            hueShift: -60,
           ),
         ),
         if (c.recentSongs.isEmpty &&
@@ -762,13 +805,23 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
+  /// Home section (Namida-style home sections, v1.1.1): each section
+  /// header carries its own solid unique colour chip — saturated
+  /// colour blocks that also scroll behind the floating glass pill.
   Widget _section(
     BuildContext context,
     String title,
     List<Song> list,
-    IconData icon,
-  ) {
+    IconData icon, {
+    double hueShift = 0,
+  }) {
     if (list.isEmpty) return const SizedBox.shrink();
+    final base = HSLColor.fromColor(c.scheme.primary);
+    final chipColor = base
+        .withHue((base.hue + hueShift) % 360)
+        .withSaturation(0.72)
+        .withLightness(0.46)
+        .toColor();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -776,8 +829,16 @@ class _LibraryScreenState extends State<LibraryScreen> {
           padding: const EdgeInsets.fromLTRB(18, 16, 18, 6),
           child: Row(
             children: [
-              Icon(icon, color: accentOf(c), size: 21),
-              const SizedBox(width: 8),
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: chipColor,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, color: Colors.white, size: 18),
+              ),
+              const SizedBox(width: 10),
               Text(
                 title,
                 style: const TextStyle(
@@ -1424,7 +1485,9 @@ class NowPlayingCircle extends StatelessWidget {
               context,
               expandRoute(
                 NowPlayingScreen(c),
-                alignment: Alignment.bottomRight,
+                // The circle sits bottom-right above the pill; the
+                // player lens grows out of that spot.
+                alignment: const Alignment(0.80, 0.72),
               ),
             ),
             child: SizedBox(

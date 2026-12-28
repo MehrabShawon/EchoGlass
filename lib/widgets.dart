@@ -12,6 +12,19 @@ import 'models.dart';
 /// from a hardcoded palette.
 Color accentOf(AppController c) => c.scheme.primary;
 
+/// Artwork-driven solid colour (v1.1.1, Namida-style player theming):
+/// when the current song's artwork dominant colour is known, player
+/// accents take that colour directly — saturated and lightness-clamped
+/// so it stays readable on the deep backdrop — instead of the generic
+/// scheme primary. Falls back to the scheme accent with no artwork.
+Color artworkAccentOf(AppController c) {
+  final hsl = HSLColor.fromColor(c.artworkSeed ?? c.scheme.primary);
+  return hsl
+      .withSaturation(hsl.saturation.clamp(0.55, 0.92))
+      .withLightness(hsl.lightness.clamp(0.52, 0.68))
+      .toColor();
+}
+
 /// Album artwork with a vibrant generated fallback (gradient + note glyph),
 /// so every song looks designed even without embedded art.
 class Artwork extends StatelessWidget {
@@ -254,6 +267,240 @@ class _SeekPainter extends CustomPainter {
       old.fraction != fraction ||
       old.dragging != dragging ||
       old.accent != accent;
+}
+
+/// Deterministic per-track waveform shape (v1.1.1, Namida-inspired
+/// waveform seekbar). EchoGlass has no offline audio decoder to
+/// extract a true waveform, so the bar shape is generated from the
+/// track identity: same track, same shape every time; different
+/// tracks, visibly different rhythm. Amplitudes are smoothed so bars
+/// rise and fall like phrases instead of white noise, with a gentle
+/// intro/outro taper. Returns [count] values in 0.16..1.0.
+List<double> waveformBarsFor(String seedKey, int count) {
+  if (count <= 0) return const [];
+  // FNV-1a hash of the seed -> LCG stream (stable across runs,
+  // unlike String.hashCode which is only stable within a run).
+  var h = 0x811c9dc5;
+  for (final unit in seedKey.codeUnits) {
+    h = ((h ^ unit) * 0x01000193) & 0xffffffff;
+  }
+  var state = h == 0 ? 0x9e3779b9 : h;
+  double next() {
+    state = (state * 1664525 + 1013904223) & 0xffffffff;
+    return state / 0xffffffff;
+  }
+
+  // Phrase-level envelope: a few slow swells across the track.
+  final swellPhase = next() * math.pi * 2;
+  final swellRate = 2.2 + next() * 2.4;
+  final raw = List<double>.generate(count, (i) {
+    final f = count == 1 ? 0.0 : i / (count - 1);
+    final swell = 0.72 + 0.28 * math.sin(swellPhase + f * math.pi * swellRate);
+    final taper = 0.78 + 0.22 * math.sin(math.pi * (0.08 + 0.84 * f));
+    // Beat accents: every few bars a stronger hit, like a kick pattern.
+    final beat = (i % 4 == 0) ? 1.18 : 1.0;
+    return (0.22 + 0.78 * next()) * swell * taper * beat;
+  });
+  // One light smoothing pass: neighbours relate, rhythm survives.
+  for (var pass = 0; pass < 1; pass++) {
+    final prev = List<double>.of(raw);
+    for (var i = 0; i < count; i++) {
+      final a = prev[math.max(0, i - 1)];
+      final b = prev[math.min(count - 1, i + 1)];
+      raw[i] = (a + prev[i] * 2 + b) / 4;
+    }
+  }
+  final peak = raw.fold(0.0, math.max);
+  return [
+    for (final v in raw)
+      (0.16 + 0.84 * (peak <= 0 ? 0 : v / peak)).clamp(0.16, 1.0),
+  ];
+}
+
+/// Waveform seekbar (v1.1.1): the track as solid bars, played portion
+/// in the solid accent/artwork colour, upcoming bars in soft white,
+/// playhead bar bright. Tap = instant seek, drag = live scrub with
+/// throttled seeks and a final seek on release — same contract as
+/// [RegularSeekBar], which stays for compact surfaces.
+class WaveformSeekBar extends StatefulWidget {
+  final Duration position;
+  final Duration duration;
+  final Color accent;
+
+  /// Track identity seeding the bar shape (song id + duration).
+  final String seedKey;
+  final ValueChanged<Duration> onSeek;
+  final double height;
+  const WaveformSeekBar({
+    super.key,
+    required this.position,
+    required this.duration,
+    required this.accent,
+    required this.seedKey,
+    required this.onSeek,
+    this.height = 56,
+  });
+
+  @override
+  State<WaveformSeekBar> createState() => _WaveformSeekBarState();
+}
+
+class _WaveformSeekBarState extends State<WaveformSeekBar> {
+  double? _dragFraction;
+  DateTime _lastSeek = DateTime.fromMillisecondsSinceEpoch(0);
+
+  double get _fraction {
+    if (_dragFraction != null) return _dragFraction!;
+    if (widget.duration.inMilliseconds <= 0) return 0;
+    return (widget.position.inMilliseconds / widget.duration.inMilliseconds)
+        .clamp(0.0, 1.0);
+  }
+
+  void _seekToFraction(double f, {bool force = false}) {
+    final now = DateTime.now();
+    if (!force && now.difference(_lastSeek).inMilliseconds < 140) return;
+    _lastSeek = now;
+    widget.onSeek(
+      Duration(
+        milliseconds: (widget.duration.inMilliseconds * f.clamp(0, 1)).round(),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = Duration(
+      milliseconds: (widget.duration.inMilliseconds * _fraction).round(),
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            double fracAt(double dx) => (dx / width).clamp(0.0, 1.0);
+            return Semantics(
+              slider: true,
+              label: 'Seek bar',
+              value: '${(_fraction * 100).round()}%',
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapDown: (d) {
+                  final f = fracAt(d.localPosition.dx);
+                  setState(() => _dragFraction = f);
+                  _seekToFraction(f, force: true); // instant seek on tap
+                  Future<void>.delayed(const Duration(milliseconds: 60), () {
+                    if (mounted) setState(() => _dragFraction = null);
+                  });
+                },
+                onHorizontalDragStart: (d) =>
+                    setState(() => _dragFraction = fracAt(d.localPosition.dx)),
+                onHorizontalDragUpdate: (d) {
+                  final f = fracAt(d.localPosition.dx);
+                  setState(() => _dragFraction = f);
+                  _seekToFraction(f);
+                },
+                onHorizontalDragEnd: (_) {
+                  if (_dragFraction != null) {
+                    _seekToFraction(_dragFraction!, force: true);
+                  }
+                  setState(() => _dragFraction = null);
+                },
+                child: SizedBox(
+                  height: widget.height,
+                  width: width,
+                  child: CustomPaint(
+                    painter: _WaveformPainter(
+                      fraction: _fraction,
+                      accent: widget.accent,
+                      seedKey: widget.seedKey,
+                      dragging: _dragFraction != null,
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+        const SizedBox(height: 2),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              fmtDur(shown),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            Text(
+              fmtDur(widget.duration),
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.65),
+                fontSize: 13,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _WaveformPainter extends CustomPainter {
+  final double fraction;
+  final Color accent;
+  final String seedKey;
+  final bool dragging;
+  _WaveformPainter({
+    required this.fraction,
+    required this.accent,
+    required this.seedKey,
+    required this.dragging,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final count = (size.width / 7).floor().clamp(28, 72);
+    final bars = waveformBarsFor(seedKey, count);
+    final slot = size.width / count;
+    final barW = math.min(3.6, slot * 0.52);
+    final midY = size.height / 2;
+    final playhead = fraction * (count - 1);
+    for (var i = 0; i < count; i++) {
+      final barFrac = count == 1 ? 0.0 : i / (count - 1);
+      final played = barFrac <= fraction;
+      final isHead = (i - playhead).abs() < 0.5;
+      // While scrubbing, bars swell around the finger (Namida feel).
+      final swell = dragging
+          ? 1 + 0.35 * math.exp(-math.pow(i - playhead, 2) / 18)
+          : 1.0;
+      final h = math.min(
+        size.height,
+        math.max(4.0, bars[i] * size.height * 0.92 * swell),
+      );
+      final color = isHead
+          ? Colors.white
+          : played
+          ? accent
+          : Colors.white.withValues(alpha: 0.30);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(i * slot + (slot - barW) / 2, midY - h / 2, barW, h),
+          Radius.circular(barW / 2),
+        ),
+        Paint()..color = color,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_WaveformPainter old) =>
+      old.fraction != fraction ||
+      old.accent != accent ||
+      old.seedKey != seedKey ||
+      old.dragging != dragging;
 }
 
 /// Animated spectrum bars (visualizer flair inspired by Oto/Poweramp).

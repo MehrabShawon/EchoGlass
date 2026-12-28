@@ -173,7 +173,34 @@ Widget _player(AppController c) {
                   ],
                 ),
                 const SizedBox(height: 20),
-                Artwork(c, demoSong, size: 300, radius: 32),
+                // Solid artwork-colour block offset behind the art,
+                // mirroring NowPlayingScreen (v1.1.1).
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned(
+                      left: 14,
+                      top: 14,
+                      child: Container(
+                        width: 300,
+                        height: 300,
+                        decoration: BoxDecoration(
+                          color: HSLColor.fromColor(artworkAccentOf(c))
+                              .withHue(
+                                (HSLColor.fromColor(artworkAccentOf(c)).hue +
+                                        42) %
+                                    360,
+                              )
+                              .withSaturation(0.74)
+                              .withLightness(0.42)
+                              .toColor(),
+                          borderRadius: BorderRadius.circular(32),
+                        ),
+                      ),
+                    ),
+                    Artwork(c, demoSong, size: 300, radius: 32),
+                  ],
+                ),
                 const SizedBox(height: 24),
                 const Align(
                   alignment: Alignment.centerLeft,
@@ -194,11 +221,12 @@ Widget _player(AppController c) {
                   ),
                 ),
                 const SizedBox(height: 18),
-                LinearProgressIndicator(
-                  value: 0.55,
-                  minHeight: 4,
-                  backgroundColor: Colors.white24,
-                  valueColor: AlwaysStoppedAnimation(c.scheme.primary),
+                WaveformSeekBar(
+                  position: const Duration(seconds: 20),
+                  duration: demoSong.duration,
+                  accent: artworkAccentOf(c),
+                  seedKey: '${demoSong.id}:${demoSong.durationMs}',
+                  onSeek: (_) {},
                 ),
                 const SizedBox(height: 18),
                 Glass(

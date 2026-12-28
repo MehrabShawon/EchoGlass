@@ -166,20 +166,47 @@ class NowPlayingScreen extends StatelessWidget {
               child: LayoutBuilder(
                 builder: (context, box) {
                   final size = box.maxWidth.clamp(180.0, 430.0);
-                  return AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 450),
-                    switchInCurve: Curves.easeOutBack,
-                    transitionBuilder: (child, anim) => ScaleTransition(
-                      scale: Tween(begin: 0.92, end: 1.0).animate(anim),
-                      child: FadeTransition(opacity: anim, child: child),
-                    ),
-                    child: Artwork(
-                      c,
-                      song,
-                      key: ValueKey(song.id),
-                      size: size,
-                      radius: 36,
-                    ),
+                  // Solid artwork-colour block offset behind the art
+                  // (Namida artwork-driven theming): one saturated
+                  // unique colour, no gradient, so the glass top bar
+                  // and controls have real colour to bend over.
+                  final blockHsl = HSLColor.fromColor(artworkAccentOf(c));
+                  final blockColor = blockHsl
+                      .withHue((blockHsl.hue + 42) % 360)
+                      .withSaturation(0.74)
+                      .withLightness(0.42)
+                      .toColor();
+                  return Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Positioned(
+                        left: 14,
+                        top: 14,
+                        child: Container(
+                          width: size,
+                          height: size,
+                          decoration: BoxDecoration(
+                            color: blockColor,
+                            borderRadius: BorderRadius.circular(36),
+                          ),
+                        ),
+                      ),
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 450),
+                        switchInCurve: Curves.easeOutBack,
+                        transitionBuilder: (child, anim) => ScaleTransition(
+                          scale: Tween(begin: 0.92, end: 1.0).animate(anim),
+                          child: FadeTransition(opacity: anim, child: child),
+                        ),
+                        child: Artwork(
+                          c,
+                          song,
+                          key: ValueKey(song.id),
+                          size: size,
+                          radius: 36,
+                        ),
+                      ),
+                    ],
                   );
                 },
               ),
@@ -261,10 +288,11 @@ class NowPlayingScreen extends StatelessWidget {
             builder: (context, snap) {
               final pos = snap.data ?? c.player.position;
               final dur = c.player.duration ?? song.duration;
-              return RegularSeekBar(
+              return WaveformSeekBar(
                 position: pos,
                 duration: dur,
-                accent: accent,
+                accent: artworkAccentOf(c),
+                seedKey: '${song.id}:${song.durationMs}',
                 onSeek: c.seekTo,
               );
             },
@@ -1050,10 +1078,12 @@ class _LyricsScreenState extends State<LyricsScreen> {
               stream: c.player.createPositionStream(
                 minPeriod: const Duration(milliseconds: 120),
               ),
-              builder: (context, snap) => RegularSeekBar(
+              builder: (context, snap) => WaveformSeekBar(
                 position: snap.data ?? c.player.position,
                 duration: c.player.duration ?? song.duration,
-                accent: accent,
+                accent: artworkAccentOf(c),
+                seedKey: '${song.id}:${song.durationMs}',
+                height: 38,
                 onSeek: c.seekTo,
               ),
             ),
