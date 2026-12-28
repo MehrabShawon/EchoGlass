@@ -114,6 +114,23 @@ class AppController extends ChangeNotifier {
   /// existing users never see it; _loadPrefs flips it false only on
   /// a genuinely fresh install (no prior prefs at all).
   bool lyricsIntroSeen = true;
+
+  /// Home section visibility (v1.1.3): options live in Settings, not
+  /// on Home (Maximoff: too many options in Home). Ids: stats,
+  /// features, recent, keep, artists, albums, quick, forgotten,
+  /// most, favorites, folders.
+  Set<String> homeSections = {
+    'stats',
+    'features',
+    'recent',
+    'keep',
+    'artists',
+    'albums',
+    'quick',
+    'most',
+    'favorites',
+    'folders',
+  };
   final GlassSettings glass = GlassSettings();
   SharedPreferences? _prefs;
 
@@ -231,6 +248,8 @@ class AppController extends ChangeNotifier {
           .toList();
     } catch (_) {}
     adaptiveNav = p.getBool('adaptiveNav') ?? true;
+    final savedHome = p.getStringList('homeSections');
+    if (savedHome != null) homeSections = savedHome.toSet();
     lyricsIntroSeen =
         p.getBool('lyricsIntroSeen') ??
         (p.containsKey('navElements') ||
@@ -306,6 +325,7 @@ class AppController extends ChangeNotifier {
     await p.setStringList('navElements', navElements);
     await p.setBool('adaptiveNav', adaptiveNav);
     await p.setBool('lyricsIntroSeen', lyricsIntroSeen);
+    await p.setStringList('homeSections', homeSections.toList());
   }
 
   // ---------- Library ----------
@@ -1137,6 +1157,16 @@ class AppController extends ChangeNotifier {
   void markLyricsIntroSeen() {
     if (lyricsIntroSeen) return;
     lyricsIntroSeen = true;
+    savePrefs();
+    notifyListeners();
+  }
+
+  void setHomeSection(String id, bool visible) {
+    if (visible) {
+      homeSections.add(id);
+    } else {
+      homeSections.remove(id);
+    }
     savePrefs();
     notifyListeners();
   }

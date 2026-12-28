@@ -176,18 +176,39 @@ class NowPlayingScreen extends StatelessWidget {
                       .withSaturation(0.74)
                       .withLightness(0.42)
                       .toColor();
+                  final mirrorColor = blockHsl
+                      .withHue((blockHsl.hue - 42) % 360)
+                      .withSaturation(0.74)
+                      .withLightness(0.42)
+                      .toColor();
+                  // Symmetrical artwork composition (v1.1.3): mirrored
+                  // solid artwork-hue discs left/right behind a centred
+                  // glass-framed artwork — balanced, not offset blocks.
                   return Stack(
                     clipBehavior: Clip.none,
+                    alignment: Alignment.center,
                     children: [
                       Positioned(
-                        left: 14,
-                        top: 14,
+                        left: -size * 0.16,
+                        top: size * 0.08,
                         child: Container(
-                          width: size,
-                          height: size,
+                          width: size * 0.52,
+                          height: size * 0.52,
                           decoration: BoxDecoration(
                             color: blockColor,
-                            borderRadius: BorderRadius.circular(36),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        right: -size * 0.16,
+                        bottom: size * 0.08,
+                        child: Container(
+                          width: size * 0.52,
+                          height: size * 0.52,
+                          decoration: BoxDecoration(
+                            color: mirrorColor,
+                            shape: BoxShape.circle,
                           ),
                         ),
                       ),
@@ -379,147 +400,53 @@ class NowPlayingScreen extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              TextButton(
-                onPressed: () => c.setAbPoint(isStart: true),
-                child: Text(
-                  c.abStart == null ? 'Set A' : 'A ${fmtDur(c.abStart!)}',
-                  style: TextStyle(
-                    color: c.abStart == null ? Colors.white70 : accent,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-              TextButton(
-                onPressed: () => c.setAbPoint(isStart: false),
-                child: Text(
-                  c.abEnd == null ? 'Set B' : 'B ${fmtDur(c.abEnd!)}',
-                  style: TextStyle(
-                    color: c.abEnd == null ? Colors.white70 : accent,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-              if (c.abStart != null || c.abEnd != null)
-                IconButton(
-                  icon: const Icon(
-                    Icons.clear_rounded,
-                    color: Colors.white70,
-                    size: 20,
-                  ),
-                  tooltip: 'Clear A-B repeat',
-                  onPressed: c.clearAb,
-                ),
-              IconButton(
-                icon: const Icon(
-                  Icons.bookmark_add_rounded,
-                  color: Colors.white70,
-                ),
-                tooltip: 'Bookmark this position',
-                onPressed: () {
-                  c.addBookmark();
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Bookmark saved.')),
-                  );
-                },
-              ),
-              if (c.bookmarksFor(song).isNotEmpty)
-                PopupMenuButton<int>(
-                  icon: const Icon(
-                    Icons.bookmarks_rounded,
-                    color: Colors.white70,
-                  ),
-                  tooltip: 'Bookmarks',
-                  color: const Color(0xFF17171F),
-                  onSelected: (ms) => c.seekTo(Duration(milliseconds: ms)),
-                  itemBuilder: (_) => [
-                    for (final ms in c.bookmarksFor(song))
-                      PopupMenuItem(
-                        value: ms,
-                        child: Text(
-                          fmtDur(Duration(milliseconds: ms)),
-                          style: const TextStyle(color: Colors.white),
-                        ),
-                      ),
-                  ],
-                ),
-            ],
-          ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 12),
           Row(
             children: [
-              Expanded(
-                child: Glass(
-                  lens: true,
-                  radius: 22,
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => LyricsScreen(c)),
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 14,
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.lyrics_rounded, color: accent),
-                      const SizedBox(width: 8),
-                      const Text(
-                        'Lyrics',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ],
-                  ),
+              _optionTile(
+                context,
+                Icons.lyrics_rounded,
+                'Lyrics',
+                () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => LyricsScreen(c)),
                 ),
               ),
-              const SizedBox(width: 10),
-              Glass(
-                lens: true,
-                radius: 22,
-                child: IconButton(
-                  icon: const Icon(
-                    Icons.equalizer_rounded,
-                    color: Colors.white,
-                  ),
-                  tooltip: 'Equalizer',
-                  onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => EqualizerScreen(c)),
-                  ),
+              const SizedBox(width: 8),
+              _optionTile(
+                context,
+                Icons.queue_music_rounded,
+                'Queue',
+                () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => QueueScreen(c)),
                 ),
               ),
-              const SizedBox(width: 10),
-              Glass(
-                lens: true,
-                radius: 22,
-                child: IconButton(
-                  icon: Icon(
-                    c.sleepEndsAt != null
-                        ? Icons.bedtime_rounded
-                        : Icons.bedtime_outlined,
-                    color: c.sleepEndsAt != null ? accent : Colors.white,
-                  ),
-                  tooltip: 'Sleep timer',
-                  onPressed: () => showSleepTimer(context, c),
+              const SizedBox(width: 8),
+              _optionTile(
+                context,
+                Icons.equalizer_rounded,
+                'Equalizer',
+                () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => EqualizerScreen(c)),
                 ),
               ),
-              const SizedBox(width: 10),
-              Glass(
-                lens: true,
-                radius: 22,
-                child: IconButton(
-                  icon: const Icon(Icons.speed_rounded, color: Colors.white),
-                  tooltip: 'Speed & pitch',
-                  onPressed: () => showSpeedPitch(context, c),
-                ),
+              const SizedBox(width: 8),
+              _optionTile(
+                context,
+                c.sleepEndsAt != null
+                    ? Icons.bedtime_rounded
+                    : Icons.bedtime_outlined,
+                'Sleep',
+                () => showSleepTimer(context, c),
+              ),
+              const SizedBox(width: 8),
+              _optionTile(
+                context,
+                Icons.more_horiz_rounded,
+                'More',
+                () => _showMoreOptions(context, c, song),
               ),
             ],
           ),
@@ -527,6 +454,164 @@ class NowPlayingScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+Widget _optionTile(
+  BuildContext context,
+  IconData icon,
+  String label,
+  VoidCallback onTap,
+) {
+  return Expanded(
+    child: Glass(
+      lens: true,
+      radius: 20,
+      reflectionStrength: 1.1,
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      onTap: onTap,
+      child: Column(
+        children: [
+          Icon(icon, color: Colors.white, size: 21),
+          const SizedBox(height: 3),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Glass more-options sheet (v1.1.3): speed, add to playlist, song
+/// details — replaces the removed Set A/B + bookmark controls.
+void _showMoreOptions(BuildContext context, AppController c, Song song) {
+  showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: Colors.transparent,
+    builder: (sheetContext) => Padding(
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 18),
+      child: Glass(
+        lens: true,
+        radius: 28,
+        reflectionStrength: 1.2,
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.speed_rounded, color: Colors.white),
+              title: const Text(
+                'Speed & pitch',
+                style: TextStyle(color: Colors.white),
+              ),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                showSpeedPitch(context, c);
+              },
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.playlist_add_rounded,
+                color: Colors.white,
+              ),
+              title: const Text(
+                'Add to playlist',
+                style: TextStyle(color: Colors.white),
+              ),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _showAddToPlaylist(context, c, song);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.info_rounded, color: Colors.white),
+              title: const Text(
+                'Song details',
+                style: TextStyle(color: Colors.white),
+              ),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _showSongDetails(context, song);
+              },
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+void _showAddToPlaylist(BuildContext context, AppController c, Song song) {
+  showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: Colors.transparent,
+    builder: (sheetContext) => Padding(
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 18),
+      child: Glass(
+        lens: true,
+        radius: 28,
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (c.playlists.isEmpty)
+              const ListTile(
+                title: Text(
+                  'No playlists yet — create one in Music.',
+                  style: TextStyle(color: Colors.white),
+                ),
+              ),
+            for (final playlist in c.playlists)
+              ListTile(
+                leading: const Icon(
+                  Icons.queue_music_rounded,
+                  color: Colors.white,
+                ),
+                title: Text(
+                  playlist.name,
+                  style: const TextStyle(color: Colors.white),
+                ),
+                onTap: () {
+                  c.addToPlaylist(playlist, song);
+                  Navigator.pop(sheetContext);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Added to ${playlist.name}.')),
+                  );
+                },
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+void _showSongDetails(BuildContext context, Song song) {
+  showDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      backgroundColor: const Color(0xFF14141D),
+      title: Text(song.title, style: const TextStyle(color: Colors.white)),
+      content: Text(
+        'Artist: ${song.artist}\nAlbum: ${song.album}\n'
+        'Duration: ${fmtDur(song.duration)}',
+        style: const TextStyle(color: Colors.white70),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext),
+          child: const Text('Close'),
+        ),
+      ],
+    ),
+  );
 }
 
 void showSleepTimer(BuildContext context, AppController c) {
@@ -1010,7 +1095,7 @@ class _LyricsScreenState extends State<LyricsScreen> {
     }
     return StreamBuilder<Duration>(
       stream: c.player.createPositionStream(
-        minPeriod: const Duration(milliseconds: 16),
+        minPeriod: const Duration(milliseconds: 50),
       ),
       builder: (context, snap) {
         final pos =

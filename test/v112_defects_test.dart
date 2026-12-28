@@ -25,7 +25,7 @@ Widget _app(AppController c, Widget home) => GlassScope(
 void main() {
   test('liquid is clearer than frosted; frosted is matte at any percent', () {
     final g = GlassSettings()..setPercent(5);
-    expect(g.blurSigma, lessThan(8)); // liquid: clear interior
+    expect(g.blurSigma, lessThan(10)); // liquid: displacement-first
     expect(g.frostedBlurSigma, greaterThan(14)); // frosted: matte
     g.setPercent(100);
     expect(g.blurSigma, greaterThan(24)); // percent end = frosted

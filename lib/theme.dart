@@ -52,9 +52,11 @@ const paletteSeeds = <PaletteSeed>[
 /// true black, while containers keep the scheme's tonal steps so hierarchy
 /// still reads. Everything else (primary, containers, outlines) comes from
 /// ColorScheme.fromSeed — no hardcoded accent pairs.
-Color _deep(Color seed, double lightness) => HSLColor.fromColor(
-  seed,
-).withSaturation(0.42).withLightness(lightness).toColor();
+Color _deep(Color seed, double lightness) =>
+    HSLColor.fromColor(seed)
+        .withSaturation(0.42)
+        .withLightness(lightness)
+        .toColor();
 
 ColorScheme schemeFromSeed(Color seed) {
   final base = ColorScheme.fromSeed(

@@ -24,23 +24,32 @@ class GlassSettings extends ChangeNotifier {
 
   double get t => enabled ? (percent / 100).clamp(0.0, 1.0) : 0.0;
 
-  /// LIQUID style blur (v1.1.2, Maximoff's v1.1.1 verdict: the pill read
-  /// frosted/blue, not liquid). Eclipse 2's Liquid = curved edges with
-  /// light bending and shine over a CLEARER interior: saturated colour
-  /// from behind stays vivid, rim does the work. Sigma ~6.5 at 5% is
-  /// enough that background text melts (never a zoomed readable copy)
-  /// while colour blocks stay recognisable; 28 at 100% is the frosted
-  /// end of the percentage. The distinct FROSTED style (playing song
-  /// row) uses [frostedBlurSigma] — matte diffusion at any percent.
-  double get blurSigma => enabled ? 6.5 + 21.5 * t * t : 0.0;
+  /// LIQUID blur (v1.1.3, after reading Eclipse 2's actual glass code,
+  /// BackdropBlurLayout: 28dp blur radius + saturation 1.6 + a dark
+  /// chrome tint at alpha ~90-210/255 + two rim-refraction bands that
+  /// redraw the backdrop minified at the edge). Their interior is NOT
+  /// clear — it is heavily blurred, saturated and dark-tinted, and it
+  /// reads LIQUID because of the rim bending, specular rim and vivid
+  /// colour, not because you can see through it. Ours was sigma 6.5
+  /// with a 0.14 veil: background shapes stayed recognisable as a
+  /// blurred copy — exactly Maximoff's "still blurred glass" verdict.
+  /// Apple/Eclipse synthesis (research note in SERIES-PLAN): blur is
+  /// SECOND, displacement FIRST — sigma ~8 at 5% (harness-iterated vs Eclipse frames) keeps the interior
+  /// clear saturated colour while the shader's Snell bevel bends the
+  /// rim; chrome veil + adaptive luminance tint keep text readable.
+  /// 28 at 100% = frosted end.
+  double get blurSigma => enabled ? 8.0 + 20.0 * t * t : 0.0;
 
   /// Frosted style: soft matte diffusion regardless of percentage.
-  double get frostedBlurSigma => enabled ? 16.0 + 12.0 * t : 0.0;
+  double get frostedBlurSigma => enabled ? 18.0 + 10.0 * t : 0.0;
 
-  /// Lens veil alpha: a thin dark veil that thins further as frost
-  /// (blur) rises, so backdrop colour stays vivid through the lens at
-  /// both ends. When glass is off surfaces go near-solid.
-  double get tintAlpha => enabled ? 0.14 - 0.03 * t : 0.95;
+  /// Chrome veil alpha (Eclipse 2: alpha 90 at clear clarity to 210
+  /// tinted, 150 default = 0.59 of dark chrome over the saturated
+  /// blurred backdrop). Ours sits at the clearer end — 0.38 at 5% —
+  /// dark glass body over saturated colour; the shader additionally
+  /// tone-maps by backdrop luminance (darken bright, lift dark).
+  /// When glass is off surfaces go near-solid.
+  double get tintAlpha => enabled ? 0.42 - 0.06 * t : 0.95;
 
   /// Frost diffusion whisper, capped so it can never wash grey.
   double get frostAlpha => enabled ? 0.02 * t * t : 0.0;
@@ -100,12 +109,13 @@ class GlassScope extends InheritedNotifier<GlassSettings> {
       context.dependOnInheritedWidgetOfExactType<GlassScope>()!.notifier!;
 }
 
-/// Saturation-boost matrix (s = 1.45) applied to the backdrop before blur,
-/// so colors behind the glass look richer through it, like real refraction.
+/// Saturation matrix s = 1.6 (Eclipse 2's exact backdrop saturation),
+/// applied before blur so colour behind the glass stays vivid through
+/// the chrome veil instead of washing out.
 const _saturationMatrix = <double>[
-  1.081, -0.056, -0.018, 0, 0, //
-  -0.026, 1.104, -0.018, 0, 0,
-  -0.026, -0.056, 1.116, 0, 0,
+  1.472, -0.429, -0.043, 0, 0, //
+  -0.128, 1.171, -0.043, 0, 0,
+  -0.128, -0.429, 1.557, 0, 0,
   0, 0, 0, 1, 0,
 ];
 
@@ -245,7 +255,7 @@ class Glass extends StatelessWidget {
         ? g.lensFillAlpha
         : solidTint
         ? 0.62
-        : 0.34;
+        : 0.46;
 
     final streak = glassReflectionAlpha(
       g.t,
@@ -374,9 +384,9 @@ class Glass extends StatelessWidget {
             shader.setFloat(3, box.maxHeight);
             shader.setFloat(4, radius > 200 ? box.maxHeight / 2 : radius);
             // Refraction strongest when clear, still present frosted.
-            shader.setFloat(5, 1.0 - g.t * 0.35);
+            shader.setFloat(5, 1.15 - g.t * 0.40);
             // Fresnel reflection: strong at 5% AND 100% (base-led).
-            shader.setFloat(6, 1.05 + 0.25 * g.t);
+            shader.setFloat(6, 1.20 + 0.20 * g.t);
             filter = ImageFilter.compose(
               outer: ImageFilter.shader(
                 shader,

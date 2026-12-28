@@ -90,7 +90,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final elements = c.navElements;
     final index = elements.indexOf(id).clamp(0, elements.length - 1);
     final compact = c.adaptiveNav && _navCompact;
-    final pillW = (elements.length * (compact ? 62.0 : 94.0) + 12).clamp(
+    final pillW = (elements.length * (compact ? 70.0 : 94.0) + 12).clamp(
       0.0,
       screenW - 24,
     );
@@ -327,17 +327,19 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   top: false,
                   child: Padding(
                     padding: const EdgeInsets.only(bottom: 12),
-                    child: GlassNavPill(
-                      elements: c.navElements,
-                      selectedId: _effectiveId,
-                      compact: c.adaptiveNav && _navCompact,
-                      onSelect: (id) => setState(() {
-                        _lensOrigin = _tabOrigin(context, id);
-                        _selectedId = id;
-                        _navCompact = false;
-                        if (id == 'songs') _musicSub = 'songs';
-                      }),
-                      onLongPress: () => showNavPillEditor(context, c),
+                    child: RepaintBoundary(
+                      child: GlassNavPill(
+                        elements: c.navElements,
+                        selectedId: _effectiveId,
+                        compact: c.adaptiveNav && _navCompact,
+                        onSelect: (id) => setState(() {
+                          _lensOrigin = _tabOrigin(context, id);
+                          _selectedId = id;
+                          _navCompact = false;
+                          if (id == 'songs') _musicSub = 'songs';
+                        }),
+                        onLongPress: () => showNavPillEditor(context, c),
+                      ),
                     ),
                   ),
                 ),
@@ -351,7 +353,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     child: Padding(
                       // Above the pill (12 margin + 70 pill + 14 gap).
                       padding: const EdgeInsets.only(bottom: 96),
-                      child: NowPlayingCircle(c),
+                      child: RepaintBoundary(child: NowPlayingCircle(c)),
                     ),
                   ),
                 ),
@@ -434,6 +436,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if (playlist == null) return _homeTab(context);
     final songs = _sorted(c.playlistSongs(playlist));
     return ListView(
+      scrollCacheExtent: const ScrollCacheExtent.pixels(700),
       padding: const EdgeInsets.only(bottom: kBottomChromePadding),
       children: [
         Padding(
@@ -695,7 +698,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
   /// playlists stay reachable via Daily Mix + Playlists tab. Every
   /// element is liquid glass over the solid colour-block backdrop.
   Widget _homeTab(BuildContext context) {
-    final accent = accentOf(c);
     final albums = _groupBy((s) => s.album);
     final artists = _groupBy((s) => s.artist);
     final totalPlays = c.playCounts.values.fold(0, (a, b) => a + b);
@@ -723,206 +725,306 @@ class _LibraryScreenState extends State<LibraryScreen> {
             ),
           ),
         // Listening stats strip — liquid glass, tap opens Your Wrapped.
-        Entrance(
-          index: 0,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
-            child: Glass(
-              radius: 24,
-              lens: true,
-              reflectionStrength: 0.9,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => StatsScreen(c)),
+        if (c.homeSections.contains('stats'))
+          Entrance(
+            index: 0,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
+              child: Glass(
+                radius: 24,
+                lens: true,
+                reflectionStrength: 0.9,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => StatsScreen(c)),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(child: _stat('${c.songs.length}', 'songs')),
+                    Expanded(child: _stat('${albums.length}', 'albums')),
+                    Expanded(child: _stat('${artists.length}', 'artists')),
+                    Expanded(child: _stat('$totalPlays', 'plays')),
+                  ],
+                ),
               ),
+            ),
+          ),
+        // Wrapped + Daily Mix: liquid glass with unique solid hues
+        // showing through (not solid slabs).
+        if (c.homeSections.contains('features'))
+          Entrance(
+            index: 1,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  _stat('${c.songs.length}', 'songs'),
-                  _stat('${albums.length}', 'albums'),
-                  _stat('${artists.length}', 'artists'),
-                  _stat('$totalPlays', 'plays'),
-                  Icon(Icons.bar_chart_rounded, color: accent),
+                  Expanded(
+                    child: Glass(
+                      radius: 22,
+                      solidTint: true,
+                      tint: HSLColor.fromColor(c.scheme.secondary)
+                          .withHue(
+                            (HSLColor.fromColor(c.scheme.secondary).hue - 55) %
+                                360,
+                          )
+                          .toColor(),
+                      padding: const EdgeInsets.all(14),
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => StatsScreen(c)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(
+                            Icons.bar_chart_rounded,
+                            color: Colors.white,
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'Your Wrapped',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          Text(
+                            'Stats, streaks & top songs',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.75),
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Glass(
+                      radius: 22,
+                      solidTint: true,
+                      tint: HSLColor.fromColor(c.scheme.tertiary)
+                          .withHue(
+                            (HSLColor.fromColor(c.scheme.tertiary).hue + 45) %
+                                360,
+                          )
+                          .toColor(),
+                      padding: const EdgeInsets.all(14),
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => SmartPlaylistsScreen(c),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(
+                            Icons.auto_awesome_rounded,
+                            color: Colors.white,
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'Daily Mix',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          Text(
+                            '${c.todaysDailyMix.length} picks for today',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.75),
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
           ),
-        ),
-        // Wrapped + Daily Mix: liquid glass with unique solid hues
-        // showing through (not solid slabs).
-        Entrance(
-          index: 1,
-          child: Padding(
+        if (c.homeSections.contains('features') && c.songs.isNotEmpty)
+          Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
             child: Row(
               children: [
                 Expanded(
                   child: Glass(
-                    radius: 22,
-                    solidTint: true,
-                    tint: HSLColor.fromColor(c.scheme.secondary)
-                        .withHue(
-                          (HSLColor.fromColor(c.scheme.secondary).hue - 55) %
-                              360,
-                        )
-                        .toColor(),
-                    padding: const EdgeInsets.all(14),
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => StatsScreen(c)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Icon(
-                          Icons.bar_chart_rounded,
-                          color: Colors.white,
+                    radius: 999,
+                    lens: true,
+                    reflectionStrength: 1.0,
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    onTap: () {
+                      final list = List.of(c.songs)..shuffle(math.Random());
+                      _playFrom(list, list.first);
+                    },
+                    child: const Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.shuffle_rounded,
+                              color: Colors.white,
+                              size: 19,
+                            ),
+                            SizedBox(width: 8),
+                            Text(
+                              'Shuffle all',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 8),
-                        const Text(
-                          'Your Wrapped',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        Text(
-                          'Stats, streaks & top songs',
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.75),
-                            fontSize: 12.5,
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Glass(
-                    radius: 22,
-                    solidTint: true,
-                    tint: HSLColor.fromColor(c.scheme.tertiary)
-                        .withHue(
-                          (HSLColor.fromColor(c.scheme.tertiary).hue + 45) %
-                              360,
-                        )
-                        .toColor(),
-                    padding: const EdgeInsets.all(14),
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => SmartPlaylistsScreen(c),
+                    radius: 999,
+                    lens: true,
+                    reflectionStrength: 1.0,
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    onTap: c.favoriteSongs.isEmpty
+                        ? null
+                        : () {
+                            final list = List.of(c.favoriteSongs)
+                              ..shuffle(math.Random());
+                            _playFrom(list, list.first);
+                          },
+                    child: const Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.favorite_rounded,
+                              color: Colors.white,
+                              size: 19,
+                            ),
+                            SizedBox(width: 8),
+                            Text(
+                              'Favorites mix',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Icon(
-                          Icons.auto_awesome_rounded,
-                          color: Colors.white,
-                        ),
-                        const SizedBox(height: 8),
-                        const Text(
-                          'Daily Mix',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        Text(
-                          '${c.todaysDailyMix.length} picks for today',
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.75),
-                            fontSize: 12.5,
-                          ),
-                        ),
-                      ],
                     ),
                   ),
                 ),
               ],
             ),
           ),
-        ),
-        Entrance(
-          index: 2,
-          child: _carousel(
-            context,
-            'Recently added',
-            Icons.new_releases_rounded,
-            110,
-            [
-              for (final s in recentlyAdded.take(10))
-                _songCard(context, s, recentlyAdded),
-            ],
+        if (c.homeSections.contains('recent'))
+          Entrance(
+            index: 2,
+            child: _carousel(
+              context,
+              'Recently added',
+              Icons.new_releases_rounded,
+              110,
+              [
+                for (final s in recentlyAdded.take(10))
+                  _songCard(context, s, recentlyAdded),
+              ],
+            ),
           ),
-        ),
-        Entrance(
-          index: 3,
-          child: _section(
-            context,
-            'Keep listening',
-            c.recentSongs,
-            Icons.history_rounded,
-            hueShift: 0,
+        if (c.homeSections.contains('keep'))
+          Entrance(
+            index: 3,
+            child: _section(
+              context,
+              'Keep listening',
+              c.recentSongs,
+              Icons.history_rounded,
+              hueShift: 0,
+            ),
           ),
-        ),
-        Entrance(
-          index: 4,
-          child: _carousel(context, 'Top artists', Icons.person_rounded, -40, [
-            for (final e in topArtists.take(10))
-              _groupCard(context, e, circle: true),
-          ]),
-        ),
-        Entrance(
-          index: 5,
-          child: _carousel(context, 'Albums', Icons.album_rounded, 70, [
-            for (final e in albums.entries.take(10)) _groupCard(context, e),
-          ]),
-        ),
-        Entrance(
-          index: 6,
-          child: _section(
-            context,
-            'Quick picks',
-            c.todaysDailyMix,
-            Icons.bolt_rounded,
-            hueShift: 140,
+        if (c.homeSections.contains('artists'))
+          Entrance(
+            index: 4,
+            child: _carousel(
+              context,
+              'Top artists',
+              Icons.person_rounded,
+              -40,
+              [
+                for (final e in topArtists.take(10))
+                  _groupCard(context, e, circle: true),
+              ],
+            ),
           ),
-        ),
-        Entrance(
-          index: 7,
-          child: _section(
-            context,
-            'Forgotten favourites',
-            forgotten,
-            Icons.favorite_border_rounded,
-            hueShift: -110,
+        if (c.homeSections.contains('albums'))
+          Entrance(
+            index: 5,
+            child: _carousel(context, 'Albums', Icons.album_rounded, 70, [
+              for (final e in albums.entries.take(10)) _groupCard(context, e),
+            ]),
           ),
-        ),
-        Entrance(
-          index: 8,
-          child: _section(
-            context,
-            'Most played',
-            c.mostPlayed,
-            Icons.trending_up_rounded,
-            hueShift: 55,
+        if (c.homeSections.contains('quick'))
+          Entrance(
+            index: 6,
+            child: _section(
+              context,
+              'Quick picks',
+              c.todaysDailyMix,
+              Icons.bolt_rounded,
+              hueShift: 140,
+            ),
           ),
-        ),
-        Entrance(
-          index: 9,
-          child: _section(
-            context,
-            'Favorites',
-            c.favoriteSongs,
-            Icons.favorite_rounded,
-            hueShift: -60,
+        if (c.homeSections.contains('forgotten'))
+          Entrance(
+            index: 7,
+            child: _section(
+              context,
+              'Forgotten favourites',
+              forgotten,
+              Icons.favorite_border_rounded,
+              hueShift: -110,
+            ),
           ),
-        ),
-        if (c.songs.length > 1) _folderShortcuts(context),
+        if (c.homeSections.contains('most'))
+          Entrance(
+            index: 8,
+            child: _section(
+              context,
+              'Most played',
+              c.mostPlayed,
+              Icons.trending_up_rounded,
+              hueShift: 55,
+            ),
+          ),
+        if (c.homeSections.contains('favorites'))
+          Entrance(
+            index: 9,
+            child: _section(
+              context,
+              'Favorites',
+              c.favoriteSongs,
+              Icons.favorite_rounded,
+              hueShift: -60,
+            ),
+          ),
+        if (c.songs.length > 1 && c.homeSections.contains('folders'))
+          _folderShortcuts(context),
         if (c.recentSongs.isEmpty &&
             c.mostPlayed.isEmpty &&
             c.favoriteSongs.isEmpty)
@@ -969,38 +1071,39 @@ class _LibraryScreenState extends State<LibraryScreen> {
         .withSaturation(0.72)
         .withLightness(0.46)
         .toColor();
+    // Full-width symmetrical header (v1.1.3): chip left, centred
+    // title, equal spacer right — mirrored left/right balance.
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: Glass(
-          radius: 999,
-          lens: true,
-          reflectionStrength: 0.7,
-          padding: const EdgeInsets.fromLTRB(8, 6, 16, 6),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(
-                  color: chipColor,
-                  borderRadius: BorderRadius.circular(9),
-                ),
-                child: Icon(icon, color: Colors.white, size: 17),
+      child: Glass(
+        radius: 999,
+        lens: true,
+        reflectionStrength: 0.7,
+        padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+        child: Row(
+          children: [
+            Container(
+              width: 28,
+              height: 28,
+              decoration: BoxDecoration(
+                color: chipColor,
+                borderRadius: BorderRadius.circular(9),
               ),
-              const SizedBox(width: 9),
-              Text(
+              child: Icon(icon, color: Colors.white, size: 17),
+            ),
+            Expanded(
+              child: Text(
                 title,
+                textAlign: TextAlign.center,
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 17,
                   fontWeight: FontWeight.w900,
                 ),
               ),
-            ],
-          ),
+            ),
+            const SizedBox(width: 28, height: 28),
+          ],
         ),
       ),
     );
@@ -1025,8 +1128,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16),
             children: [
-              for (final card in cards)
-                Padding(padding: const EdgeInsets.only(right: 12), child: card),
+              for (var i = 0; i < cards.length; i++)
+                Padding(
+                  padding: EdgeInsets.only(
+                    right: i == cards.length - 1 ? 0 : 12,
+                  ),
+                  child: cards[i],
+                ),
             ],
           ),
         ),

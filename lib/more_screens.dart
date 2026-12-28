@@ -673,6 +673,58 @@ class SettingsScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
+                    'Home sections',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 19,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Choose what Home shows. Customisation lives here '
+                    'in Settings so Home stays clean and symmetrical.',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.74),
+                    ),
+                  ),
+                  for (final (id, label) in const [
+                    ('stats', 'Library stats'),
+                    ('features', 'Wrapped & Daily Mix'),
+                    ('recent', 'Recently added'),
+                    ('keep', 'Keep listening'),
+                    ('artists', 'Top artists'),
+                    ('albums', 'Albums'),
+                    ('quick', 'Quick picks'),
+                    ('forgotten', 'Forgotten favourites'),
+                    ('most', 'Most played'),
+                    ('favorites', 'Favorites'),
+                    ('folders', 'Folders'),
+                  ])
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      title: Text(
+                        label,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      value: c.homeSections.contains(id),
+                      onChanged: (v) => c.setHomeSection(id, v),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            Glass(
+              radius: 26,
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
                     'Material You theme',
                     style: TextStyle(
                       color: Colors.white,

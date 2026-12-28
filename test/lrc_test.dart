@@ -66,7 +66,7 @@ void main() {
       // Dark translucent veil, never opaque, never invisible.
       expect(
         g.tintAlpha,
-        lessThanOrEqualTo(0.40),
+        lessThanOrEqualTo(0.45),
         reason: 'preset $preset: dark veil',
       );
       expect(
@@ -78,7 +78,7 @@ void main() {
       expect(g.blurSigma, lessThanOrEqualTo(28), reason: 'preset $preset');
       expect(
         g.lensFillAlpha,
-        lessThanOrEqualTo(0.22),
+        lessThanOrEqualTo(0.55),
         reason: 'preset $preset: total lens fill, no ash slab',
       );
     }
@@ -86,7 +86,7 @@ void main() {
     // Liquid is clearer than frosted but still melts background text
     // — never a zoomed readable copy under the pill.
     expect(g.blurSigma, greaterThan(6));
-    expect(g.blurSigma, lessThan(8));
+    expect(g.blurSigma, lessThan(10)); // displacement-first, blur second
     // Frosted style is the matte one, at any percent.
     expect(g.frostedBlurSigma, greaterThan(14));
     expect(g.frostAlpha, lessThan(0.01));

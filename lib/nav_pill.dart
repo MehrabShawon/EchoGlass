@@ -1,3 +1,4 @@
+import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'controller.dart';
@@ -9,13 +10,13 @@ import 'nav_config.dart';
 /// a solid MD3 selected indicator sliding Eclipse-style inside it.
 /// Width shrinks/re-centres symmetrically for 2 vs 5 items.
 /// Long-press opens the editor (the way back in if Settings was removed).
-class GlassNavPill extends StatelessWidget {
+class GlassNavPill extends StatefulWidget {
   final List<String> elements;
   final String selectedId;
   final ValueChanged<String> onSelect;
   final VoidCallback onLongPress;
 
-  /// Adaptive shrink (Eclipse 2 bar behaviour): compact = shorter pill,
+  /// Adaptive shrink (Eclipse 2 bar behaviour): compact = smaller pill,
   /// icons only, while scrolling down; expands scrolling up.
   final bool compact;
   const GlassNavPill({
@@ -28,78 +29,118 @@ class GlassNavPill extends StatelessWidget {
   });
 
   @override
+  State<GlassNavPill> createState() => _GlassNavPillState();
+}
+
+/// Morph is a TRANSFORM, not layout (v1.1.3): the old nested
+/// AnimatedContainers resized width+height every frame, labels popped
+/// in/out, and the BackdropFilter shader surface resized with it —
+/// choppy and sluggish on device. Eclipse 2 morphs with spring
+/// physics on a single canvas (compact spring stiffness 220,
+/// damping 28). Here the pill layout is FIXED at expanded size and a
+/// spring simulation drives Transform.scale only: no reflow, no
+/// shader resize, labels crossfade with the spring value.
+class _GlassNavPillState extends State<GlassNavPill>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _spring = AnimationController.unbounded(
+    vsync: this,
+    value: widget.compact ? 1 : 0,
+  );
+
+  @override
+  void didUpdateWidget(GlassNavPill old) {
+    super.didUpdateWidget(old);
+    if (old.compact != widget.compact) {
+      _spring.animateWith(
+        SpringSimulation(
+          const SpringDescription(mass: 1, stiffness: 220, damping: 28),
+          _spring.value,
+          widget.compact ? 1 : 0,
+          _spring.velocity,
+        ),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _spring.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final elements = widget.elements;
     final selectedIndex = elements
-        .indexOf(selectedId)
+        .indexOf(widget.selectedId)
         .clamp(0, elements.length - 1);
     return LayoutBuilder(
       builder: (context, box) {
-        // ~88px per item, capped by the available width; the pill
-        // itself resizes so 2 items is a compact centred pill, not a
-        // wide bar with two lonely icons.
-        final width = (elements.length * (compact ? 62.0 : 94.0) + 12).clamp(
+        final expandedW = (elements.length * 94.0 + 12).clamp(
           0.0,
           box.maxWidth,
         );
+        final compactW = (elements.length * 70.0 + 12).clamp(0.0, box.maxWidth);
         return Center(
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 380),
-            curve: Curves.easeOutCubic,
-            width: width,
-            child: GestureDetector(
-              onLongPress: onLongPress,
-              child: Glass(
-                radius: 36,
-                lens: true,
-                reflectionStrength: 1.55,
-                padding: const EdgeInsets.all(6),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 320),
-                  curve: Curves.easeOutCubic,
-                  height: compact ? 42 : 58,
-                  child: LayoutBuilder(
-                    builder: (context, inner) {
-                      final itemW = inner.maxWidth / elements.length;
-                      return Stack(
-                        children: [
-                          AnimatedPositioned(
-                            duration: const Duration(milliseconds: 420),
-                            curve: Curves.easeOutCubic,
-                            left: selectedIndex * itemW,
-                            top: 0,
-                            bottom: 0,
-                            width: itemW,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(999),
-                                // Eclipse 2 selected oval: deep neutral, NOT solid
-                                // blue — blue indicator + tint made the pill read
-                                // frosted/blue glass (v1.1.1 verdict). Liquid
-                                // colour comes from behind the glass.
-                                color: Colors.black.withValues(alpha: 0.52),
-                                border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.28),
-                                  width: 1,
+          child: AnimatedBuilder(
+            animation: _spring,
+            builder: (context, child) {
+              final v = _spring.value.clamp(0.0, 1.15);
+              final sx = 1 - (1 - compactW / expandedW) * v;
+              final sy = 1 - (1 - 54 / 70) * v;
+              return Transform.scale(scaleX: sx, scaleY: sy, child: child);
+            },
+            child: SizedBox(
+              width: expandedW,
+              child: GestureDetector(
+                onLongPress: widget.onLongPress,
+                child: Glass(
+                  radius: 36,
+                  lens: true,
+                  reflectionStrength: 1.55,
+                  padding: const EdgeInsets.all(6),
+                  child: SizedBox(
+                    height: 58,
+                    child: LayoutBuilder(
+                      builder: (context, inner) {
+                        final itemW = inner.maxWidth / elements.length;
+                        return Stack(
+                          children: [
+                            AnimatedPositioned(
+                              duration: const Duration(milliseconds: 420),
+                              curve: Curves.easeOutBack,
+                              left: selectedIndex * itemW,
+                              top: 0,
+                              bottom: 0,
+                              width: itemW,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(999),
+                                  color: Colors.black.withValues(alpha: 0.52),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.28),
+                                    width: 1,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                          Row(
-                            children: [
-                              for (final id in elements)
-                                Expanded(
-                                  child: _NavItem(
-                                    id: id,
-                                    selected: id == selectedId,
-                                    compact: compact,
-                                    onTap: () => onSelect(id),
+                            Row(
+                              children: [
+                                for (final id in elements)
+                                  Expanded(
+                                    child: _NavItem(
+                                      id: id,
+                                      selected: id == widget.selectedId,
+                                      labelFade: _spring,
+                                      onTap: () => widget.onSelect(id),
+                                    ),
                                   ),
-                                ),
-                            ],
-                          ),
-                        ],
-                      );
-                    },
+                              ],
+                            ),
+                          ],
+                        );
+                      },
+                    ),
                   ),
                 ),
               ),
@@ -114,13 +155,13 @@ class GlassNavPill extends StatelessWidget {
 class _NavItem extends StatelessWidget {
   final String id;
   final bool selected;
-  final bool compact;
+  final Animation<double> labelFade;
   final VoidCallback onTap;
   const _NavItem({
     required this.id,
     required this.selected,
     required this.onTap,
-    this.compact = false,
+    required this.labelFade,
   });
 
   @override
@@ -138,10 +179,16 @@ class _NavItem extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(navIcon(id), color: color, size: compact ? 21 : 23),
-            if (!compact) const SizedBox(height: 2),
-            if (!compact)
-              Text(
+            Icon(navIcon(id), color: color, size: 23),
+            const SizedBox(height: 2),
+            AnimatedBuilder(
+              animation: labelFade,
+              builder: (context, child) {
+                final v = labelFade.value.clamp(0.0, 1.0);
+                if (v > 0.98) return const SizedBox(height: 14);
+                return Opacity(opacity: 1 - v, child: child);
+              },
+              child: Text(
                 navLabel(id),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -151,6 +198,7 @@ class _NavItem extends StatelessWidget {
                   fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
                 ),
               ),
+            ),
           ],
         ),
       ),

@@ -24,7 +24,7 @@ class _EntranceState extends State<Entrance>
     with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 520),
+    duration: const Duration(milliseconds: 420),
   );
   late final Animation<double> _a = CurvedAnimation(
     parent: _c,
@@ -37,9 +37,12 @@ class _EntranceState extends State<Entrance>
     if (_reduced(context)) {
       _c.value = 1;
     } else if (!_c.isAnimating && _c.value == 0) {
-      Future<void>.delayed(Duration(milliseconds: 70 * widget.index), () {
-        if (mounted) _c.forward();
-      });
+      Future<void>.delayed(
+        Duration(milliseconds: (40 * widget.index).clamp(0, 240)),
+        () {
+          if (mounted) _c.forward();
+        },
+      );
     }
   }
 

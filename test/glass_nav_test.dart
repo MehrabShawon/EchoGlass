@@ -32,11 +32,11 @@ void main() {
     test('lens fill stays near-zero at both ends (no ash)', () {
       final g = GlassSettings();
       g.setPercent(5);
-      expect(g.lensFillAlpha, lessThanOrEqualTo(0.25));
+      expect(g.lensFillAlpha, inInclusiveRange(0.35, 0.55)); // chrome veil
       // Frosted interior even at 5%: sigma melts background text.
       expect(g.blurSigma, greaterThan(6));
       g.setPercent(100);
-      expect(g.lensFillAlpha, lessThanOrEqualTo(0.18));
+      expect(g.lensFillAlpha, inInclusiveRange(0.30, 0.50));
       expect(g.blurSigma, greaterThan(24)); // frost = blur, not fill
     });
 

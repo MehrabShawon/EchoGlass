@@ -36,6 +36,7 @@ import 'package:echoglass/controller.dart';
 import 'package:echoglass/glass.dart';
 import 'package:echoglass/library_screen.dart';
 import 'package:echoglass/models.dart';
+import 'package:echoglass/nav_pill.dart';
 import 'package:echoglass/theme.dart';
 import 'package:echoglass/widgets.dart';
 import 'package:flutter/rendering.dart';
@@ -181,13 +182,14 @@ Widget _player(AppController c) {
                 // mirroring NowPlayingScreen (v1.1.1).
                 Stack(
                   clipBehavior: Clip.none,
+                  alignment: Alignment.center,
                   children: [
                     Positioned(
-                      left: 14,
-                      top: 14,
+                      left: -48,
+                      top: 24,
                       child: Container(
-                        width: 300,
-                        height: 300,
+                        width: 156,
+                        height: 156,
                         decoration: BoxDecoration(
                           color: HSLColor.fromColor(artworkAccentOf(c))
                               .withHue(
@@ -198,7 +200,27 @@ Widget _player(AppController c) {
                               .withSaturation(0.74)
                               .withLightness(0.42)
                               .toColor(),
-                          borderRadius: BorderRadius.circular(32),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      right: -48,
+                      bottom: 24,
+                      child: Container(
+                        width: 156,
+                        height: 156,
+                        decoration: BoxDecoration(
+                          color: HSLColor.fromColor(artworkAccentOf(c))
+                              .withHue(
+                                (HSLColor.fromColor(artworkAccentOf(c)).hue -
+                                        42) %
+                                    360,
+                              )
+                              .withSaturation(0.74)
+                              .withLightness(0.42)
+                              .toColor(),
+                          shape: BoxShape.circle,
                         ),
                       ),
                     ),
@@ -267,33 +289,40 @@ Widget _player(AppController c) {
                 const SizedBox(height: 16),
                 Row(
                   children: [
-                    Expanded(
-                      child: Glass(
-                        lens: true,
-                        radius: 28,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        child: const Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.lyrics_rounded, color: Colors.white),
-                            SizedBox(width: 8),
-                            Text(
-                              'Lyrics',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w800,
+                    for (final (icon, label) in const [
+                      (Icons.lyrics_rounded, 'Lyrics'),
+                      (Icons.queue_music_rounded, 'Queue'),
+                      (Icons.equalizer_rounded, 'Equalizer'),
+                      (Icons.bedtime_outlined, 'Sleep'),
+                      (Icons.more_horiz_rounded, 'More'),
+                    ]) ...[
+                      Expanded(
+                        child: Glass(
+                          lens: true,
+                          radius: 20,
+                          reflectionStrength: 1.1,
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Icon(icon, color: Colors.white, size: 21),
+                              const SizedBox(height: 3),
+                              Text(
+                                label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    lensButton(Icons.bar_chart_rounded, radius: 28),
-                    const SizedBox(width: 10),
-                    lensButton(Icons.nightlight_round, radius: 28),
-                    const SizedBox(width: 10),
-                    lensButton(Icons.speed_rounded, radius: 28),
+                      if (label != 'More') const SizedBox(width: 8),
+                    ],
                   ],
                 ),
               ],
@@ -412,5 +441,36 @@ void main() {
     }
     await _capture(tester, key, 'home-nav2-glass-005');
     expect(File('$_outDir/home-nav2-glass-005.png').existsSync(), isTrue);
+  });
+
+  testWidgets('screenshot pill compact glass 005%', (tester) async {
+    tester.view.physicalSize = const Size(824, 500);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final key = GlobalKey();
+    final c = _controller(5);
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: key,
+        child: _app(
+          c,
+          Scaffold(
+            backgroundColor: const Color(0xFF101018),
+            body: Center(
+              child: GlassNavPill(
+                elements: c.navElements,
+                selectedId: 'home',
+                compact: true,
+                onSelect: (_) {},
+                onLongPress: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    await _capture(tester, key, 'pill-compact-glass-005');
+    expect(File('$_outDir/pill-compact-glass-005.png').existsSync(), isTrue);
   });
 }
