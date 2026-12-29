@@ -593,6 +593,13 @@ class SettingsScreen extends StatelessWidget {
                                 color: Colors.white.withValues(alpha: 0.92),
                               ),
                             ),
+                            Text(
+                              'Lens shader: $lensShaderStatus',
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.75),
+                                fontSize: 12,
+                              ),
+                            ),
                           ],
                         ),
                       ),

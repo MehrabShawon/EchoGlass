@@ -1,6 +1,17 @@
 #include <flutter/runtime_effect.glsl>
 
-// Liquid-glass lens filter (BackdropFilter shader, Impeller), v1.1.5.
+// Liquid-glass lens filter (BackdropFilter shader, Impeller), v1.1.6.
+//
+// v1.1.6 ROOT-CAUSE FIX (Maximoff: text behind pill not visible on
+// device, harness replica was clear): this shader used REVERSED
+// smoothstep edges — smoothstep(1.0, -1.0, selD) for the selected
+// oval mask, plus rim/dark terms. GLSL smoothstep is UNDEFINED when
+// edge0 >= edge1; desktop/harness drivers evaluate the formula and
+// reverse correctly, but some Android GPU drivers return a constant
+// instead. If selMask comes back 1.0 everywhere, the selected oval's
+// extra frost + desaturation applies to the WHOLE pill and melts all
+// text behind it — exactly the blurred band in his screenshot. All
+// reversed smoothsteps are now written 1.0 - smoothstep(lo, hi, x).
 //
 // DIAGNOSIS of the v1.1.3 "still reads as blur" verdict: the Dart side
 // composed the filters as blur FIRST, shader SECOND, so the bevel was
@@ -126,7 +137,7 @@ void main() {
   float selBend = snellBend(selSin, selCos, 1.515);
   float selBendB = snellBend(selSin, selCos, 1.555);
   // 1 inside the oval, feathered across its edge; 0 when disabled.
-  float selMask = u_sel_strength * smoothstep(1.0, -1.0, selD);
+  float selMask = u_sel_strength * (1.0 - smoothstep(-1.0, 1.0, selD));
 
   float band = pow(1.0 - e, 2.5);
   // Displacement gain 1.45: rim samples well outside the element.
@@ -158,7 +169,7 @@ void main() {
   // clear pill interior (+5.5px, tapering to its own sharp rim), so
   // background shapes stay visible through it but softened.
   float frostPx =
-      u_frost * pow(e, 0.8) + selMask * 5.5 * pow(selE, 0.8);
+      u_frost * pow(e, 0.8) + selMask * 2.5 * pow(selE, 0.8);
   vec2 frostUv = vec2(frostPx) / u_widget;
 
   // 13-tap frost: centre + 6 @ 0.55r + 6 @ r (rotated 30 degrees).
@@ -196,7 +207,7 @@ void main() {
   col = mix(vec3(lum), col, 1.05);
   float bright = smoothstep(0.55, 0.95, lum);
   col *= 1.0 - 0.12 * bright; // Instagram ref: barely dampened
-  float dark = smoothstep(0.16, 0.0, lum);
+  float dark = 1.0 - smoothstep(0.0, 0.16, lum);
   col += dark * 0.035;
   col *= 0.98 - 0.04 * e; // Instagram ref: interior 0.94, near-clear
   // Selected oval body: slightly desaturated + deepened frost tint —
@@ -225,13 +236,13 @@ void main() {
   col += band * spec * fresnel * 1.6 * u_reflect;
 
   // Rim line on the edge, lit side strongest, Fresnel-scaled.
-  float rim = smoothstep(2.6, 0.4, abs(d + 0.7));
+  float rim = 1.0 - smoothstep(0.4, 2.6, abs(d + 0.7));
   col += rim * (0.18 + 0.50 * fresnel) * (0.55 + 0.45 * facing) * u_reflect;
 
   // Selected oval rim: its own specular edge line, lit side strongest.
   float selFacing =
       clamp(dot(selN, normalize(vec2(-0.7, -0.7))), 0.0, 1.0);
-  float selRim = smoothstep(2.2, 0.3, abs(selD + 0.5)) * u_sel_strength;
+  float selRim = (1.0 - smoothstep(0.3, 2.2, abs(selD + 0.5))) * u_sel_strength;
   col += selRim * (0.10 + 0.28 * selFacing) * u_reflect;
 
   // Warm caustic where light exits the far side.

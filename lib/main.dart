@@ -20,6 +20,7 @@ Future<void> main() async {
   );
   final controller = AppController();
   await controller.init();
+  await preloadLensProgram();
   runApp(EchoGlassApp(controller));
 }
 

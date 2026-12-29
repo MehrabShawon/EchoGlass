@@ -50,6 +50,8 @@ const paletteSeeds = <PaletteSeed>[
   // retro theme seeds, solid MD3 colour from the seed as always.
   PaletteSeed('Retro Sunset', Color(0xFFD96C33)),
   PaletteSeed('Retro Teal', Color(0xFF1F7A72)),
+  // Rhythm inspiration (build 7, secondary): vivid MD3 identity seed.
+  PaletteSeed('Rhythm', Color(0xFF7C4DFF)),
 ];
 
 /// Material 3 dark scheme from a seed, tuned for AMOLED: the base surface is

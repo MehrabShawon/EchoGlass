@@ -49,7 +49,7 @@ class GlassSettings extends ChangeNotifier {
   double get lensInnerBlurSigma {
     if (!enabled) return 0.0;
     final u = ((t - 0.35) / 0.65).clamp(0.0, 1.0);
-    return 0.6 + 18.0 * u * u;
+    return 18.0 * u * u; // zero at low %: truly sharp backdrop
   }
 
   /// Interior frost radius (logical px) the shader applies with its
@@ -57,7 +57,7 @@ class GlassSettings extends ChangeNotifier {
   /// at the rim. 1.6px at 5% (Maximoff 2026-12-29, Instagram glass
   /// recording: photos/text recognisable through the pill, only slight
   /// softening; bending lives at the rim); frost returns toward 100%.
-  double get shaderFrostRadius => enabled ? 1.6 + 20.4 * t * t : 0.0;
+  double get shaderFrostRadius => enabled ? 0.7 + 21.3 * t * t : 0.0;
 
   /// Frosted style: soft matte diffusion regardless of percentage.
   double get frostedBlurSigma => enabled ? 18.0 + 10.0 * t : 0.0;
@@ -148,17 +148,35 @@ const _saturationMatrix = <double>[
 FragmentProgram? _lensProgram;
 bool _lensLoadStarted = false;
 
-void _ensureLensProgram(void Function() onReady) {
+/// Bumped when the lens shader finishes loading so every Glass lens
+/// rebuilds with the real shader (the old markNeedsBuild on the
+/// LayoutBuilder element could miss, leaving the blur fallback up).
+final ValueNotifier<int> lensProgramRevision = ValueNotifier(0);
+
+/// Human-readable shader state for Settings diagnostics, so a silent
+/// fallback can never hide again: Maximoff's next screenshot of the
+/// glass settings will say whether the shader is actually running.
+String lensShaderStatus = 'loading';
+
+/// Preload the lens shader (called from main before runApp, and
+/// lazily by Glass). Failure is recorded, not swallowed, and a later
+/// call retries instead of staying on fallback forever.
+Future<void> preloadLensProgram() async {
   if (_lensProgram != null || _lensLoadStarted) return;
   _lensLoadStarted = true;
-  FragmentProgram.fromAsset('assets/shaders/liquid_glass.frag')
-      .then((program) {
-        _lensProgram = program;
-        onReady();
-      })
-      .catchError((_) {
-        // Shader unavailable: blur fallback stays. Never crash for glass.
-      });
+  try {
+    _lensProgram = await FragmentProgram.fromAsset(
+      'assets/shaders/liquid_glass.frag',
+    );
+    lensShaderStatus = ImageFilter.isShaderFilterSupported
+        ? 'active (refraction shader running)'
+        : 'loaded, but shader filters unsupported on this renderer';
+  } catch (e) {
+    _lensLoadStarted = false; // allow retry
+    lensShaderStatus = 'failed to load ($e) — clear fallback in use';
+    debugPrint('EchoGlass lens shader failed to load: $e');
+  }
+  lensProgramRevision.value++;
 }
 
 /// The one and only outline of a glass surface: a uniform stroke on
@@ -395,64 +413,74 @@ class Glass extends StatelessWidget {
     // blur when Impeller supports it; plain blur otherwise.
     // LayoutBuilder gives the shader the surface size for its SDF.
     return RepaintBoundary(
-      child: LayoutBuilder(
-        builder: (context, box) {
-          _ensureLensProgram(() {
-            if (context.mounted) {
-              (context as Element).markNeedsBuild();
-            }
-          });
-          ImageFilter filter = blurFilter;
-          final program = _lensProgram;
-          if (program != null &&
-              ImageFilter.isShaderFilterSupported &&
-              box.hasBoundedWidth &&
-              box.hasBoundedHeight) {
-            final shader = program.fragmentShader();
-            shader.setFloat(0, box.maxWidth); // engine overwrites: tex size
-            shader.setFloat(1, box.maxHeight);
-            shader.setFloat(2, box.maxWidth); // u_widget
-            shader.setFloat(3, box.maxHeight);
-            shader.setFloat(4, radius > 200 ? box.maxHeight / 2 : radius);
-            // Refraction strongest when clear, still present frosted.
-            shader.setFloat(5, 1.05 - g.t * 0.35);
-            // Fresnel reflection: strong at 5% AND 100% (base-led).
-            shader.setFloat(6, 1.20 + 0.20 * g.t);
-            // Interior frost radius for the shader's own sampler.
-            shader.setFloat(7, g.shaderFrostRadius);
-            // Selected oval (nav pill): frosted-glass indicator.
-            final selC = selectedOvalCenter;
-            final selS = selectedOvalSize;
-            shader.setFloat(8, selC?.dx ?? 0);
-            shader.setFloat(9, selC?.dy ?? 0);
-            shader.setFloat(10, selS?.width ?? 1);
-            shader.setFloat(11, selS?.height ?? 1);
-            shader.setFloat(12, selC != null && selS != null ? 1 : 0);
-            filter = ImageFilter.compose(
-              outer: ImageFilter.shader(
-                shader,
-                filterQuality: FilterQuality.high,
+      child: ValueListenableBuilder<int>(
+        valueListenable: lensProgramRevision,
+        builder: (context, _, _) => LayoutBuilder(
+          builder: (context, box) {
+            preloadLensProgram();
+            // CLEAR fallback (v1.1.6): if the shader is unavailable
+            // the lens must still be Instagram-clear — saturation +
+            // the whisper inner blur only, NEVER the full blurSigma.
+            // The old fallback (sigma ~6.5 at 15%) is a blurred band
+            // with invisible text: exactly Maximoff's verdict.
+            ImageFilter filter = ImageFilter.compose(
+              outer: ImageFilter.blur(
+                sigmaX: g.lensInnerBlurSigma,
+                sigmaY: g.lensInnerBlurSigma,
               ),
-              // SHARP saturated backdrop into the shader (v1.1.5):
-              // only a whisper of blur at low % — see
-              // lensInnerBlurSigma. Blurring here first is what made
-              // v1.1.3 read as plain blur on device.
-              inner: ImageFilter.compose(
-                outer: ImageFilter.blur(
-                  sigmaX: g.lensInnerBlurSigma,
-                  sigmaY: g.lensInnerBlurSigma,
+              inner: const ColorFilter.matrix(_saturationMatrix),
+            );
+            final program = _lensProgram;
+            if (program != null &&
+                ImageFilter.isShaderFilterSupported &&
+                box.hasBoundedWidth &&
+                box.hasBoundedHeight) {
+              final shader = program.fragmentShader();
+              shader.setFloat(0, box.maxWidth); // engine overwrites: tex size
+              shader.setFloat(1, box.maxHeight);
+              shader.setFloat(2, box.maxWidth); // u_widget
+              shader.setFloat(3, box.maxHeight);
+              shader.setFloat(4, radius > 200 ? box.maxHeight / 2 : radius);
+              // Refraction strongest when clear, still present frosted.
+              shader.setFloat(5, 1.05 - g.t * 0.35);
+              // Fresnel reflection: strong at 5% AND 100% (base-led).
+              shader.setFloat(6, 1.20 + 0.20 * g.t);
+              // Interior frost radius for the shader's own sampler.
+              shader.setFloat(7, g.shaderFrostRadius);
+              // Selected oval (nav pill): frosted-glass indicator.
+              final selC = selectedOvalCenter;
+              final selS = selectedOvalSize;
+              shader.setFloat(8, selC?.dx ?? 0);
+              shader.setFloat(9, selC?.dy ?? 0);
+              shader.setFloat(10, selS?.width ?? 1);
+              shader.setFloat(11, selS?.height ?? 1);
+              shader.setFloat(12, selC != null && selS != null ? 1 : 0);
+              filter = ImageFilter.compose(
+                outer: ImageFilter.shader(
+                  shader,
+                  filterQuality: FilterQuality.high,
                 ),
-                inner: const ColorFilter.matrix(_saturationMatrix),
+                // SHARP saturated backdrop into the shader (v1.1.5):
+                // only a whisper of blur at low % — see
+                // lensInnerBlurSigma. Blurring here first is what made
+                // v1.1.3 read as plain blur on device.
+                inner: ImageFilter.compose(
+                  outer: ImageFilter.blur(
+                    sigmaX: g.lensInnerBlurSigma,
+                    sigmaY: g.lensInnerBlurSigma,
+                  ),
+                  inner: const ColorFilter.matrix(_saturationMatrix),
+                ),
+              );
+            }
+            return surface(
+              ClipRRect(
+                borderRadius: borderRadius,
+                child: BackdropFilter(filter: filter, child: inner),
               ),
             );
-          }
-          return surface(
-            ClipRRect(
-              borderRadius: borderRadius,
-              child: BackdropFilter(filter: filter, child: inner),
-            ),
-          );
-        },
+          },
+        ),
       ),
     );
   }
