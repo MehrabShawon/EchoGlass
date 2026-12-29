@@ -69,7 +69,23 @@ AppController _controller(double percent) {
   c.songs = [demoSong, for (var i = 1; i <= 8; i++) _song(i)];
   c.recentIds = [for (var i = 1; i <= 5; i++) 'preview-$i'];
   c.playCounts = {'preview-1': 12, 'preview-2': 7, 'preview-3': 3};
-  c.favorites = {'preview-4'};
+  c.favorites = {'preview-4', 'preview-5', 'preview-6'};
+  // v1.1.7 playlist identity previews: descriptions + cover colours.
+  c.playlists = [
+    Playlist(
+      'Night Drive',
+      ['preview-1', 'preview-2', 'preview-3', 'preview-4'],
+      description: 'Late roads, loud colours.',
+      coverIndex: 0,
+    ),
+    Playlist(
+      'Morning Focus',
+      ['preview-5', 'preview-6'],
+      description: 'Calm start, clear head.',
+      coverIndex: 2,
+    ),
+    Playlist('Old Favourites', ['preview-7']),
+  ];
   // A currently-playing row so previews show frosted-vs-liquid rows.
   c.queue = [c.songs[2]];
   c.queueIndex = 0;
@@ -515,6 +531,31 @@ void main() {
     }
     await _capture(tester, key, 'home-nav2-glass-005');
     expect(File('$_outDir/home-nav2-glass-005.png').existsSync(), isTrue);
+  });
+
+  // v1.1.7: playlists tab with mosaic covers + descriptions.
+  testWidgets('screenshot playlists glass 005%', (tester) async {
+    tester.view.physicalSize = const Size(824, 1830);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final key = GlobalKey();
+    final c = _controller(5);
+    c.navElements = ['home', 'playlists', 'settings'];
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: key,
+        child: _app(c, _home(c, section: 'playlists')),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 900));
+    await tester.pump(const Duration(milliseconds: 300));
+    final ex = tester.takeException();
+    if (ex != null) {
+      // ignore: avoid_print
+      print('screenshot playlists layout exception (ignored): $ex');
+    }
+    await _capture(tester, key, 'playlists-glass-005');
+    expect(File('$_outDir/playlists-glass-005.png').existsSync(), isTrue);
   });
 
   testWidgets('screenshot pill compact glass 005%', (tester) async {

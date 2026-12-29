@@ -107,11 +107,30 @@ const demoSong = Song(
 class Playlist {
   String name;
   List<String> songIds;
-  Playlist(this.name, this.songIds);
-  Map<String, dynamic> toJson() => {'name': name, 'songIds': songIds};
+
+  /// Short identity line shown on the playlist card/header (v1.1.7).
+  /// Empty for playlists saved before descriptions existed.
+  String description;
+
+  /// Index into playlistCoverPresets; -1 = auto from the name.
+  int coverIndex;
+  Playlist(
+    this.name,
+    this.songIds, {
+    this.description = '',
+    this.coverIndex = -1,
+  });
+  Map<String, dynamic> toJson() => {
+    'name': name,
+    'songIds': songIds,
+    'description': description,
+    'coverIndex': coverIndex,
+  };
   factory Playlist.fromJson(Map<String, dynamic> j) => Playlist(
     j['name'] as String? ?? 'Playlist',
     (j['songIds'] as List? ?? []).map((e) => '$e').toList(),
+    description: j['description'] as String? ?? '',
+    coverIndex: (j['coverIndex'] as num?)?.toInt() ?? -1,
   );
 }
 

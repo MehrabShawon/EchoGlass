@@ -14,6 +14,7 @@ import 'glass.dart';
 import 'lrc.dart';
 import 'models.dart';
 import 'nav_config.dart';
+import 'playlist_identity.dart';
 import 'theme.dart';
 
 const _media = MethodChannel('com.shawon.echoglass/media');
@@ -845,6 +846,22 @@ class AppController extends ChangeNotifier {
       for (final id in navElements)
         id == '$navPlaylistPrefix$old' ? '$navPlaylistPrefix${p.name}' : id,
     ];
+    savePrefs();
+    notifyListeners();
+  }
+
+  /// Booming-inspired playlist identity (v1.1.7): description + cover
+  /// colour set, persisted with the playlist. Cover index is clamped
+  /// to a real preset (-1 keeps auto-from-name).
+  void updatePlaylistIdentity(
+    Playlist p, {
+    required String description,
+    required int coverIndex,
+  }) {
+    p.description = normalizePlaylistDescription(description);
+    p.coverIndex = (coverIndex >= 0 && coverIndex < playlistCoverPresets.length)
+        ? coverIndex
+        : -1;
     savePrefs();
     notifyListeners();
   }

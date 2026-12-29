@@ -550,7 +550,7 @@ void _showMoreOptions(BuildContext context, AppController c, Song song) {
               ),
               onTap: () {
                 Navigator.pop(sheetContext);
-                _showSongDetails(context, song);
+                showSongDetails(context, c, song);
               },
             ),
           ],
@@ -601,27 +601,6 @@ void _showAddToPlaylist(BuildContext context, AppController c, Song song) {
           ],
         ),
       ),
-    ),
-  );
-}
-
-void _showSongDetails(BuildContext context, Song song) {
-  showDialog<void>(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
-      backgroundColor: const Color(0xFF14141D),
-      title: Text(song.title, style: const TextStyle(color: Colors.white)),
-      content: Text(
-        'Artist: ${song.artist}\nAlbum: ${song.album}\n'
-        'Duration: ${fmtDur(song.duration)}',
-        style: const TextStyle(color: Colors.white70),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialogContext),
-          child: const Text('Close'),
-        ),
-      ],
     ),
   );
 }

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'controller.dart';
 import 'glass.dart';
 import 'models.dart';
+import 'playlist_identity.dart';
 
 /// Primary accent from the active Material 3 scheme (wallpaper / palette /
 /// artwork seed). All surfaces should take colors from the scheme, never
@@ -100,6 +101,105 @@ class Artwork extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// Playlist cover (v1.1.7, Booming Music inspiration): a symmetrical
+/// 2x2 mosaic — first songs' artwork where present, solid saturated
+/// preset quadrants where not — with a small liquid-glass lens badge
+/// centred over the colour so refraction has something to bend.
+/// One uniform outline all the way around; no gradient, no ash.
+class PlaylistCover extends StatelessWidget {
+  final AppController c;
+  final List<Song> songs;
+  final PlaylistCoverPreset preset;
+  final double size;
+  final IconData badgeIcon;
+  const PlaylistCover(
+    this.c, {
+    super.key,
+    required this.songs,
+    required this.preset,
+    this.size = 64,
+    this.badgeIcon = Icons.queue_music_rounded,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cell = size / 2;
+    Widget quadrant(int i) {
+      // Solid saturated quadrant first; real artwork covers it when
+      // the song has embedded art. (Artwork's dark placeholder would
+      // muddy the mosaic, so it is not used here.)
+      final base = Container(
+        width: cell,
+        height: cell,
+        color: preset.quadrants[i],
+        child: Icon(
+          Icons.music_note_rounded,
+          color: Colors.white.withValues(alpha: 0.9),
+          size: cell * 0.42,
+        ),
+      );
+      if (i >= songs.length) return base;
+      return FutureBuilder<Uint8List?>(
+        future: c.artwork(songs[i]),
+        builder: (context, snap) {
+          final bytes = snap.data;
+          if (bytes == null) return base;
+          return Image.memory(
+            bytes,
+            width: cell,
+            height: cell,
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+            cacheWidth: (cell * 2).round(),
+          );
+        },
+      );
+    }
+
+    return SizedBox(
+      key: const Key('playlist-cover'),
+      width: size,
+      height: size,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(size * 0.22),
+            child: Column(
+              children: [
+                Row(children: [quadrant(0), quadrant(1)]),
+                Row(children: [quadrant(2), quadrant(3)]),
+              ],
+            ),
+          ),
+          IgnorePointer(
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(size * 0.22),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.22),
+                  width: 1,
+                ),
+              ),
+            ),
+          ),
+          // Glass lens badge over the saturated mosaic centre.
+          Glass(
+            lens: true,
+            radius: 999,
+            reflectionStrength: 1.2,
+            child: SizedBox(
+              width: size * 0.42,
+              height: size * 0.42,
+              child: Icon(badgeIcon, color: Colors.white, size: size * 0.24),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -857,6 +957,8 @@ void showSongDetails(BuildContext context, AppController c, Song song) {
     ('Artist', song.artist),
     ('Album', song.album),
     ('Duration', fmtDur(song.duration)),
+    if (song.genre.isNotEmpty) ('Genre', song.genre),
+    if (song.year > 0) ('Year', '${song.year}'),
     ('Folder', song.folder.isEmpty ? '—' : song.folder),
     ('File', song.path.isEmpty ? 'Built-in demo' : song.path),
     ('Size', fmtSize(song.sizeBytes)),

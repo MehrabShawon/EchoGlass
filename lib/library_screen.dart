@@ -14,6 +14,7 @@ import 'nav_config.dart';
 import 'nav_pill.dart';
 import 'more_screens.dart';
 import 'player_screen.dart';
+import 'playlist_identity.dart';
 import 'widgets.dart';
 
 /// Exact SongTile height (4+10 padding, 52 artwork, 10+4 padding) —
@@ -439,22 +440,39 @@ class _LibraryScreenState extends State<LibraryScreen> {
           padding: const EdgeInsets.fromLTRB(18, 10, 18, 6),
           child: Row(
             children: [
-              Icon(Icons.playlist_play_rounded, color: accentOf(c)),
-              const SizedBox(width: 8),
+              PlaylistCover(
+                c,
+                songs: songs,
+                preset: coverPresetFor(playlist),
+                size: 52,
+              ),
+              const SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w900,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    if (playlist.description.isNotEmpty)
+                      Text(
+                        playlist.description,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white70),
+                      ),
+                  ],
                 ),
               ),
               Text(
-                '${songs.length} songs',
+                playlistMetaLabel(songs),
                 style: const TextStyle(color: Colors.white70),
               ),
             ],
@@ -1779,11 +1797,197 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
-  void _openGroup(BuildContext context, String title, List<Song> list) {
+  void _openGroup(
+    BuildContext context,
+    String title,
+    List<Song> list, {
+    String description = '',
+    PlaylistCoverPreset? coverPreset,
+    IconData coverIcon = Icons.queue_music_rounded,
+  }) {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => GroupScreen(c, title: title, songs: _sorted(list)),
+        builder: (_) => GroupScreen(
+          c,
+          title: title,
+          songs: _sorted(list),
+          description: description,
+          coverPreset: coverPreset,
+          coverIcon: coverIcon,
+        ),
+      ),
+    );
+  }
+
+  /// Edit cover & description sheet (v1.1.7): description field plus
+  /// symmetrical solid-colour swatches; glass sheet over the backdrop.
+  void _editPlaylistIdentity(BuildContext context, Playlist playlist) {
+    final ctrl = TextEditingController(text: playlist.description);
+    var selected = effectiveCoverIndex(playlist.name, playlist.coverIndex);
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            14,
+            0,
+            14,
+            18 + MediaQuery.viewInsetsOf(sheetContext).bottom,
+          ),
+          child: Glass(
+            lens: true,
+            radius: 28,
+            reflectionStrength: 1.2,
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    PlaylistCover(
+                      c,
+                      songs: c.playlistSongs(playlist),
+                      preset: playlistCoverPresets[selected],
+                      size: 56,
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            playlist.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                          Text(
+                            playlistCoverPresets[selected].name,
+                            style: const TextStyle(color: Colors.white70),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: ctrl,
+                  maxLength: 120,
+                  style: const TextStyle(color: Colors.white),
+                  decoration: const InputDecoration(
+                    labelText: 'Description',
+                    hintText: 'What is this playlist for?',
+                    counterStyle: TextStyle(color: Colors.white54),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Cover colours',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                // 4 + 4 symmetrical swatch rows, solid colours only.
+                for (var row = 0; row < 2; row++) ...[
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      for (var col = 0; col < 4; col++)
+                        _coverSwatch(
+                          row * 4 + col,
+                          selected,
+                          (i) => setSheetState(() => selected = i),
+                        ),
+                    ],
+                  ),
+                  if (row == 0) const SizedBox(height: 10),
+                ],
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(sheetContext),
+                        child: const Text('Cancel'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () {
+                          c.updatePlaylistIdentity(
+                            playlist,
+                            description: ctrl.text,
+                            coverIndex: selected,
+                          );
+                          Navigator.pop(sheetContext);
+                        },
+                        child: const Text('Save'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _coverSwatch(int index, int selected, ValueChanged<int> onPick) {
+    final preset = playlistCoverPresets[index];
+    final isSelected = index == selected;
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label: preset.name,
+      child: GestureDetector(
+        onTap: () => onPick(index),
+        child: Container(
+          width: 52,
+          height: 52,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: isSelected ? Colors.white : Colors.white24,
+              width: isSelected ? 2.5 : 1,
+            ),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              Expanded(
+                child: Row(
+                  children: [
+                    Expanded(child: ColoredBox(color: preset.quadrants[0])),
+                    Expanded(child: ColoredBox(color: preset.quadrants[1])),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Row(
+                  children: [
+                    Expanded(child: ColoredBox(color: preset.quadrants[2])),
+                    Expanded(child: ColoredBox(color: preset.quadrants[3])),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1859,36 +2063,60 @@ class _LibraryScreenState extends State<LibraryScreen> {
           ),
         ),
         const SizedBox(height: 8),
-        // Favorites as a built-in smart playlist
+        // Favorites as a built-in smart playlist, with the same
+        // mosaic cover identity as user playlists (v1.1.7).
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           child: Glass(
-            radius: 20,
+            radius: 22,
             blur: false,
             tint: c.scheme.tertiaryContainer,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-            onTap: () => _openGroup(context, 'Favorites', c.favoriteSongs),
+            onTap: () => _openGroup(
+              context,
+              'Favorites',
+              c.favoriteSongs,
+              description: 'Songs you marked with a heart.',
+              coverPreset: playlistCoverPresets[3],
+              coverIcon: Icons.favorite_rounded,
+            ),
             child: Row(
               children: [
-                Icon(
-                  Icons.favorite_rounded,
-                  color: c.scheme.tertiary,
-                  size: 30,
+                PlaylistCover(
+                  c,
+                  songs: c.favoriteSongs,
+                  preset: playlistCoverPresets[3],
+                  size: 64,
+                  badgeIcon: Icons.favorite_rounded,
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 14),
                 Expanded(
-                  child: Text(
-                    'Favorites',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 16.5,
-                      fontWeight: FontWeight.w800,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Favorites',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const Text(
+                        'Songs you marked with a heart.',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: Colors.white70),
+                      ),
+                      Text(
+                        playlistMetaLabel(c.favoriteSongs),
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.55),
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-                Text(
-                  '${c.favoriteSongs.length} songs',
-                  style: const TextStyle(color: Colors.white70),
                 ),
               ],
             ),
@@ -1901,26 +2129,49 @@ class _LibraryScreenState extends State<LibraryScreen> {
               radius: 20,
               blur: false,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              onTap: () => _openGroup(context, p.name, c.playlistSongs(p)),
+              onTap: () => _openGroup(
+                context,
+                p.name,
+                c.playlistSongs(p),
+                description: p.description,
+                coverPreset: coverPresetFor(p),
+              ),
               child: Row(
                 children: [
-                  Icon(Icons.queue_music_rounded, color: accentOf(c), size: 30),
-                  const SizedBox(width: 12),
+                  PlaylistCover(
+                    c,
+                    songs: c.playlistSongs(p),
+                    preset: coverPresetFor(p),
+                    size: 64,
+                  ),
+                  const SizedBox(width: 14),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           p.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 16.5,
+                            fontSize: 17,
                             fontWeight: FontWeight.w800,
                           ),
                         ),
+                        if (p.description.isNotEmpty)
+                          Text(
+                            p.description,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white70),
+                          ),
                         Text(
-                          '${p.songIds.length} songs',
-                          style: const TextStyle(color: Colors.white70),
+                          playlistMetaLabel(c.playlistSongs(p)),
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.55),
+                            fontSize: 12.5,
+                          ),
                         ),
                       ],
                     ),
@@ -1932,7 +2183,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     ),
                     color: c.scheme.surfaceContainerHigh,
                     onSelected: (v) async {
-                      if (v == 'rename') {
+                      if (v == 'identity') {
+                        _editPlaylistIdentity(context, p);
+                      } else if (v == 'rename') {
                         final name = await promptText(
                           context,
                           'Rename playlist',
@@ -1950,6 +2203,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       }
                     },
                     itemBuilder: (_) => const [
+                      PopupMenuItem(
+                        value: 'identity',
+                        child: Text(
+                          'Edit cover & description',
+                          style: TextStyle(color: Colors.white),
+                        ),
+                      ),
                       PopupMenuItem(
                         value: 'rename',
                         child: Text(
@@ -2033,11 +2293,20 @@ class GroupScreen extends StatelessWidget {
   final AppController c;
   final String title;
   final List<Song> songs;
+
+  /// Playlist identity (v1.1.7): when a cover preset is given, a
+  /// centred mosaic cover + description header sits above the list.
+  final String description;
+  final PlaylistCoverPreset? coverPreset;
+  final IconData coverIcon;
   const GroupScreen(
     this.c, {
     super.key,
     required this.title,
     required this.songs,
+    this.description = '',
+    this.coverPreset,
+    this.coverIcon = Icons.queue_music_rounded,
   });
 
   @override
@@ -2085,6 +2354,50 @@ class GroupScreen extends StatelessWidget {
                         ],
                       ),
                     ),
+                    if (coverPreset != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
+                        child: Glass(
+                          radius: 26,
+                          blur: false,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 14,
+                          ),
+                          child: Column(
+                            children: [
+                              PlaylistCover(
+                                c,
+                                songs: songs,
+                                preset: coverPreset!,
+                                size: 104,
+                                badgeIcon: coverIcon,
+                              ),
+                              if (description.isNotEmpty) ...[
+                                const SizedBox(height: 10),
+                                Text(
+                                  description,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 6),
+                              Text(
+                                playlistMetaLabel(songs),
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.55),
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     if (songs.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
