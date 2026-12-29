@@ -467,23 +467,35 @@ Widget _optionTile(
       lens: true,
       radius: 20,
       reflectionStrength: 1.1,
-      padding: const EdgeInsets.symmetric(vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
       onTap: onTap,
-      child: Column(
-        children: [
-          Icon(icon, color: Colors.white, size: 21),
-          const SizedBox(height: 3),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
+      // Full tile width (v1.1.5): a bare Column shrink-wraps to the
+      // label width inside the Glass stack and hugs the left edge —
+      // Maximoff's screenshot. SizedBox infinity + centred column +
+      // scale-down label keeps icon+label symmetrical, Equalizer
+      // included, with equal padding both sides.
+      child: SizedBox(
+        width: double.infinity,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Icon(icon, color: Colors.white, size: 21),
+            const SizedBox(height: 3),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                maxLines: 1,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     ),
   );

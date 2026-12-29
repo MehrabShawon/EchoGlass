@@ -32,11 +32,11 @@ void main() {
     test('lens fill stays near-zero at both ends (no ash)', () {
       final g = GlassSettings();
       g.setPercent(5);
-      expect(g.lensFillAlpha, inInclusiveRange(0.35, 0.55)); // chrome veil
+      expect(g.lensFillAlpha, inInclusiveRange(0.02, 0.16)); // clear veil
       // Frosted interior even at 5%: sigma melts background text.
       expect(g.blurSigma, greaterThan(6));
       g.setPercent(100);
-      expect(g.lensFillAlpha, inInclusiveRange(0.30, 0.50));
+      expect(g.lensFillAlpha, inInclusiveRange(0.02, 0.16));
       expect(g.blurSigma, greaterThan(24)); // frost = blur, not fill
     });
 
@@ -232,5 +232,61 @@ void main() {
       await tester.tap(find.byIcon(Icons.settings_rounded));
       expect(tapped, 'settings');
     });
+  });
+
+  testWidgets('compact pill stays screen-centred, 2-5 items + mid-spring', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    const all = ['home', 'songs', 'albums', 'artists', 'settings'];
+    Widget app(List<String> els, bool compact) => GlassScope(
+      settings: GlassSettings()..setPercent(5),
+      child: MaterialApp(
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.bottomCenter,
+            child: GlassNavPill(
+              elements: els,
+              selectedId: els.first,
+              compact: compact,
+              onSelect: (_) {},
+              onLongPress: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    for (var n = 2; n <= 5; n++) {
+      final els = all.sublist(0, n);
+      await tester.pumpWidget(app(els, true));
+      await tester.pump(const Duration(milliseconds: 600));
+      final r = tester.getRect(find.byKey(const ValueKey('nav-pill-surface')));
+      expect(
+        r.center.dx,
+        closeTo(400, 0.6),
+        reason: '$n items: compact centre != screen centre',
+      );
+      expect(
+        r.left,
+        closeTo(800 - r.right, 1.2),
+        reason: '$n items: unequal left/right margins',
+      );
+      // Mid-animation: expand -> compact, centre must not drift.
+      await tester.pumpWidget(app(els, false));
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpWidget(app(els, true));
+      await tester.pump(const Duration(milliseconds: 90));
+      final mid = tester.getRect(
+        find.byKey(const ValueKey('nav-pill-surface')),
+      );
+      expect(
+        mid.center.dx,
+        closeTo(400, 0.6),
+        reason: '$n items: centre drifted mid-spring',
+      );
+      await tester.pump(const Duration(milliseconds: 800));
+    }
   });
 }

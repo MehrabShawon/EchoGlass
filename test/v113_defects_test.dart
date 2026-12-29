@@ -9,8 +9,8 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   test('glass optics: chrome veil + displacement-first blur', () {
     final g = GlassSettings()..setPercent(5);
-    expect(g.blurSigma, inInclusiveRange(7, 10));
-    expect(g.tintAlpha, inInclusiveRange(0.35, 0.48)); // Eclipse chrome
+    expect(g.blurSigma, inInclusiveRange(5, 8));
+    expect(g.tintAlpha, inInclusiveRange(0.02, 0.12)); // veil cut v1.1.5 clarity
     g.setPercent(100);
     expect(g.blurSigma, greaterThan(24)); // frosted end
   });

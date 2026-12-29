@@ -7,7 +7,8 @@ import 'models.dart';
 import 'nav_config.dart';
 
 /// The floating glass navigation pill: one glass surface, one outline,
-/// a solid MD3 selected indicator sliding Eclipse-style inside it.
+/// a frosted liquid-glass selected oval sliding inside it (never
+/// solid black — the glass feature must cover the whole pill).
 /// Width shrinks/re-centres symmetrically for 2 vs 5 items.
 /// Long-press opens the editor (the way back in if Settings was removed).
 class GlassNavPill extends StatefulWidget {
@@ -81,65 +82,91 @@ class _GlassNavPillState extends State<GlassNavPill>
           box.maxWidth,
         );
         final compactW = (elements.length * 70.0 + 12).clamp(0.0, box.maxWidth);
-        return Center(
-          child: AnimatedBuilder(
-            animation: _spring,
-            builder: (context, child) {
-              final v = _spring.value.clamp(0.0, 1.15);
-              final sx = 1 - (1 - compactW / expandedW) * v;
-              final sy = 1 - (1 - 54 / 70) * v;
-              return Transform.scale(scaleX: sx, scaleY: sy, child: child);
-            },
-            child: SizedBox(
-              width: expandedW,
-              child: GestureDetector(
-                onLongPress: widget.onLongPress,
-                child: Glass(
-                  radius: 36,
-                  lens: true,
-                  reflectionStrength: 1.55,
-                  padding: const EdgeInsets.all(6),
-                  child: SizedBox(
-                    height: 58,
-                    child: LayoutBuilder(
-                      builder: (context, inner) {
-                        final itemW = inner.maxWidth / elements.length;
-                        return Stack(
+        final itemW = (expandedW - 12) / elements.length;
+        // SCREEN-CENTRED at every point of the shrink/expand spring
+        // (v1.1.5, Maximoff: compact pill was off-centre/asymmetrical):
+        // full available width + Align centre + scale about the exact
+        // centre. The now-playing circle bottom-right plays no part in
+        // this layout, so centring is purely screen-relative for any
+        // item count 2-5.
+        return SizedBox(
+          width: box.hasBoundedWidth ? box.maxWidth : expandedW,
+          child: Align(
+            alignment: Alignment.center,
+            child: AnimatedBuilder(
+              animation: _spring,
+              builder: (context, child) {
+                final v = _spring.value.clamp(0.0, 1.15);
+                final sx = 1 - (1 - compactW / expandedW) * v;
+                final sy = 1 - (1 - 54 / 70) * v;
+                return Transform.scale(
+                  scaleX: sx,
+                  scaleY: sy,
+                  alignment: Alignment.center,
+                  child: child,
+                );
+              },
+              child: SizedBox(
+                key: const ValueKey('nav-pill-surface'),
+                width: expandedW,
+                child: GestureDetector(
+                  onLongPress: widget.onLongPress,
+                  // Selected oval position animates as a value fed to
+                  // the glass shader (frosted liquid oval), so the
+                  // slide is one smooth uniform update — no moving
+                  // solid block, no extra backdrop filter.
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween<double>(end: selectedIndex.toDouble()),
+                    duration: const Duration(milliseconds: 420),
+                    curve: Curves.easeOutBack,
+                    builder: (context, pos, row) => Glass(
+                      radius: 36,
+                      lens: true,
+                      reflectionStrength: 1.55,
+                      padding: const EdgeInsets.all(6),
+                      selectedOvalCenter: Offset(6 + (pos + 0.5) * itemW, 35),
+                      selectedOvalSize: Size(itemW, 58),
+                      child: SizedBox(
+                        height: 58,
+                        child: Stack(
                           children: [
-                            AnimatedPositioned(
-                              duration: const Duration(milliseconds: 420),
-                              curve: Curves.easeOutBack,
-                              left: selectedIndex * itemW,
+                            // Fallback body for renderers without the
+                            // shader: translucent frost tint only —
+                            // background stays visible through it.
+                            Positioned(
+                              left: pos * itemW,
                               top: 0,
                               bottom: 0,
                               width: itemW,
                               child: DecoratedBox(
+                                key: const ValueKey('selected-oval'),
                                 decoration: BoxDecoration(
                                   borderRadius: BorderRadius.circular(999),
-                                  color: Colors.black.withValues(alpha: 0.52),
+                                  color: Colors.black.withValues(alpha: 0.16),
                                   border: Border.all(
-                                    color: Colors.white.withValues(alpha: 0.28),
+                                    color: Colors.white.withValues(alpha: 0.22),
                                     width: 1,
                                   ),
                                 ),
                               ),
                             ),
-                            Row(
-                              children: [
-                                for (final id in elements)
-                                  Expanded(
-                                    child: _NavItem(
-                                      id: id,
-                                      selected: id == widget.selectedId,
-                                      labelFade: _spring,
-                                      onTap: () => widget.onSelect(id),
-                                    ),
-                                  ),
-                              ],
-                            ),
+                            row!,
                           ],
-                        );
-                      },
+                        ),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        for (final id in elements)
+                          Expanded(
+                            child: _NavItem(
+                              id: id,
+                              selected: id == widget.selectedId,
+                              labelFade: _spring,
+                              onTap: () => widget.onSelect(id),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 ),
@@ -179,7 +206,14 @@ class _NavItem extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(navIcon(id), color: color, size: 23),
+            Icon(
+              navIcon(id),
+              color: color,
+              size: 23,
+              shadows: selected
+                  ? const [Shadow(color: Color(0x66000000), blurRadius: 6)]
+                  : null,
+            ),
             const SizedBox(height: 2),
             AnimatedBuilder(
               animation: labelFade,
@@ -196,6 +230,9 @@ class _NavItem extends StatelessWidget {
                   color: color,
                   fontSize: 11.5,
                   fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                  shadows: selected
+                      ? const [Shadow(color: Color(0x66000000), blurRadius: 6)]
+                      : null,
                 ),
               ),
             ),

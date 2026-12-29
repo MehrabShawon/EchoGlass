@@ -302,23 +302,33 @@ Widget _player(AppController c) {
                           lens: true,
                           radius: 20,
                           reflectionStrength: 1.1,
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Icon(icon, color: Colors.white, size: 21),
-                              const SizedBox(height: 3),
-                              Text(
-                                label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
+                          // Mirror of real _optionTile (v1.1.5 centred).
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 10,
+                          ),
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                Icon(icon, color: Colors.white, size: 21),
+                                const SizedBox(height: 3),
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    label,
+                                    maxLines: 1,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -536,5 +546,51 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     await _capture(tester, key, 'pill-compact-glass-005');
     expect(File('$_outDir/pill-compact-glass-005.png').existsSync(), isTrue);
+  });
+
+  testWidgets('screenshot pill compact centered', (tester) async {
+    tester.view.physicalSize = const Size(824, 440);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final key = GlobalKey();
+    final c = _controller(5);
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: key,
+        child: _app(
+          c,
+          Scaffold(
+            backgroundColor: const Color(0xFF141428),
+            body: Stack(
+              children: [
+                // Centre guide + equal-margin proof.
+                const Center(
+                  child: SizedBox(
+                    width: 1,
+                    height: double.infinity,
+                    child: ColoredBox(color: Color(0x55FFFFFF)),
+                  ),
+                ),
+                Positioned(
+                  left: 12,
+                  right: 12,
+                  bottom: 24,
+                  child: GlassNavPill(
+                    elements: c.navElements,
+                    selectedId: 'home',
+                    compact: true,
+                    onSelect: (_) {},
+                    onLongPress: () {},
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    await _capture(tester, key, 'pill-compact-centered');
+    expect(File('$_outDir/pill-compact-centered.png').existsSync(), isTrue);
   });
 }

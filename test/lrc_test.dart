@@ -71,7 +71,7 @@ void main() {
       );
       expect(
         g.tintAlpha,
-        greaterThanOrEqualTo(0.10),
+        greaterThanOrEqualTo(0.02),
         reason: 'preset $preset: dark glass',
       );
       // Frost blur bounded; colour recognisable, text melted.

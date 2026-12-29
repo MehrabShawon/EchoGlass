@@ -38,7 +38,26 @@ class GlassSettings extends ChangeNotifier {
   /// clear saturated colour while the shader's Snell bevel bends the
   /// rim; chrome veil + adaptive luminance tint keep text readable.
   /// 28 at 100% = frosted end.
-  double get blurSigma => enabled ? 8.0 + 20.0 * t * t : 0.0;
+  double get blurSigma => enabled ? 6.0 + 22.0 * t * t : 0.0;
+
+  /// Blur applied BEFORE the lens shader samples the backdrop.
+  /// v1.1.5 diagnosis: this used to be the full sigma 8, so the bevel
+  /// displaced an already-blurred image and the bending was invisible
+  /// — Maximoff's "still reads as blur". Now a whisper at low % (the
+  /// shader samples sharp content and frosts the interior itself),
+  /// ramping up only toward the frosted 100% end.
+  double get lensInnerBlurSigma {
+    if (!enabled) return 0.0;
+    final u = ((t - 0.35) / 0.65).clamp(0.0, 1.0);
+    return 0.6 + 18.0 * u * u;
+  }
+
+  /// Interior frost radius (logical px) the shader applies with its
+  /// 13-tap sampler: full in the flat interior, tapering to near-sharp
+  /// at the rim. 1.6px at 5% (Maximoff 2026-12-29, Instagram glass
+  /// recording: photos/text recognisable through the pill, only slight
+  /// softening; bending lives at the rim); frost returns toward 100%.
+  double get shaderFrostRadius => enabled ? 1.6 + 20.4 * t * t : 0.0;
 
   /// Frosted style: soft matte diffusion regardless of percentage.
   double get frostedBlurSigma => enabled ? 18.0 + 10.0 * t : 0.0;
@@ -49,7 +68,10 @@ class GlassSettings extends ChangeNotifier {
   /// dark glass body over saturated colour; the shader additionally
   /// tone-maps by backdrop luminance (darken bright, lift dark).
   /// When glass is off surfaces go near-solid.
-  double get tintAlpha => enabled ? 0.42 - 0.06 * t : 0.95;
+  // v1.1.5: veil cut 0.42 -> 0.20 -> 0.08 (clarity verdict). The old veil painted OVER the
+  // shader output and flattened rim contrast; chrome darkening now
+  // lives inside the shader, before the highlights.
+  double get tintAlpha => enabled ? 0.04 - 0.01 * t : 0.95;
 
   /// Frost diffusion whisper, capped so it can never wash grey.
   double get frostAlpha => enabled ? 0.02 * t * t : 0.0;
@@ -206,6 +228,13 @@ class Glass extends StatelessWidget {
   /// pronounced light streak; list rows keep the default.
   final double reflectionStrength;
 
+  /// Selected-tab oval inside a lens surface (nav pill): centre/size in
+  /// local px. The shader renders it as FROSTED liquid glass — extra
+  /// frost, its own refractive/dispersive edge, background visible
+  /// through it — never a solid black block. Null = no oval.
+  final Offset? selectedOvalCenter;
+  final Size? selectedOvalSize;
+
   const Glass({
     super.key,
     required this.child,
@@ -218,6 +247,8 @@ class Glass extends StatelessWidget {
     this.style = GlassStyle.liquid,
     this.onTap,
     this.reflectionStrength = 0.7,
+    this.selectedOvalCenter,
+    this.selectedOvalSize,
   });
 
   @override
@@ -384,16 +415,33 @@ class Glass extends StatelessWidget {
             shader.setFloat(3, box.maxHeight);
             shader.setFloat(4, radius > 200 ? box.maxHeight / 2 : radius);
             // Refraction strongest when clear, still present frosted.
-            shader.setFloat(5, 1.15 - g.t * 0.40);
+            shader.setFloat(5, 1.05 - g.t * 0.35);
             // Fresnel reflection: strong at 5% AND 100% (base-led).
             shader.setFloat(6, 1.20 + 0.20 * g.t);
+            // Interior frost radius for the shader's own sampler.
+            shader.setFloat(7, g.shaderFrostRadius);
+            // Selected oval (nav pill): frosted-glass indicator.
+            final selC = selectedOvalCenter;
+            final selS = selectedOvalSize;
+            shader.setFloat(8, selC?.dx ?? 0);
+            shader.setFloat(9, selC?.dy ?? 0);
+            shader.setFloat(10, selS?.width ?? 1);
+            shader.setFloat(11, selS?.height ?? 1);
+            shader.setFloat(12, selC != null && selS != null ? 1 : 0);
             filter = ImageFilter.compose(
               outer: ImageFilter.shader(
                 shader,
-                filterQuality: FilterQuality.medium,
+                filterQuality: FilterQuality.high,
               ),
+              // SHARP saturated backdrop into the shader (v1.1.5):
+              // only a whisper of blur at low % — see
+              // lensInnerBlurSigma. Blurring here first is what made
+              // v1.1.3 read as plain blur on device.
               inner: ImageFilter.compose(
-                outer: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+                outer: ImageFilter.blur(
+                  sigmaX: g.lensInnerBlurSigma,
+                  sigmaY: g.lensInnerBlurSigma,
+                ),
                 inner: const ColorFilter.matrix(_saturationMatrix),
               ),
             );

@@ -46,6 +46,10 @@ const paletteSeeds = <PaletteSeed>[
   PaletteSeed('Coral', Color(0xFFC75B39)),
   PaletteSeed('Slate', Color(0xFF5A6B7C)),
   PaletteSeed('Mint', Color(0xFF2E9E7B)),
+  // Retro Music Player inspiration (build 6, secondary): warm/cool
+  // retro theme seeds, solid MD3 colour from the seed as always.
+  PaletteSeed('Retro Sunset', Color(0xFFD96C33)),
+  PaletteSeed('Retro Teal', Color(0xFF1F7A72)),
 ];
 
 /// Material 3 dark scheme from a seed, tuned for AMOLED: the base surface is
