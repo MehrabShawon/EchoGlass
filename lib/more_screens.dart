@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'controller.dart';
 import 'feature_screens.dart';
 import 'glass.dart';
+import 'library_sort.dart';
 import 'nav_config.dart';
 import 'nav_pill.dart';
 import 'theme.dart';
@@ -147,6 +148,69 @@ class QueueScreen extends StatelessWidget {
                   ),
                 ),
               ),
+              if (c.queue.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                  child: Glass(
+                    lens: true,
+                    radius: 22,
+                    reflectionStrength: 1.0,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.play_circle_fill_rounded,
+                          color: accentOf(c),
+                          size: 22,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                c.current == null
+                                    ? 'Nothing playing'
+                                    : 'Now playing \u00b7 ${c.current!.title}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 14.5,
+                                ),
+                              ),
+                              const SizedBox(height: 1),
+                              Text(
+                                c.upNext.isEmpty
+                                    ? 'Up next: nothing \u2014 queue ends here'
+                                    : 'Up next \u00b7 ${c.upNext.length} '
+                                          '${c.upNext.length == 1 ? 'song' : 'songs'} '
+                                          '\u00b7 ${fmtTotal(c.upNextRemaining)} left',
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.72),
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (c.upNext.isNotEmpty)
+                          TextButton.icon(
+                            onPressed: () => c.clearUpNext(),
+                            icon: const Icon(
+                              Icons.playlist_remove_rounded,
+                              size: 18,
+                            ),
+                            label: const Text('Clear'),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
               Expanded(
                 child: c.queue.isEmpty
                     ? const Center(
@@ -185,11 +249,31 @@ class QueueScreen extends StatelessWidget {
                             onDismissed: (_) => c.removeFromQueue(i),
                             child: Row(
                               children: [
+                                // Up-next position (1, 2, 3\u2026); played
+                                // rows dim so the queue reads top-down:
+                                // history, now, what comes next.
+                                SizedBox(
+                                  width: 30,
+                                  child: Text(
+                                    i > c.queueIndex
+                                        ? '${i - c.queueIndex}'
+                                        : '',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: accentOf(c),
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
                                 Expanded(
-                                  child: SongTile(
-                                    c,
-                                    song,
-                                    onTap: () => c.playQueue(c.queue, i),
+                                  child: Opacity(
+                                    opacity: i < c.queueIndex ? 0.45 : 1,
+                                    child: SongTile(
+                                      c,
+                                      song,
+                                      onTap: () => c.playQueue(c.queue, i),
+                                    ),
                                   ),
                                 ),
                                 ReorderableDragStartListener(

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'controller.dart';
 import 'feature_screens.dart';
 import 'glass.dart';
+import 'library_sort.dart';
 import 'models.dart';
 import 'motion.dart';
 import 'nav_config.dart';
@@ -15,7 +16,9 @@ import 'more_screens.dart';
 import 'player_screen.dart';
 import 'widgets.dart';
 
-enum SortMode { title, artist, album, duration, dateAdded, plays }
+/// Exact SongTile height (4+10 padding, 52 artwork, 10+4 padding) —
+/// fixed extent makes letter fast-scroll jumps land precisely.
+const kSongTileExtent = 80.0;
 
 /// Bottom padding so list content scrolls clear of (and behind) the
 /// floating navigation pill + now-playing circle.
@@ -48,8 +51,22 @@ class LibraryScreen extends StatefulWidget {
 
 class _LibraryScreenState extends State<LibraryScreen> {
   String _query = '';
-  SortMode _sort = SortMode.title;
   bool _gridAlbums = true;
+
+  /// Sort lives in the controller so it persists across restarts
+  /// (v1.1.4, Auxio rational library).
+  SortMode get _sort => sortModeFromName(c.sortModeName);
+
+  final _songsScroll = ScrollController();
+
+  /// Letter currently scrubbed on the fast-scroll rail (bubble).
+  String? _railLetter;
+
+  @override
+  void dispose() {
+    _songsScroll.dispose();
+    super.dispose();
+  }
 
   /// Selected navigation-pill element id. If the user removes it in the
   /// pill editor, build() falls back to the first remaining element.
@@ -198,33 +215,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
     ).whenComplete(() => c.markLyricsIntroSeen());
   }
 
-  List<Song> _sorted(List<Song> list) {
-    final out = List.of(list);
-    switch (_sort) {
-      case SortMode.title:
-        out.sort(
-          (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
-        );
-      case SortMode.artist:
-        out.sort(
-          (a, b) => a.artist.toLowerCase().compareTo(b.artist.toLowerCase()),
-        );
-      case SortMode.album:
-        out.sort(
-          (a, b) => a.album.toLowerCase().compareTo(b.album.toLowerCase()),
-        );
-      case SortMode.duration:
-        out.sort((a, b) => a.durationMs.compareTo(b.durationMs));
-      case SortMode.dateAdded:
-        out.sort((a, b) => b.dateAdded.compareTo(a.dateAdded));
-      case SortMode.plays:
-        out.sort(
-          (a, b) =>
-              (c.playCounts[b.id] ?? 0).compareTo(c.playCounts[a.id] ?? 0),
-        );
-    }
-    return out;
-  }
+  List<Song> _sorted(List<Song> list) => sortSongs(
+    list,
+    _sort,
+    descending: c.sortDescending,
+    playCounts: c.playCounts,
+  );
 
   List<Song> get _filtered {
     if (_query.trim().isEmpty) return _sorted(c.songs);
@@ -614,30 +610,64 @@ class _LibraryScreenState extends State<LibraryScreen> {
               radius: 999,
               lens: true,
               reflectionStrength: 0.3,
-              child: PopupMenuButton<SortMode>(
+              child: PopupMenuButton<String>(
                 icon: const Icon(Icons.sort_rounded, color: Colors.white),
                 tooltip: 'Sort',
                 color: c.scheme.surfaceContainerHigh,
-                initialValue: _sort,
-                onSelected: (v) => setState(() => _sort = v),
+                onSelected: (v) {
+                  if (v == 'direction') {
+                    c.setSort(c.sortModeName, !c.sortDescending);
+                  } else {
+                    c.setSort(v, c.sortDescending);
+                  }
+                  if (_songsScroll.hasClients) _songsScroll.jumpTo(0);
+                },
                 itemBuilder: (_) => [
-                  for (final (mode, label) in [
-                    (SortMode.title, 'Title'),
-                    (SortMode.artist, 'Artist'),
-                    (SortMode.album, 'Album'),
-                    (SortMode.duration, 'Duration'),
-                    (SortMode.dateAdded, 'Recently added'),
-                    (SortMode.plays, 'Most played'),
-                  ])
+                  for (final mode in SortMode.values)
                     PopupMenuItem(
-                      value: mode,
-                      child: Text(
-                        label,
-                        style: TextStyle(
-                          color: _sort == mode ? accent : Colors.white,
-                        ),
+                      value: mode.prefName,
+                      child: Row(
+                        children: [
+                          Icon(
+                            _sort == mode
+                                ? Icons.check_rounded
+                                : Icons.remove_rounded,
+                            size: 18,
+                            color: _sort == mode ? accent : Colors.white24,
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            mode.label,
+                            style: TextStyle(
+                              color: _sort == mode ? accent : Colors.white,
+                              fontWeight: _sort == mode
+                                  ? FontWeight.w800
+                                  : FontWeight.w500,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
+                  const PopupMenuDivider(),
+                  PopupMenuItem(
+                    value: 'direction',
+                    child: Row(
+                      children: [
+                        Icon(
+                          c.sortDescending
+                              ? Icons.arrow_downward_rounded
+                              : Icons.arrow_upward_rounded,
+                          size: 18,
+                          color: accent,
+                        ),
+                        const SizedBox(width: 10),
+                        Text(
+                          c.sortDescending ? 'Descending' : 'Ascending',
+                          style: const TextStyle(color: Colors.white),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -1313,14 +1343,235 @@ class _LibraryScreenState extends State<LibraryScreen> {
         title: _query.isEmpty ? 'No songs found' : 'No matches',
         body: _query.isEmpty
             ? 'No audio files were found on this device yet. Add some music, then rescan from Settings.'
-            : 'Nothing matches “$_query”. Try another search.',
+            : 'Nothing matches \u201c$_query\u201d. Try another search.',
       );
     }
-    return ListView.builder(
-      padding: const EdgeInsets.only(top: 6, bottom: kBottomChromePadding),
-      itemCount: list.length,
-      itemBuilder: (context, i) =>
-          SongTile(c, list[i], onTap: () => _playFrom(list, list[i])),
+    // Auxio fast-scroll rail: only for alphabetical sorts on a list
+    // long enough to need it. Floating liquid glass over the rows.
+    final letters = (_sort.isAlphabetical && list.length >= 30)
+        ? letterIndexFor(list, _sort)
+        : const <String, int>{};
+    final showRail = letters.length > 1;
+    return Column(
+      children: [
+        _librarySummary(list),
+        Expanded(
+          child: Stack(
+            children: [
+              ListView.builder(
+                controller: _songsScroll,
+                padding: EdgeInsets.only(
+                  top: 2,
+                  right: showRail ? 30 : 0,
+                  bottom: kBottomChromePadding,
+                ),
+                itemExtent: kSongTileExtent,
+                itemCount: list.length,
+                itemBuilder: (context, i) =>
+                    SongTile(c, list[i], onTap: () => _playFrom(list, list[i])),
+              ),
+              if (showRail) _letterRail(letters),
+              if (_railLetter != null)
+                Positioned(
+                  right: 46,
+                  top: 0,
+                  bottom: kBottomChromePadding,
+                  child: Center(
+                    child: AnimatedScale(
+                      scale: 1,
+                      duration: const Duration(milliseconds: 180),
+                      curve: Curves.easeOutBack,
+                      child: Glass(
+                        lens: true,
+                        radius: 999,
+                        reflectionStrength: 1.2,
+                        child: SizedBox(
+                          width: 64,
+                          height: 64,
+                          child: Center(
+                            child: Text(
+                              _railLetter!,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 28,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Rational at-a-glance library totals + shuffle-all (Auxio:
+  /// shuffle reachable everywhere), symmetrical solid-colour dots.
+  Widget _librarySummary(List<Song> list) {
+    final stats = libraryStats(_query.isEmpty ? c.songs : list);
+    final accent = accentOf(c);
+    Widget stat(String value, String label, double hueShift) {
+      final dot = HSLColor.fromColor(accent)
+          .withHue((HSLColor.fromColor(accent).hue + hueShift) % 360)
+          .withSaturation(0.78)
+          .withLightness(0.58)
+          .toColor();
+      return Expanded(
+        child: Column(
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      value,
+                      maxLines: 1,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 1),
+            Text(
+              label,
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.66),
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+      child: Glass(
+        radius: 22,
+        blur: false,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+        child: Row(
+          children: [
+            stat('${stats.songs}', _query.isEmpty ? 'songs' : 'matches', 0),
+            stat('${stats.albums}', 'albums', 70),
+            stat('${stats.artists}', 'artists', 150),
+            stat(fmtTotal(stats.total), 'total', 230),
+            Glass(
+              lens: true,
+              radius: 999,
+              reflectionStrength: 1.0,
+              onTap: () {
+                final shuffled = List.of(list)..shuffle(math.Random());
+                c.playQueue(shuffled, 0);
+              },
+              child: const SizedBox(
+                width: 44,
+                height: 44,
+                child: Icon(
+                  Icons.shuffle_rounded,
+                  color: Colors.white,
+                  size: 21,
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Floating liquid-glass letter rail. Drag or tap a letter to jump;
+  /// the bubble shows where you are. Letters present in the list only.
+  Widget _letterRail(Map<String, int> letters) {
+    final keys = letters.keys.toList();
+    void scrub(double dy, double height) {
+      if (height <= 0) return;
+      final i = (dy / height * keys.length).floor().clamp(0, keys.length - 1);
+      final letter = keys[i];
+      if (_railLetter != letter) setState(() => _railLetter = letter);
+      if (_songsScroll.hasClients) {
+        final max = _songsScroll.position.maxScrollExtent;
+        _songsScroll.jumpTo(
+          (letters[letter]! * kSongTileExtent).clamp(0.0, max),
+        );
+      }
+    }
+
+    return Positioned(
+      right: 5,
+      top: 6,
+      bottom: kBottomChromePadding - 60,
+      child: Center(
+        child: LayoutBuilder(
+          builder: (context, box) {
+            // Fit the rail to the space: shrink letter height on
+            // short screens instead of overflowing.
+            final letterH = math.min(17.0, box.maxHeight / keys.length);
+            final railH = letterH * keys.length + 16;
+            return GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapDown: (d) => scrub(d.localPosition.dy - 8, railH - 16),
+              onVerticalDragStart: (d) =>
+                  scrub(d.localPosition.dy - 8, railH - 16),
+              onVerticalDragUpdate: (d) =>
+                  scrub(d.localPosition.dy - 8, railH - 16),
+              onTapUp: (_) => setState(() => _railLetter = null),
+              onVerticalDragEnd: (_) => setState(() => _railLetter = null),
+              onVerticalDragCancel: () => setState(() => _railLetter = null),
+              child: Glass(
+                lens: true,
+                radius: 999,
+                reflectionStrength: 1.1,
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 8),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final letter in keys)
+                      SizedBox(
+                        height: letterH,
+                        child: Center(
+                          child: Text(
+                            letter,
+                            style: TextStyle(
+                              color: _railLetter == letter
+                                  ? accentOf(c)
+                                  : Colors.white.withValues(alpha: 0.82),
+                              fontSize: 10.5,
+                              fontWeight: _railLetter == letter
+                                  ? FontWeight.w900
+                                  : FontWeight.w700,
+                              height: 1.0,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
     );
   }
 

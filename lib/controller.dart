@@ -108,6 +108,20 @@ class AppController extends ChangeNotifier {
   /// (Eclipse 2 bar behaviour). Settings toggle; default on.
   bool adaptiveNav = true;
 
+  /// Songs-tab sort, persisted (Auxio-style rational library, v1.1.4):
+  /// mode name (title/artist/album/duration/dateAdded/plays) plus an
+  /// explicit direction, so the library order is stable and obvious
+  /// across restarts instead of resetting to Title every launch.
+  String sortModeName = 'title';
+  bool sortDescending = false;
+
+  void setSort(String modeName, bool descending) {
+    sortModeName = modeName;
+    sortDescending = descending;
+    savePrefs();
+    notifyListeners();
+  }
+
   /// Letter-synced-lyrics intro: first-setup onboarding only, shown
   /// once and never again (Maximoff, v1.1.2 — it used to be a
   /// permanent home card). Defaults true so previews/tests and
@@ -248,6 +262,8 @@ class AppController extends ChangeNotifier {
           .toList();
     } catch (_) {}
     adaptiveNav = p.getBool('adaptiveNav') ?? true;
+    sortModeName = p.getString('sortMode') ?? 'title';
+    sortDescending = p.getBool('sortDescending') ?? false;
     final savedHome = p.getStringList('homeSections');
     if (savedHome != null) homeSections = savedHome.toSet();
     lyricsIntroSeen =
@@ -298,6 +314,8 @@ class AppController extends ChangeNotifier {
     final p = _prefs;
     if (p == null) return;
     await p.setBool('glassEnabled', glass.enabled);
+    await p.setString('sortMode', sortModeName);
+    await p.setBool('sortDescending', sortDescending);
     await p.setDouble('glassPercent', glass.percent);
     await p.setStringList('favorites', favorites.toList());
     await p.setStringList('recent', recentIds.take(60).toList());
@@ -476,6 +494,7 @@ class AppController extends ChangeNotifier {
   }
 
   void _publishQueue() {
+    if (!_handlerReady) return;
     handler.queue.add(
       queue
           .map(
@@ -708,6 +727,30 @@ class AppController extends ChangeNotifier {
       await player.removeAudioSourceAt(index);
     } catch (_) {}
     queueIndex = player.currentIndex ?? -1;
+    _publishQueue();
+    notifyListeners();
+  }
+
+  /// Songs still to play after the current one (Auxio queue clarity).
+  List<Song> get upNext =>
+      queueIndex < 0 ? const [] : queue.skip(queueIndex + 1).toList();
+
+  /// Total playing time left in the up-next tail.
+  Duration get upNextRemaining =>
+      Duration(milliseconds: upNext.fold(0, (sum, s) => sum + s.durationMs));
+
+  /// Drop everything after the current song, keeping history and the
+  /// playing track untouched (Auxio's single-queue clarity).
+  Future<void> clearUpNext() async {
+    if (queueIndex < 0 || queueIndex + 1 >= queue.length) return;
+    final removeFrom = queueIndex + 1;
+    final oldLength = queue.length;
+    queue.removeRange(removeFrom, oldLength);
+    if (playerReady) {
+      try {
+        await player.removeAudioSourceRange(removeFrom, oldLength);
+      } catch (_) {}
+    }
     _publishQueue();
     notifyListeners();
   }

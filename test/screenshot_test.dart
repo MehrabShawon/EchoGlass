@@ -36,6 +36,7 @@ import 'package:echoglass/controller.dart';
 import 'package:echoglass/glass.dart';
 import 'package:echoglass/library_screen.dart';
 import 'package:echoglass/models.dart';
+import 'package:echoglass/more_screens.dart';
 import 'package:echoglass/nav_pill.dart';
 import 'package:echoglass/theme.dart';
 import 'package:echoglass/widgets.dart';
@@ -422,6 +423,69 @@ void main() {
       expect(File('$_outDir/music-glass-$tag.png').existsSync(), isTrue);
     });
   }
+  // v1.1.4: songs list with summary strip + letter fast-scroll rail
+  // (40 songs so the rail shows), and the queue clarity screen.
+  testWidgets('screenshot songs-rail glass 005%', (tester) async {
+    tester.view.physicalSize = const Size(824, 1830);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final key = GlobalKey();
+    final c = _controller(5);
+    c.navElements = ['home', 'songs', 'settings'];
+    c.songs = [
+      for (var i = 0; i < 40; i++)
+        Song(
+          id: 'rail-$i',
+          uri: 'preview://rail-$i',
+          path: '',
+          title: '${String.fromCharCode(65 + (i % 26))} Preview Track $i',
+          artist: 'Artist ${i % 5 + 1}',
+          album: 'Album ${i % 4 + 1}',
+          folder: 'Music',
+          durationMs: 180000 + i * 9000,
+          dateAdded: 1000 + i,
+        ),
+    ];
+    c.queue = [c.songs[2]];
+    c.queueIndex = 0;
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: key,
+        child: _app(c, _home(c, section: 'songs')),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 900));
+    await tester.pump(const Duration(milliseconds: 300));
+    final ex = tester.takeException();
+    if (ex != null) {
+      // ignore: avoid_print
+      print('screenshot songs-rail layout exception (ignored): $ex');
+    }
+    await _capture(tester, key, 'songs-rail-glass-005');
+    expect(File('$_outDir/songs-rail-glass-005.png').existsSync(), isTrue);
+  });
+
+  testWidgets('screenshot queue glass 005%', (tester) async {
+    tester.view.physicalSize = const Size(824, 1830);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final key = GlobalKey();
+    final c = _controller(5);
+    c.queue = [for (var i = 1; i <= 7; i++) _song(i)];
+    c.queueIndex = 2;
+    await tester.pumpWidget(
+      RepaintBoundary(key: key, child: _app(c, QueueScreen(c))),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    final ex = tester.takeException();
+    if (ex != null) {
+      // ignore: avoid_print
+      print('screenshot queue layout exception (ignored): $ex');
+    }
+    await _capture(tester, key, 'queue-glass-005');
+    expect(File('$_outDir/queue-glass-005.png').existsSync(), isTrue);
+  });
+
   testWidgets('screenshot home 2-item nav pill glass 005%', (tester) async {
     tester.view.physicalSize = const Size(824, 1830);
     tester.view.devicePixelRatio = 2;
