@@ -28,7 +28,7 @@ Future<void> main() async {
   runApp(EchoGlassApp(state: state));
 }
 
-class EchoGlassApp extends StatelessWidget {
+class EchoGlassApp extends StatefulWidget {
   const EchoGlassApp({
     super.key,
     required this.state,
@@ -36,6 +36,29 @@ class EchoGlassApp extends StatelessWidget {
   });
   final AppState state;
   final Section initialSection;
+  @override
+  State<EchoGlassApp> createState() => _EchoGlassAppState();
+}
+
+class _EchoGlassAppState extends State<EchoGlassApp>
+    with WidgetsBindingObserver {
+  AppState get state => widget.state;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangePlatformBrightness() {
+    if (state.appearanceMode == AppearanceMode.system) setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -44,12 +67,12 @@ class EchoGlassApp extends StatelessWidget {
       builder: (context, _) {
         // Per-song theme: seed colour animates, whole app morphs.
         return TweenAnimationBuilder<Color?>(
-          tween: ColorTween(end: state.player.seed),
+          tween: ColorTween(end: state.seed),
           duration: const Duration(milliseconds: 900),
           curve: Curves.easeInOut,
           builder: (context, seed, _) {
             final scheme = ColorScheme.fromSeed(
-              seedColor: seed ?? state.player.seed,
+              seedColor: seed ?? state.seed,
               brightness: Brightness.dark,
             );
             return MaterialApp(
@@ -58,14 +81,17 @@ class EchoGlassApp extends StatelessWidget {
               theme: ThemeData(
                 useMaterial3: true,
                 colorScheme: scheme,
-                scaffoldBackgroundColor: const Color(0xFF0B0D14),
+                scaffoldBackgroundColor: state.isLight
+                    ? const Color(0xFFEAF0F7)
+                    : const Color(0xFF0B0D14),
+                extensions: [state.tokens],
                 sliderTheme: SliderThemeData(
                   activeTrackColor: scheme.primary,
-                  inactiveTrackColor: Colors.white24,
-                  thumbColor: Colors.white,
+                  inactiveTrackColor: state.tokens.fg.withValues(alpha: 0.24),
+                  thumbColor: state.tokens.fg,
                 ),
               ),
-              home: Shell(state: state, initialSection: initialSection),
+              home: Shell(state: state, initialSection: widget.initialSection),
             );
           },
         );
@@ -191,7 +217,11 @@ class _ShellState extends State<Shell> {
       },
       child: Scaffold(
         body: GlassBackdrop(
-          captureKey: Object.hash(state.player.seed, current?.artist),
+          captureKey: Object.hash(
+            state.background,
+            state.seed,
+            current?.artist,
+          ),
           child: Stack(
             children: [
               // Capture ONLY the backdrop shapes (1.0.6): content
@@ -200,7 +230,8 @@ class _ShellState extends State<Shell> {
               Positioned.fill(
                 child: GlassCaptureArea(
                   child: OrbitalBackdrop(
-                    seed: state.player.seed,
+                    seed: state.seed,
+                    visual: state.background,
                     word: current?.artist ?? 'Orbital',
                   ),
                 ),
@@ -213,7 +244,7 @@ class _ShellState extends State<Shell> {
                     // no right-side reserve at all (1.0.3).
                     padding: const EdgeInsets.only(top: 74),
                     child: state.loading
-                        ? const Center(child: CircularProgressIndicator())
+                        ? Center(child: CircularProgressIndicator())
                         : !state.permission
                         ? _permission()
                         : AnimatedSwitcher(
@@ -266,10 +297,10 @@ class _ShellState extends State<Shell> {
                                   size: 22,
                                 ),
                                 const SizedBox(width: 10),
-                                const Text(
+                                Text(
                                   'Orbital',
                                   style: TextStyle(
-                                    color: Colors.white,
+                                    color: context.fg,
                                     fontSize: 18,
                                     fontWeight: FontWeight.w900,
                                     letterSpacing: -0.4,
@@ -329,7 +360,7 @@ class _ShellState extends State<Shell> {
                     child: GlassSurface(
                       radius: 24,
                       style: state.glass,
-                      child: const Padding(
+                      child: Padding(
                         padding: EdgeInsets.symmetric(
                           horizontal: 20,
                           vertical: 12,
@@ -337,7 +368,7 @@ class _ShellState extends State<Shell> {
                         child: Text(
                           'Press back again to close',
                           style: TextStyle(
-                            color: Colors.white,
+                            color: context.fg,
                             fontSize: 14,
                             fontWeight: FontWeight.w800,
                           ),
@@ -360,27 +391,23 @@ class _ShellState extends State<Shell> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
-              Icons.library_music_rounded,
-              color: Colors.white,
-              size: 64,
-            ),
+            Icon(Icons.library_music_rounded, color: context.fg, size: 64),
             const SizedBox(height: 18),
-            const Text(
+            Text(
               'Orbital needs your music',
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: Colors.white,
+                color: context.fg,
                 fontSize: 24,
                 fontWeight: FontWeight.w900,
               ),
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Allow audio access to build your offline library. '
               'Nothing leaves your phone.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white60),
+              style: TextStyle(color: context.sub),
             ),
             const SizedBox(height: 22),
             FilledButton.icon(
@@ -462,18 +489,14 @@ class _GlassRail extends StatelessWidget {
                           children: [
                             Icon(
                               s.icon,
-                              color: s == section
-                                  ? Colors.white
-                                  : Colors.white70,
+                              color: s == section ? context.fg : context.sub,
                               size: 25,
                             ),
                             const SizedBox(height: 2),
                             Text(
                               s.label,
                               style: TextStyle(
-                                color: s == section
-                                    ? Colors.white
-                                    : Colors.white70,
+                                color: s == section ? context.fg : context.sub,
                                 fontSize: 10,
                                 fontWeight: s == section
                                     ? FontWeight.w900
@@ -539,7 +562,7 @@ class _WaveCapsule extends StatelessWidget {
                           song.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: Colors.white,
                             fontSize: 16,
                             fontWeight: FontWeight.w900,
@@ -558,7 +581,7 @@ class _WaveCapsule extends StatelessWidget {
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.skip_previous_rounded,
                       color: Colors.white,
                       size: 30,
@@ -585,7 +608,7 @@ class _WaveCapsule extends StatelessWidget {
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.skip_next_rounded,
                       color: Colors.white,
                       size: 30,

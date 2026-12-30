@@ -283,10 +283,10 @@ class _PlayerScreenState extends State<PlayerScreen>
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'Lyrics timing',
                     style: TextStyle(
-                      color: Colors.white,
+                      color: context.fg,
                       fontSize: 20,
                       fontWeight: FontWeight.w800,
                     ),
@@ -294,9 +294,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                   const SizedBox(height: 4),
                   Text(
                     'Offset for this song: ${(state.lyricsOffsetMs(song) / 1000).toStringAsFixed(1)}s. Positive makes lyrics appear earlier.',
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.74),
-                    ),
+                    style: TextStyle(color: context.fg.withValues(alpha: 0.74)),
                   ),
                   Slider(
                     value: state.lyricsOffsetMs(song).toDouble(),
@@ -327,15 +325,15 @@ class _PlayerScreenState extends State<PlayerScreen>
                             Navigator.pop(sheetContext);
                             _loadLyrics(song, force: true);
                           },
-                          child: const Text('Discard edits'),
+                          child: Text('Discard edits'),
                         ),
                     ],
                   ),
-                  const Divider(color: Colors.white24),
-                  const Text(
+                  Divider(color: context.fg.withValues(alpha: 0.24)),
+                  Text(
                     'Edit LRC lines',
                     style: TextStyle(
-                      color: Colors.white,
+                      color: context.fg,
                       fontSize: 17,
                       fontWeight: FontWeight.w800,
                     ),
@@ -344,7 +342,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                   Text(
                     'Saved inside Orbital for this song only — your original file is never changed.',
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.74),
+                      color: context.fg.withValues(alpha: 0.74),
                       fontSize: 13,
                     ),
                   ),
@@ -353,14 +351,14 @@ class _PlayerScreenState extends State<PlayerScreen>
                     controller: editor,
                     maxLines: 10,
                     minLines: 5,
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: context.fg,
                       fontFamily: 'monospace',
                     ),
                     decoration: InputDecoration(
                       hintText: '[00:12.50]Lyric line here',
                       hintStyle: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.4),
+                        color: context.fg.withValues(alpha: 0.4),
                       ),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(24),
@@ -403,12 +401,14 @@ class _PlayerScreenState extends State<PlayerScreen>
       builder: (context, _) {
         final song = state.player.current;
         if (song == null) {
-          return const Scaffold(
-            backgroundColor: Color(0xFF0B0D14),
+          return Scaffold(
+            backgroundColor: state.isLight
+                ? const Color(0xFFEAF0F7)
+                : const Color(0xFF0B0D14),
             body: Center(
               child: Text(
                 'Nothing playing',
-                style: TextStyle(color: Colors.white70),
+                style: TextStyle(color: context.sub),
               ),
             ),
           );
@@ -419,14 +419,15 @@ class _PlayerScreenState extends State<PlayerScreen>
         return Scaffold(
           backgroundColor: Colors.transparent,
           body: GlassBackdrop(
-            captureKey: Object.hash(state.player.seed, song.artist),
+            captureKey: Object.hash(state.background, state.seed, song.artist),
             child: Stack(
               children: [
                 // Capture ONLY backdrop shapes (1.0.6) — see glass.dart.
                 Positioned.fill(
                   child: GlassCaptureArea(
                     child: OrbitalBackdrop(
-                      seed: state.player.seed,
+                      seed: state.seed,
+                      visual: state.background,
                       word: song.artist,
                     ),
                   ),
@@ -549,7 +550,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                                                       overflow:
                                                           TextOverflow.ellipsis,
                                                       style: TextStyle(
-                                                        color: Colors.white
+                                                        color: context.fg
                                                             .withValues(
                                                               alpha: 0.65,
                                                             ),
@@ -610,8 +611,8 @@ class _PlayerScreenState extends State<PlayerScreen>
                                     maxLines: 2,
                                     textAlign: TextAlign.center,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Colors.white,
+                                    style: TextStyle(
+                                      color: context.fg,
                                       fontSize: 26,
                                       height: 1.1,
                                       fontWeight: FontWeight.w900,
@@ -759,7 +760,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                                           bottom: 16,
                                           child: Container(
                                             width: 1,
-                                            color: Colors.white.withValues(
+                                            color: context.fg.withValues(
                                               alpha: 0.14,
                                             ),
                                           ),
@@ -792,9 +793,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     bool active = false,
   }) {
     final scheme = Theme.of(context).colorScheme;
-    final color = active
-        ? scheme.primary
-        : Colors.white.withValues(alpha: 0.88);
+    final color = active ? scheme.primary : context.fg.withValues(alpha: 0.88);
     return Expanded(
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -805,10 +804,8 @@ class _PlayerScreenState extends State<PlayerScreen>
           decoration: active
               ? BoxDecoration(
                   borderRadius: BorderRadius.circular(24),
-                  color: Colors.white.withValues(alpha: 0.10),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.30),
-                  ),
+                  color: context.fg.withValues(alpha: 0.10),
+                  border: Border.all(color: context.fg.withValues(alpha: 0.30)),
                 )
               : null,
           child: Column(
@@ -859,9 +856,7 @@ class _PlayerScreenState extends State<PlayerScreen>
             child: Text(
               text,
               style: TextStyle(
-                color: bright
-                    ? Colors.white
-                    : Colors.white.withValues(alpha: 0.72),
+                color: bright ? context.fg : context.fg.withValues(alpha: 0.72),
                 fontSize: 13,
                 fontWeight: FontWeight.w900,
                 fontFeatures: const [FontFeature.tabularFigures()],
@@ -927,9 +922,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                                     decoration: BoxDecoration(
                                       color: i / 36 <= frac
                                           ? scheme.primary
-                                          : Colors.white.withValues(
-                                              alpha: 0.30,
-                                            ),
+                                          : context.fg.withValues(alpha: 0.30),
                                       borderRadius: BorderRadius.circular(4),
                                     ),
                                   ),
@@ -976,11 +969,11 @@ class _PlayerScreenState extends State<PlayerScreen>
                 size: 48,
               ),
               const SizedBox(height: 12),
-              const Text(
+              Text(
                 'No lyrics found for this song',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  color: Colors.white,
+                  color: context.fg,
                   fontSize: 19,
                   fontWeight: FontWeight.w800,
                 ),
@@ -989,7 +982,7 @@ class _PlayerScreenState extends State<PlayerScreen>
               Text(
                 'Orbital looks for a .lrc file with the same name as the song, and for lyrics embedded in the file tags. You can also pick an .lrc file yourself.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white.withValues(alpha: 0.75)),
+                style: TextStyle(color: context.fg.withValues(alpha: 0.75)),
               ),
               const SizedBox(height: 16),
               GlassChip(
@@ -1014,7 +1007,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                 line.text,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.92),
+                  color: context.fg.withValues(alpha: 0.92),
                   fontSize: 21,
                   height: 1.25,
                   fontWeight: FontWeight.w700,
@@ -1091,7 +1084,9 @@ class _PlayerScreenState extends State<PlayerScreen>
   GlassStyle get _sheetGlass => GlassStyle(
     // Frosted enough to read over any song theme, still glass.
     intensity: math.max(state.glassIntensity, 0.72),
-    tint: Color.lerp(state.player.seed, Colors.black, 0.55)!,
+    tint: state.isLight
+        ? Colors.white
+        : Color.lerp(state.seed, Colors.black, 0.55)!,
     tintAmount: 0.85,
   );
 
@@ -1113,7 +1108,7 @@ class _PlayerScreenState extends State<PlayerScreen>
               borderRadius: BorderRadius.circular(36),
               child: GlassBackdrop(
                 captureKey: Object.hash(
-                  state.player.seed,
+                  state.seed,
                   state.player.current?.artist,
                 ),
                 child: Stack(
@@ -1125,7 +1120,8 @@ class _PlayerScreenState extends State<PlayerScreen>
                           children: [
                             Positioned.fill(
                               child: OrbitalBackdrop(
-                                seed: state.player.seed,
+                                seed: state.seed,
+                                visual: state.background,
                                 word: state.player.current?.artist ?? '',
                               ),
                             ),
@@ -1133,7 +1129,13 @@ class _PlayerScreenState extends State<PlayerScreen>
                             // glass stays readable over any colours.
                             Positioned.fill(
                               child: ColoredBox(
-                                color: Colors.black.withValues(alpha: 0.48),
+                                color:
+                                    (state.isLight
+                                            ? Colors.white
+                                            : Colors.black)
+                                        .withValues(
+                                          alpha: state.isLight ? 0.35 : 0.48,
+                                        ),
                               ),
                             ),
                           ],
@@ -1172,7 +1174,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           width: 44,
           height: 5,
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.45),
+            color: context.fg.withValues(alpha: 0.45),
             borderRadius: BorderRadius.circular(99),
           ),
         ),
@@ -1194,8 +1196,8 @@ class _PlayerScreenState extends State<PlayerScreen>
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: context.fg,
                       fontSize: 21,
                       fontWeight: FontWeight.w900,
                       letterSpacing: 0.2,
@@ -1207,7 +1209,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.66),
+                      color: context.fg.withValues(alpha: 0.66),
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
                     ),
@@ -1230,7 +1232,7 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   void _queueSheet(BuildContext context) {
     final queue = state.player.queueSongs;
-    final seed = state.player.seed;
+    final seed = state.seed;
     _showSheet(
       context,
       Column(
@@ -1261,11 +1263,11 @@ class _PlayerScreenState extends State<PlayerScreen>
                       decoration: ShapeDecoration(
                         color: isCurrent
                             ? seed.withValues(alpha: 0.34)
-                            : Colors.white.withValues(alpha: 0.07),
+                            : context.fg.withValues(alpha: 0.07),
                         shape: ContinuousRectangleBorder(
                           borderRadius: BorderRadius.circular(26),
                           side: BorderSide(
-                            color: Colors.white.withValues(
+                            color: context.fg.withValues(
                               alpha: isCurrent ? 0.35 : 0.10,
                             ),
                           ),
@@ -1285,7 +1287,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    color: Colors.white,
+                                    color: context.fg,
                                     fontSize: 15.5,
                                     fontWeight: isCurrent
                                         ? FontWeight.w900
@@ -1298,7 +1300,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    color: Colors.white.withValues(alpha: 0.62),
+                                    color: context.fg.withValues(alpha: 0.62),
                                     fontSize: 13,
                                   ),
                                 ),
@@ -1307,16 +1309,16 @@ class _PlayerScreenState extends State<PlayerScreen>
                           ),
                           const SizedBox(width: 8),
                           if (isCurrent)
-                            const Icon(
+                            Icon(
                               Icons.graphic_eq_rounded,
-                              color: Colors.white,
+                              color: context.fg,
                               size: 22,
                             )
                           else
                             Text(
                               fmtDuration(s.duration),
                               style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.55),
+                                color: context.fg.withValues(alpha: 0.55),
                                 fontSize: 13,
                                 fontWeight: FontWeight.w700,
                               ),
@@ -1487,14 +1489,14 @@ class _PlayerScreenState extends State<PlayerScreen>
     required ValueChanged<double> onChanged,
     required VoidCallback onReset,
   }) {
-    final seed = state.player.seed;
-    final accent = Color.lerp(seed, Colors.white, 0.35)!;
+    final seed = state.seed;
+    final accent = Color.lerp(seed, context.fg, 0.35)!;
     return Container(
       decoration: ShapeDecoration(
-        color: Colors.white.withValues(alpha: 0.07),
+        color: context.fg.withValues(alpha: 0.07),
         shape: ContinuousRectangleBorder(
           borderRadius: BorderRadius.circular(30),
-          side: BorderSide(color: Colors.white.withValues(alpha: 0.10)),
+          side: BorderSide(color: context.fg.withValues(alpha: 0.10)),
         ),
       ),
       padding: const EdgeInsets.fromLTRB(18, 14, 18, 12),
@@ -1509,8 +1511,8 @@ class _PlayerScreenState extends State<PlayerScreen>
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: context.fg,
                     fontSize: 15.5,
                     fontWeight: FontWeight.w800,
                   ),
@@ -1527,15 +1529,13 @@ class _PlayerScreenState extends State<PlayerScreen>
                   color: seed.withValues(alpha: 0.42),
                   shape: ContinuousRectangleBorder(
                     borderRadius: BorderRadius.circular(20),
-                    side: BorderSide(
-                      color: Colors.white.withValues(alpha: 0.30),
-                    ),
+                    side: BorderSide(color: context.fg.withValues(alpha: 0.30)),
                   ),
                 ),
                 child: Text(
                   '${value.toStringAsFixed(2)}×',
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: context.fg,
                     fontSize: 15,
                     fontWeight: FontWeight.w900,
                     fontFeatures: [FontFeature.tabularFigures()],
@@ -1557,8 +1557,8 @@ class _PlayerScreenState extends State<PlayerScreen>
             data: SliderThemeData(
               trackHeight: 7,
               activeTrackColor: accent,
-              inactiveTrackColor: Colors.white.withValues(alpha: 0.20),
-              thumbColor: Colors.white,
+              inactiveTrackColor: context.fg.withValues(alpha: 0.20),
+              thumbColor: context.fg,
               overlayColor: accent.withValues(alpha: 0.22),
               thumbShape: const RoundSliderThumbShape(
                 enabledThumbRadius: 13,
@@ -1587,7 +1587,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                   Text(
                     t,
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.55),
+                      color: context.fg.withValues(alpha: 0.55),
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
                     ),
@@ -1623,7 +1623,7 @@ class _LyricLineView extends StatelessWidget {
     this.positionOffset = Duration.zero,
   });
 
-  Widget _words(Duration position) {
+  Widget _words(BuildContext context, Duration position) {
     return Wrap(
       alignment: WrapAlignment.center,
       spacing: 8,
@@ -1633,7 +1633,7 @@ class _LyricLineView extends StatelessWidget {
           Text(
             '♪',
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.8),
+              color: context.fg.withValues(alpha: 0.8),
               fontSize: 26,
               fontWeight: FontWeight.w900,
             ),
@@ -1669,10 +1669,11 @@ class _LyricLineView extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 11),
             child: listenable == null
-                ? _words(Duration.zero)
+                ? _words(context, Duration.zero)
                 : ValueListenableBuilder<Duration>(
                     valueListenable: listenable,
-                    builder: (context, pos, _) => _words(pos + positionOffset),
+                    builder: (context, pos, _) =>
+                        _words(context, pos + positionOffset),
                   ),
           ),
         ),
@@ -1707,13 +1708,13 @@ class _WordView extends StatelessWidget {
         for (var i = 0; i < word.text.length; i++)
           GestureDetector(
             onTap: () => onSeek(word.letterStart(i)),
-            child: _letter(i),
+            child: _letter(context, i),
           ),
       ],
     );
   }
 
-  Widget _letter(int i) {
+  Widget _letter(BuildContext context, int i) {
     const base = TextStyle(
       fontSize: 29,
       height: 1.12,
@@ -1723,7 +1724,7 @@ class _WordView extends StatelessWidget {
     if (!active) {
       return Text(
         word.text[i],
-        style: base.copyWith(color: Colors.white.withValues(alpha: 0.95)),
+        style: base.copyWith(color: context.fg.withValues(alpha: 0.95)),
       );
     }
     final start = word.letterStart(i);
@@ -1737,10 +1738,10 @@ class _WordView extends StatelessWidget {
     // and settle smoothly instead of snapping on and off.
     final bell = math.sin(math.pi * a.clamp(0.0, 1.0));
     final dim = base.copyWith(
-      color: Colors.white.withValues(alpha: 0.55 + 0.25 * a),
+      color: context.fg.withValues(alpha: 0.55 + 0.25 * a),
     );
     final bright = base.copyWith(
-      color: Colors.white,
+      color: context.fg,
       shadows: [
         Shadow(
           color: accent.withValues(alpha: 0.30 * a + 0.55 * bell),

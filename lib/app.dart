@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'glass.dart';
@@ -43,6 +44,83 @@ extension SectionX on Section {
   };
 }
 
+/// Appearance (1.0.7, Maximoff greenlit concepts 2-5):
+/// Light mode backgrounds: Light Glass, Sunset Vinyl.
+/// Dark mode backgrounds: Dark Orbital, Midnight Mono, Aurora.
+enum AppearanceMode { system, light, dark }
+
+enum BackgroundVisual {
+  darkOrbital,
+  midnightMono,
+  aurora,
+  lightGlass,
+  sunsetVinyl,
+}
+
+extension BackgroundVisualX on BackgroundVisual {
+  String get label => switch (this) {
+    BackgroundVisual.darkOrbital => 'Dark Orbital',
+    BackgroundVisual.midnightMono => 'Midnight Mono',
+    BackgroundVisual.aurora => 'Aurora',
+    BackgroundVisual.lightGlass => 'Light Glass',
+    BackgroundVisual.sunsetVinyl => 'Sunset Vinyl',
+  };
+  bool get isLight =>
+      this == BackgroundVisual.lightGlass ||
+      this == BackgroundVisual.sunsetVinyl;
+}
+
+const lightBackgrounds = [
+  BackgroundVisual.lightGlass,
+  BackgroundVisual.sunsetVinyl,
+];
+const darkBackgrounds = [
+  BackgroundVisual.darkOrbital,
+  BackgroundVisual.midnightMono,
+  BackgroundVisual.aurora,
+];
+
+/// Foreground tokens resolved from the active background, so light
+/// mode text/icons are dark everywhere (token sweep, 1.0.7).
+class OrbitalTokens extends ThemeExtension<OrbitalTokens> {
+  const OrbitalTokens({
+    required this.fg,
+    required this.sub,
+    required this.brightness,
+  });
+  final Color fg;
+  final Color sub;
+  final Brightness brightness;
+  @override
+  OrbitalTokens copyWith({Color? fg, Color? sub, Brightness? brightness}) =>
+      OrbitalTokens(
+        fg: fg ?? this.fg,
+        sub: sub ?? this.sub,
+        brightness: brightness ?? this.brightness,
+      );
+  @override
+  OrbitalTokens lerp(OrbitalTokens? o, double t) => o == null
+      ? this
+      : OrbitalTokens(
+          fg: Color.lerp(fg, o.fg, t)!,
+          sub: Color.lerp(sub, o.sub, t)!,
+          brightness: t < .5 ? brightness : o.brightness,
+        );
+}
+
+extension OrbitalContext on BuildContext {
+  OrbitalTokens get tokens =>
+      Theme.of(this).extension<OrbitalTokens>() ??
+      const OrbitalTokens(
+        fg: Colors.white,
+        sub: Colors.white70,
+        brightness: Brightness.dark,
+      );
+  Color get fg => tokens.fg;
+  Color get sub => tokens.sub;
+  bool get isLight => tokens.brightness == Brightness.light;
+}
+
 class AppState extends ChangeNotifier {
   AppState(this.player);
   final PlayerController player;
@@ -51,6 +129,54 @@ class AppState extends ChangeNotifier {
   bool loading = true;
   bool permission = false;
   double glassIntensity = 0.05;
+  AppearanceMode appearanceMode = AppearanceMode.dark;
+  BackgroundVisual lightBackground = BackgroundVisual.lightGlass;
+  BackgroundVisual darkBackground = BackgroundVisual.darkOrbital;
+  bool perSongTheming = true;
+  Color? fixedAccent; // null = Auto
+  Brightness get resolvedBrightness => switch (appearanceMode) {
+    AppearanceMode.light => Brightness.light,
+    AppearanceMode.dark => Brightness.dark,
+    AppearanceMode.system =>
+      SchedulerBinding.instance.platformDispatcher.platformBrightness,
+  };
+  BackgroundVisual get background =>
+      resolvedBrightness == Brightness.light ? lightBackground : darkBackground;
+  bool get isLight => resolvedBrightness == Brightness.light;
+  Color get variantAccent => switch (background) {
+    BackgroundVisual.lightGlass => const Color(0xFF2563EB),
+    BackgroundVisual.sunsetVinyl => const Color(0xFFEA580C),
+    BackgroundVisual.midnightMono => Colors.white,
+    BackgroundVisual.aurora => const Color(0xFF2DD4BF),
+    BackgroundVisual.darkOrbital => player.seed,
+  };
+
+  /// Effective seed: fixed accent wins; else per-song seed when
+  /// theming on; else the background's own accent.
+  Color get seed =>
+      fixedAccent ?? (perSongTheming ? player.seed : variantAccent);
+  OrbitalTokens get tokens => switch (background) {
+    BackgroundVisual.lightGlass => const OrbitalTokens(
+      fg: Color(0xFF14202E),
+      sub: Color(0xFF5A6B7C),
+      brightness: Brightness.light,
+    ),
+    BackgroundVisual.sunsetVinyl => const OrbitalTokens(
+      fg: Color(0xFF2B1408),
+      sub: Color(0xFF7A4A2B),
+      brightness: Brightness.light,
+    ),
+    BackgroundVisual.aurora => const OrbitalTokens(
+      fg: Colors.white,
+      sub: Color(0xFFB9E7DD),
+      brightness: Brightness.dark,
+    ),
+    _ => const OrbitalTokens(
+      fg: Colors.white,
+      sub: Colors.white70,
+      brightness: Brightness.dark,
+    ),
+  };
 
   /// Sections shown on the glass rail (2–5), user-customizable.
   List<Section> pill = [
@@ -68,11 +194,36 @@ class AppState extends ChangeNotifier {
   Map<String, String> editedLyrics = {};
   SharedPreferences? _prefs;
 
-  GlassStyle get glass => GlassStyle(
-    intensity: glassIntensity,
-    tint: player.seed,
-    tintAmount: 0.35,
-  );
+  GlassStyle get glass => switch (background) {
+    BackgroundVisual.lightGlass => GlassStyle(
+      intensity: glassIntensity < 0.55 ? 0.55 : glassIntensity,
+      tint: Colors.white,
+      tintAmount: 0.55,
+      tintStrength: 0.45,
+    ),
+    BackgroundVisual.sunsetVinyl => GlassStyle(
+      intensity: glassIntensity < 0.45 ? 0.45 : glassIntensity,
+      tint: const Color(0xFFFFF3E2),
+      tintAmount: 0.5,
+      tintStrength: 0.4,
+    ),
+    BackgroundVisual.midnightMono => GlassStyle(
+      intensity: glassIntensity,
+      tint: const Color(0xFF0A0A0C),
+      tintAmount: 0.35,
+      tintStrength: 0.35,
+    ),
+    BackgroundVisual.aurora => GlassStyle(
+      intensity: glassIntensity,
+      tint: const Color(0xFF06231F),
+      tintAmount: 0.35,
+    ),
+    BackgroundVisual.darkOrbital => GlassStyle(
+      intensity: glassIntensity,
+      tint: seed,
+      tintAmount: 0.35,
+    ),
+  };
 
   /// Deep navy glass (1.0.6): bottom player capsule + player
   /// play/pause button — dark blue, not bright royal.
@@ -86,6 +237,24 @@ class AppState extends ChangeNotifier {
   Future<void> init({List<Song>? demoSongs}) async {
     _prefs = await SharedPreferences.getInstance();
     glassIntensity = _prefs!.getDouble('glass') ?? 0.05;
+    appearanceMode =
+        AppearanceMode.values
+            .where((e) => e.name == _prefs!.getString('appearanceMode'))
+            .firstOrNull ??
+        AppearanceMode.dark;
+    lightBackground =
+        lightBackgrounds
+            .where((e) => e.name == _prefs!.getString('lightBackground'))
+            .firstOrNull ??
+        BackgroundVisual.lightGlass;
+    darkBackground =
+        darkBackgrounds
+            .where((e) => e.name == _prefs!.getString('darkBackground'))
+            .firstOrNull ??
+        BackgroundVisual.darkOrbital;
+    perSongTheming = _prefs!.getBool('perSongTheming') ?? true;
+    final fa = _prefs!.getInt('fixedAccent');
+    fixedAccent = fa == null ? null : Color(fa);
     final pillNames = _prefs!.getStringList('pill');
     if (pillNames != null && pillNames.length >= 2) {
       pill = pillNames
@@ -168,6 +337,39 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setAppearanceMode(AppearanceMode m) {
+    appearanceMode = m;
+    _prefs?.setString('appearanceMode', m.name);
+    notifyListeners();
+  }
+
+  void setBackground(BackgroundVisual b) {
+    if (b.isLight) {
+      lightBackground = b;
+      _prefs?.setString('lightBackground', b.name);
+    } else {
+      darkBackground = b;
+      _prefs?.setString('darkBackground', b.name);
+    }
+    notifyListeners();
+  }
+
+  void setPerSongTheming(bool v) {
+    perSongTheming = v;
+    _prefs?.setBool('perSongTheming', v);
+    notifyListeners();
+  }
+
+  void setFixedAccent(Color? c) {
+    fixedAccent = c;
+    if (c == null) {
+      _prefs?.remove('fixedAccent');
+    } else {
+      _prefs?.setInt('fixedAccent', c.toARGB32());
+    }
+    notifyListeners();
+  }
+
   void setPill(List<Section> p) {
     pill = p;
     _prefs?.setStringList('pill', p.map((s) => s.name).toList());
@@ -236,12 +438,19 @@ class AppState extends ChangeNotifier {
 /// Hard circular edges everywhere give the liquid glass definite
 /// curves to bend. No gradients, no ash.
 class OrbitalBackdrop extends StatelessWidget {
-  const OrbitalBackdrop({super.key, required this.seed, this.word = ''});
+  const OrbitalBackdrop({
+    super.key,
+    required this.seed,
+    this.word = '',
+    this.visual = BackgroundVisual.darkOrbital,
+  });
   final Color seed;
   final String word;
+  final BackgroundVisual visual;
 
   @override
   Widget build(BuildContext context) {
+    if (visual != BackgroundVisual.darkOrbital) return _concept();
     final hsl = HSLColor.fromColor(seed);
     Color shift(double hue, double sat, double light) => hsl
         .withHue((hsl.hue + hue) % 360)
@@ -343,7 +552,7 @@ class OrbitalBackdrop extends StatelessWidget {
           disc(shift(32, 0.85, 0.36), 420, r: -170, t: -190),
           disc(shift(-34, 0.82, 0.26), 290, r: -105, t: -125),
           ring(shift(64, 0.85, 0.42), 640, 26, r: -280, t: -300),
-          ring(Colors.white.withValues(alpha: 0.20), 480, 2, r: -200, t: -220),
+          ring(context.fg.withValues(alpha: 0.20), 480, 2, r: -200, t: -220),
           // Lower-left satellite system behind the player capsule.
           disc(shift(52, 0.80, 0.28), 380, l: -190, b: -150),
           ring(shift(-58, 0.85, 0.40), 470, 18, l: -235, b: -195),
@@ -368,7 +577,172 @@ class OrbitalBackdrop extends StatelessWidget {
                   word.toUpperCase(),
                   maxLines: 1,
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.10),
+                    color: context.fg.withValues(alpha: 0.10),
+                    fontSize: 92,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 2,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Greenlit concept backdrops (1.0.7) — same shape language as
+  /// the rendered concepts Maximoff approved.
+  Widget _concept() {
+    Widget disc(
+      Color c,
+      double size, {
+      double? l,
+      double? t,
+      double? r,
+      double? b,
+    }) => Positioned(
+      left: l,
+      top: t,
+      right: r,
+      bottom: b,
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+      ),
+    );
+    Widget ring(
+      Color c,
+      double size,
+      double w, {
+      double? l,
+      double? t,
+      double? r,
+      double? b,
+    }) => Positioned(
+      left: l,
+      top: t,
+      right: r,
+      bottom: b,
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: c, width: w),
+        ),
+      ),
+    );
+    Widget squircle(
+      Color c,
+      double size,
+      double a, {
+      double? l,
+      double? t,
+      double? r,
+      double? b,
+    }) => Positioned(
+      left: l,
+      top: t,
+      right: r,
+      bottom: b,
+      child: Transform.rotate(
+        angle: a,
+        child: Container(
+          width: size,
+          height: size,
+          decoration: ShapeDecoration(
+            color: c,
+            shape: ContinuousRectangleBorder(
+              borderRadius: BorderRadius.circular(size * 0.42),
+            ),
+          ),
+        ),
+      ),
+    );
+    final (base, kids, wordColor) = switch (visual) {
+      BackgroundVisual.lightGlass => (
+        const Color(0xFFEAF0F7),
+        <Widget>[
+          disc(const Color(0xFFBFD9FF), 520, r: -220, t: -240),
+          disc(const Color(0xFFD8F3DC), 400, r: -150, t: -170),
+          disc(const Color(0xFFFFE3EC), 280, r: -90, t: -110),
+          ring(const Color(0xFF9CC4FF), 620, 22, r: -270, t: -290),
+          disc(const Color(0xFFCDB4F6), 360, l: -180, b: -140),
+          squircle(const Color(0xFFFFD6A5), 220, 0.35, l: -80, t: 340),
+          squircle(const Color(0xFFA7E8D8), 170, -0.3, r: 20, b: 300),
+          disc(const Color(0xFF8EC5FC), 90, l: 40, b: 220),
+        ],
+        const Color(0xFF14202E).withValues(alpha: 0.08),
+      ),
+      BackgroundVisual.sunsetVinyl => (
+        const Color(0xFFFFE8D2),
+        <Widget>[
+          disc(const Color(0xFFF97316), 480, r: -200, t: -220),
+          disc(const Color(0xFFDB2777), 360, r: -140, t: -160),
+          disc(const Color(0xFFFBBF24), 240, r: -80, t: -100),
+          ring(const Color(0xFF9A3412), 600, 16, r: -260, t: -280),
+          disc(const Color(0xFF7C2D12), 340, l: -170, b: -130),
+          ring(const Color(0xFFF59E0B), 450, 20, l: -225, b: -185),
+          squircle(const Color(0xFFFDA4AF), 210, 0.3, l: -70, t: 350),
+          squircle(const Color(0xFFFB923C), 160, -0.25, r: 24, b: 310),
+        ],
+        const Color(0xFF2B1408).withValues(alpha: 0.08),
+      ),
+      BackgroundVisual.midnightMono => (
+        const Color(0xFF050506),
+        <Widget>[
+          ring(const Color(0xFF2A2A2E), 560, 34, r: -240, t: -260),
+          ring(const Color(0xFF3D3D42), 420, 18, r: -170, t: -190),
+          disc(const Color(0xFF17171A), 300, r: -110, t: -130),
+          ring(Colors.white24, 640, 2, r: -280, t: -300),
+          disc(const Color(0xFF1C1C20), 380, l: -190, b: -150),
+          ring(const Color(0xFF333338), 470, 14, l: -235, b: -195),
+          squircle(const Color(0xFF141417), 240, 0.35, l: -90, t: 330),
+          disc(Colors.white, 14, l: 60, t: 300),
+          disc(Colors.white54, 8, r: 70, t: 470),
+          disc(Colors.white54, 10, l: 120, b: 260),
+        ],
+        Colors.white.withValues(alpha: 0.08),
+      ),
+      BackgroundVisual.aurora => (
+        const Color(0xFF03141A),
+        <Widget>[
+          squircle(const Color(0xFF0B5C4D), 620, 0.6, l: -260, t: -320),
+          squircle(const Color(0xFF0E7C66), 520, 0.6, l: -180, t: -300),
+          squircle(const Color(0xFF14B8A6), 380, 0.6, l: -90, t: -290),
+          squircle(const Color(0xFF5B21B6), 560, -0.5, r: -300, b: -260),
+          squircle(const Color(0xFF7C3AED), 420, -0.5, r: -220, b: -240),
+          disc(const Color(0xFF0F766E), 180, r: -60, t: 360),
+          disc(Colors.white, 5, l: 70, t: 240),
+          disc(Colors.white54, 4, r: 90, t: 300),
+          disc(Colors.white54, 6, l: 150, b: 330),
+          disc(Colors.white54, 4, r: 60, b: 420),
+        ],
+        Colors.white.withValues(alpha: 0.08),
+      ),
+      BackgroundVisual.darkOrbital => (Colors.black, <Widget>[], Colors.white),
+    };
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 900),
+      curve: Curves.easeInOut,
+      color: base,
+      child: Stack(
+        clipBehavior: Clip.hardEdge,
+        children: [
+          ...kids,
+          if (word.isNotEmpty)
+            Positioned(
+              left: -30,
+              bottom: 150,
+              child: Transform.rotate(
+                angle: -math.pi / 2,
+                alignment: Alignment.bottomLeft,
+                child: Text(
+                  word.toUpperCase(),
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: wordColor,
                     fontSize: 92,
                     fontWeight: FontWeight.w900,
                     letterSpacing: 2,
@@ -391,7 +765,7 @@ class Kicker extends StatelessWidget {
   Widget build(BuildContext context) => Text(
     text.toUpperCase(),
     style: TextStyle(
-      color: color ?? Colors.white.withValues(alpha: 0.65),
+      color: color ?? context.fg.withValues(alpha: 0.65),
       fontSize: 11,
       fontWeight: FontWeight.w800,
       letterSpacing: 2.6,
@@ -437,7 +811,7 @@ class _ArtworkState extends State<Artwork> {
           ? Image.memory(art, fit: BoxFit.cover, gaplessPlayback: true)
           : Icon(
               Icons.music_note_rounded,
-              color: Colors.white.withValues(alpha: 0.9),
+              color: context.fg.withValues(alpha: 0.9),
               size: widget.size * 0.45,
             ),
     );
@@ -529,9 +903,9 @@ class GlassOrb extends StatelessWidget {
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: Colors.white.withValues(alpha: 0.10),
+                        color: context.fg.withValues(alpha: 0.10),
                         border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.35),
+                          color: context.fg.withValues(alpha: 0.35),
                         ),
                       ),
                     ),
@@ -540,7 +914,7 @@ class GlassOrb extends StatelessWidget {
               Icon(
                 icon,
                 size: iconSize,
-                color: active ? scheme.primary : Colors.white,
+                color: active ? scheme.primary : context.fg,
               ),
             ],
           ),
@@ -633,7 +1007,7 @@ class _GlassChipState extends State<GlassChip> {
                       Icon(
                         icon,
                         size: 21,
-                        color: active ? scheme.primary : Colors.white,
+                        color: active ? scheme.primary : context.fg,
                       ),
                     const SizedBox(height: 4),
                     Text(
@@ -641,7 +1015,7 @@ class _GlassChipState extends State<GlassChip> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: active ? scheme.primary : Colors.white,
+                        color: active ? scheme.primary : context.fg,
                         fontSize: 13,
                         fontWeight: FontWeight.w800,
                       ),
@@ -656,14 +1030,14 @@ class _GlassChipState extends State<GlassChip> {
                       Icon(
                         icon,
                         size: 19,
-                        color: active ? scheme.primary : Colors.white,
+                        color: active ? scheme.primary : context.fg,
                       ),
                       const SizedBox(width: 8),
                     ],
                     Text(
                       label,
                       style: TextStyle(
-                        color: active ? scheme.primary : Colors.white,
+                        color: active ? scheme.primary : context.fg,
                         fontSize: 14,
                         fontWeight: FontWeight.w800,
                       ),
@@ -747,7 +1121,7 @@ class GlassSongRow extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w800,
-                          color: playing ? scheme.primary : Colors.white,
+                          color: playing ? scheme.primary : context.fg,
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -756,7 +1130,7 @@ class GlassSongRow extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.62),
+                          color: context.fg.withValues(alpha: 0.62),
                           fontSize: 13,
                         ),
                       ),
@@ -764,7 +1138,7 @@ class GlassSongRow extends StatelessWidget {
                   ),
                 ),
                 if (fav)
-                  const Icon(
+                  Icon(
                     Icons.favorite_rounded,
                     color: Color(0xFFEC4899),
                     size: 18,
@@ -776,7 +1150,7 @@ class GlassSongRow extends StatelessWidget {
                   Text(
                     fmtDuration(song.duration),
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.55),
+                      color: context.fg.withValues(alpha: 0.55),
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
                     ),
@@ -784,10 +1158,7 @@ class GlassSongRow extends StatelessWidget {
                 if (onMore != null)
                   IconButton(
                     visualDensity: VisualDensity.compact,
-                    icon: const Icon(
-                      Icons.more_horiz_rounded,
-                      color: Colors.white70,
-                    ),
+                    icon: Icon(Icons.more_horiz_rounded, color: context.sub),
                     onPressed: onMore,
                   ),
               ],

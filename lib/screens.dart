@@ -40,7 +40,9 @@ const _sheetShape = ContinuousRectangleBorder(
 void songMenu(BuildContext context, AppState state, Song song) {
   showModalBottomSheet(
     context: context,
-    backgroundColor: const Color(0xFF14161D),
+    backgroundColor: state.isLight
+        ? const Color(0xFFF4F7FB)
+        : const Color(0xFF14161D),
     shape: _sheetShape,
     builder: (sheetCtx) => SafeArea(
       child: Column(
@@ -48,13 +50,10 @@ void songMenu(BuildContext context, AppState state, Song song) {
         children: [
           ListTile(
             leading: Artwork(song: song, size: 44),
-            title: Text(
-              song.title,
-              style: const TextStyle(color: Colors.white),
-            ),
+            title: Text(song.title, style: TextStyle(color: context.fg)),
             subtitle: Text(
               '${song.artist} • ${song.album}',
-              style: const TextStyle(color: Colors.white60),
+              style: TextStyle(color: context.sub),
             ),
           ),
           ListTile(
@@ -62,12 +61,9 @@ void songMenu(BuildContext context, AppState state, Song song) {
               state.player.favorites.contains(song.id)
                   ? Icons.favorite_rounded
                   : Icons.favorite_border_rounded,
-              color: Colors.white,
+              color: context.fg,
             ),
-            title: const Text(
-              'Favorite',
-              style: TextStyle(color: Colors.white),
-            ),
+            title: Text('Favorite', style: TextStyle(color: context.fg)),
             onTap: () {
               state.player.toggleFavorite(song.id);
               state.saveFavorites();
@@ -75,48 +71,35 @@ void songMenu(BuildContext context, AppState state, Song song) {
             },
           ),
           ListTile(
-            leading: const Icon(
-              Icons.playlist_add_rounded,
-              color: Colors.white,
-            ),
-            title: const Text(
-              'Add to playlist',
-              style: TextStyle(color: Colors.white),
-            ),
+            leading: Icon(Icons.playlist_add_rounded, color: context.fg),
+            title: Text('Add to playlist', style: TextStyle(color: context.fg)),
             onTap: () {
               Navigator.pop(sheetCtx);
               addToPlaylist(context, state, song);
             },
           ),
           ListTile(
-            leading: const Icon(
-              Icons.info_outline_rounded,
-              color: Colors.white,
-            ),
-            title: const Text(
-              'Song details',
-              style: TextStyle(color: Colors.white),
-            ),
+            leading: Icon(Icons.info_outline_rounded, color: context.fg),
+            title: Text('Song details', style: TextStyle(color: context.fg)),
             onTap: () {
               Navigator.pop(sheetCtx);
               showDialog(
                 context: context,
                 builder: (_) => AlertDialog(
-                  backgroundColor: const Color(0xFF14161D),
+                  backgroundColor: state.isLight
+                      ? const Color(0xFFF4F7FB)
+                      : const Color(0xFF14161D),
                   shape: ContinuousRectangleBorder(
                     borderRadius: BorderRadius.circular(64),
                   ),
-                  title: Text(
-                    song.title,
-                    style: const TextStyle(color: Colors.white),
-                  ),
+                  title: Text(song.title, style: TextStyle(color: context.fg)),
                   content: Text(
                     'Artist: ${song.artist}\nAlbum: ${song.album}\n'
                     'Duration: ${fmtDuration(song.duration)}\n'
                     '${song.genre.isNotEmpty ? 'Genre: ${song.genre}\n' : ''}'
                     '${song.year > 0 ? 'Year: ${song.year}\n' : ''}'
                     'Folder: ${song.folder}',
-                    style: const TextStyle(color: Colors.white70),
+                    style: TextStyle(color: context.sub),
                   ),
                   actions: [
                     TextButton(
@@ -138,7 +121,9 @@ void addToPlaylist(BuildContext context, AppState state, Song song) {
   final controller = TextEditingController();
   showModalBottomSheet(
     context: context,
-    backgroundColor: const Color(0xFF14161D),
+    backgroundColor: state.isLight
+        ? const Color(0xFFF4F7FB)
+        : const Color(0xFF14161D),
     shape: _sheetShape,
     builder: (sheetCtx) => SafeArea(
       child: Padding(
@@ -147,10 +132,10 @@ void addToPlaylist(BuildContext context, AppState state, Song song) {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            Text(
               'Add to playlist',
               style: TextStyle(
-                color: Colors.white,
+                color: context.fg,
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
               ),
@@ -158,14 +143,11 @@ void addToPlaylist(BuildContext context, AppState state, Song song) {
             const SizedBox(height: 12),
             for (final p in state.playlists)
               ListTile(
-                leading: const Icon(Icons.layers_rounded, color: Colors.white),
-                title: Text(
-                  p.name,
-                  style: const TextStyle(color: Colors.white),
-                ),
+                leading: Icon(Icons.layers_rounded, color: context.fg),
+                title: Text(p.name, style: TextStyle(color: context.fg)),
                 subtitle: Text(
                   '${p.songIds.length} songs',
-                  style: const TextStyle(color: Colors.white60),
+                  style: TextStyle(color: context.sub),
                 ),
                 onTap: () {
                   if (!p.songIds.contains(song.id)) p.songIds.add(song.id);
@@ -178,10 +160,10 @@ void addToPlaylist(BuildContext context, AppState state, Song song) {
                 Expanded(
                   child: TextField(
                     controller: controller,
-                    style: const TextStyle(color: Colors.white),
-                    decoration: const InputDecoration(
+                    style: TextStyle(color: context.fg),
+                    decoration: InputDecoration(
                       hintText: 'New playlist name',
-                      hintStyle: TextStyle(color: Colors.white38),
+                      hintStyle: TextStyle(color: context.sub),
                     ),
                   ),
                 ),
@@ -207,7 +189,7 @@ void addToPlaylist(BuildContext context, AppState state, Song song) {
 }
 
 /// Screen heading: kicker + title, with a circle accent.
-Widget orbitTitle(String kicker, String title) {
+Widget orbitTitle(BuildContext context, String kicker, String title) {
   return Padding(
     padding: const EdgeInsets.fromLTRB(20, 18, 8, 4),
     child: Row(
@@ -221,8 +203,8 @@ Widget orbitTitle(String kicker, String title) {
               const SizedBox(height: 4),
               Text(
                 title,
-                style: const TextStyle(
-                  color: Colors.white,
+                style: TextStyle(
+                  color: context.fg,
                   fontSize: 40,
                   height: 1.0,
                   fontWeight: FontWeight.w900,
@@ -237,23 +219,20 @@ Widget orbitTitle(String kicker, String title) {
   );
 }
 
-Widget sectionLabel(String text) => Padding(
+Widget sectionLabel(BuildContext context, String text) => Padding(
   padding: const EdgeInsets.fromLTRB(22, 26, 8, 12),
   child: Row(
     children: [
       Container(
         width: 10,
         height: 10,
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          shape: BoxShape.circle,
-        ),
+        decoration: BoxDecoration(color: context.fg, shape: BoxShape.circle),
       ),
       const SizedBox(width: 10),
       Text(
         text,
-        style: const TextStyle(
-          color: Colors.white,
+        style: TextStyle(
+          color: context.fg,
           fontSize: 21,
           fontWeight: FontWeight.w900,
           letterSpacing: -0.4,
@@ -308,7 +287,7 @@ class _DiscStageState extends State<DiscStage>
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               border: Border.all(
-                color: Colors.white.withValues(alpha: 0.35),
+                color: context.fg.withValues(alpha: 0.35),
                 width: 2,
               ),
             ),
@@ -319,7 +298,7 @@ class _DiscStageState extends State<DiscStage>
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               border: Border.all(
-                color: Colors.white.withValues(alpha: 0.18),
+                color: context.fg.withValues(alpha: 0.18),
                 width: 10,
               ),
             ),
@@ -408,8 +387,8 @@ class HomeScreen extends StatelessWidget {
                   maxLines: 2,
                   textAlign: TextAlign.center,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: context.fg,
                     fontSize: 27,
                     height: 1.1,
                     fontWeight: FontWeight.w900,
@@ -422,7 +401,7 @@ class HomeScreen extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.65),
+                    color: context.fg.withValues(alpha: 0.65),
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
                   ),
@@ -511,7 +490,7 @@ class HomeScreen extends StatelessWidget {
           ),
         ),
         if (albums.isNotEmpty) ...[
-          sectionLabel('Album orbits'),
+          sectionLabel(context, 'Album orbits'),
           SizedBox(
             height: 196,
             child: ListView.builder(
@@ -558,8 +537,8 @@ class HomeScreen extends StatelessWidget {
                                       entry.key,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        color: Colors.white,
+                                      style: TextStyle(
+                                        color: context.fg,
                                         fontWeight: FontWeight.w900,
                                         fontSize: 14,
                                       ),
@@ -567,7 +546,7 @@ class HomeScreen extends StatelessWidget {
                                     Text(
                                       '${entry.value.length} songs',
                                       style: TextStyle(
-                                        color: Colors.white.withValues(
+                                        color: context.fg.withValues(
                                           alpha: 0.7,
                                         ),
                                         fontSize: 12,
@@ -587,7 +566,7 @@ class HomeScreen extends StatelessWidget {
             ),
           ),
         ],
-        sectionLabel('Up next'),
+        sectionLabel(context, 'Up next'),
         for (var i = 0; i < math.min(songs.length, 10); i++)
           GlassSongRow(
             state: state,
@@ -629,7 +608,11 @@ class _MusicScreenState extends State<MusicScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        orbitTitle('${songs.length} tracks • swipe right to favorite', 'Songs'),
+        orbitTitle(
+          context,
+          '${songs.length} tracks • swipe right to favorite',
+          'Songs',
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
           child: GlassSurface(
@@ -637,11 +620,11 @@ class _MusicScreenState extends State<MusicScreen> {
             style: state.glass,
             shadow: false,
             child: TextField(
-              style: const TextStyle(color: Colors.white, fontSize: 16),
-              decoration: const InputDecoration(
+              style: TextStyle(color: context.fg, fontSize: 16),
+              decoration: InputDecoration(
                 hintText: 'Search songs, artists, albums…',
-                hintStyle: TextStyle(color: Colors.white54),
-                prefixIcon: Icon(Icons.search_rounded, color: Colors.white70),
+                hintStyle: TextStyle(color: context.sub),
+                prefixIcon: Icon(Icons.search_rounded, color: context.sub),
                 border: InputBorder.none,
                 contentPadding: EdgeInsets.symmetric(vertical: 17),
               ),
@@ -693,7 +676,7 @@ class _MusicScreenState extends State<MusicScreen> {
                     fav
                         ? Icons.favorite_rounded
                         : Icons.favorite_border_rounded,
-                    color: Colors.white,
+                    color: context.fg,
                     size: 28,
                   ),
                 ),
@@ -752,7 +735,11 @@ class GroupScreen extends StatelessWidget {
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
-          child: orbitTitle('${groups.length} ${_title.toLowerCase()}', _title),
+          child: orbitTitle(
+            context,
+            '${groups.length} ${_title.toLowerCase()}',
+            _title,
+          ),
         ),
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(16, 16, 84, 170),
@@ -795,8 +782,8 @@ class GroupScreen extends StatelessWidget {
                           ),
                           child: Text(
                             '${entry.value.length}',
-                            style: const TextStyle(
-                              color: Colors.white,
+                            style: TextStyle(
+                              color: context.fg,
                               fontWeight: FontWeight.w900,
                               fontSize: 13,
                             ),
@@ -824,8 +811,8 @@ class GroupScreen extends StatelessWidget {
                                 entry.key,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white,
+                                style: TextStyle(
+                                  color: context.fg,
                                   fontSize: 15,
                                   fontWeight: FontWeight.w900,
                                 ),
@@ -837,7 +824,7 @@ class GroupScreen extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.7),
+                                  color: context.fg.withValues(alpha: 0.7),
                                   fontSize: 12,
                                 ),
                               ),
@@ -873,13 +860,17 @@ class SongListScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: GlassBackdrop(
-        captureKey: Object.hash(state.player.seed, title),
+        captureKey: Object.hash(state.background, state.seed, title),
         child: Stack(
           children: [
             // Capture ONLY backdrop shapes (1.0.6) — see glass.dart.
             Positioned.fill(
               child: GlassCaptureArea(
-                child: OrbitalBackdrop(seed: state.player.seed, word: title),
+                child: OrbitalBackdrop(
+                  seed: state.seed,
+                  visual: state.background,
+                  word: title,
+                ),
               ),
             ),
             Positioned.fill(
@@ -902,8 +893,8 @@ class SongListScreen extends StatelessWidget {
                             child: Text(
                               title,
                               textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: Colors.white,
+                              style: TextStyle(
+                                color: context.fg,
                                 fontSize: 34,
                                 height: 1.05,
                                 fontWeight: FontWeight.w900,
@@ -1039,7 +1030,7 @@ class PlaylistsScreen extends StatelessWidget {
                         borderRadius: BorderRadius.circular(48),
                       ),
                     ),
-                    child: Icon(icon, color: Colors.white, size: 30),
+                    child: Icon(icon, color: context.fg, size: 30),
                   ),
                   const SizedBox(width: 16),
                   Expanded(
@@ -1048,8 +1039,8 @@ class PlaylistsScreen extends StatelessWidget {
                       children: [
                         Text(
                           title,
-                          style: const TextStyle(
-                            color: Colors.white,
+                          style: TextStyle(
+                            color: context.fg,
                             fontSize: 19,
                             fontWeight: FontWeight.w900,
                           ),
@@ -1057,7 +1048,7 @@ class PlaylistsScreen extends StatelessWidget {
                         Text(
                           '$count songs',
                           style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.65),
+                            color: context.fg.withValues(alpha: 0.65),
                           ),
                         ),
                       ],
@@ -1065,16 +1056,13 @@ class PlaylistsScreen extends StatelessWidget {
                   ),
                   if (onDelete != null)
                     IconButton(
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.delete_outline_rounded,
-                        color: Colors.white60,
+                        color: context.sub,
                       ),
                       onPressed: onDelete,
                     ),
-                  const Icon(
-                    Icons.arrow_forward_rounded,
-                    color: Colors.white70,
-                  ),
+                  Icon(Icons.arrow_forward_rounded, color: context.sub),
                 ],
               ),
             ),
@@ -1086,7 +1074,7 @@ class PlaylistsScreen extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.only(bottom: 170),
       children: [
-        orbitTitle('Your collections', 'Lists'),
+        orbitTitle(context, 'Your collections', 'Lists'),
         const SizedBox(height: 18),
         glassCard(
           title: 'Most played',
@@ -1184,9 +1172,9 @@ class PlaylistsScreen extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
             child: GlassPanel(
               state: state,
-              child: const Text(
+              child: Text(
                 'No playlists yet. Long-press a song → Add to playlist.',
-                style: TextStyle(color: Colors.white70),
+                style: TextStyle(color: context.sub),
               ),
             ),
           ),
@@ -1216,8 +1204,107 @@ class SettingsScreen extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.only(bottom: 170),
       children: [
-        orbitTitle('Orbital v1.0.6', 'Studio'),
+        orbitTitle(context, 'Orbital v1.0.7', 'Studio'),
         const SizedBox(height: 18),
+
+        panel(
+          'Appearance',
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  for (final m in AppearanceMode.values)
+                    GlassChip(
+                      state: state,
+                      label: m.name[0].toUpperCase() + m.name.substring(1),
+                      active: state.appearanceMode == m,
+                      onTap: () => state.setAppearanceMode(m),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Kicker(state.isLight ? 'Light background' : 'Dark background'),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  for (final b
+                      in (state.isLight ? lightBackgrounds : darkBackgrounds))
+                    GlassChip(
+                      state: state,
+                      label: b.label,
+                      active: state.background == b,
+                      onTap: () => state.setBackground(b),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  'Per-song theming',
+                  style: TextStyle(
+                    color: context.fg,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                subtitle: Text(
+                  'Colours follow each song',
+                  style: TextStyle(color: context.sub),
+                ),
+                value: state.perSongTheming,
+                onChanged: state.setPerSongTheming,
+              ),
+              const SizedBox(height: 4),
+              const Kicker('Accent'),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  GlassChip(
+                    state: state,
+                    label: 'Auto',
+                    active: state.fixedAccent == null,
+                    onTap: () => state.setFixedAccent(null),
+                  ),
+                  for (final c in const [
+                    Color(0xFF7C3AED),
+                    Color(0xFF2563EB),
+                    Color(0xFF0EA5E9),
+                    Color(0xFF14B8A6),
+                    Color(0xFF22C55E),
+                    Color(0xFFF59E0B),
+                    Color(0xFFEA580C),
+                    Color(0xFFEC4899),
+                  ])
+                    GestureDetector(
+                      onTap: () => state.setFixedAccent(c),
+                      child: Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: c,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: state.fixedAccent == c
+                                ? context.fg
+                                : Colors.transparent,
+                            width: 3,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
         panel(
           'Liquid glass',
           Column(
@@ -1237,8 +1324,8 @@ class SettingsScreen extends StatelessWidget {
                     child: Text(
                       '${(state.glassIntensity * 100).round()}% — '
                       '${state.glassIntensity < 0.35 ? 'clear liquid' : 'frosted'}',
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: context.fg,
                         fontSize: 22,
                         fontWeight: FontWeight.w900,
                       ),
@@ -1254,7 +1341,7 @@ class SettingsScreen extends StatelessWidget {
               ),
               Text(
                 'Glass engine: $glassStatus',
-                style: const TextStyle(color: Colors.white54, fontSize: 13),
+                style: TextStyle(color: context.sub, fontSize: 13),
               ),
             ],
           ),
@@ -1268,11 +1355,11 @@ class SettingsScreen extends StatelessWidget {
               ))
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  secondary: Icon(s.icon, color: Colors.white),
+                  secondary: Icon(s.icon, color: context.fg),
                   title: Text(
                     s.label,
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: context.fg,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -1299,7 +1386,7 @@ class SettingsScreen extends StatelessWidget {
             children: [
               Text(
                 '${state.songs.length} songs • 100% offline',
-                style: const TextStyle(color: Colors.white70),
+                style: TextStyle(color: context.sub),
               ),
               const SizedBox(height: 14),
               GlassChip(
@@ -1320,8 +1407,8 @@ class SettingsScreen extends StatelessWidget {
                 state.player.crossfadeSecs == 0
                     ? 'Crossfade off (gapless queue)'
                     : 'Crossfade ${state.player.crossfadeSecs.toStringAsFixed(0)}s',
-                style: const TextStyle(
-                  color: Colors.white,
+                style: TextStyle(
+                  color: context.fg,
                   fontWeight: FontWeight.w800,
                 ),
               ),
@@ -1357,7 +1444,7 @@ class SettingsScreen extends StatelessWidget {
               return Text(
                 '${state.songs.length} songs • $albums albums • $artists artists\n'
                 '$plays plays${top == null ? '' : ' • Top: ${top.title} ($topCount)'}',
-                style: const TextStyle(color: Colors.white70, height: 1.5),
+                style: TextStyle(color: context.sub, height: 1.5),
               );
             },
           ),
@@ -1367,10 +1454,10 @@ class SettingsScreen extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Orbital — liquid glass, letter-synced lyrics, '
                 '100% offline.',
-                style: TextStyle(color: Colors.white60, height: 1.4),
+                style: TextStyle(color: context.sub, height: 1.4),
               ),
               const SizedBox(height: 12),
               InkWell(

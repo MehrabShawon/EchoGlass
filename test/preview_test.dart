@@ -262,4 +262,35 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(state.player.speed, 1.0);
   });
+
+  // 1.0.7 Appearance: every greenlit background renders; light
+  // mode foreground must be dark/readable.
+  for (final bg in BackgroundVisual.values) {
+    testWidgets('preview appearance ${bg.name}', (tester) async {
+      final state = await setup(tester);
+      state.appearanceMode = bg.isLight ? AppearanceMode.light : AppearanceMode.dark;
+      state.setBackground(bg);
+      await tester.pumpWidget(RepaintBoundary(key: const ValueKey('preview-root'),
+        child: EchoGlassApp(state: state, initialSection: Section.settings)));
+      await snap(tester, 'appearance-${bg.name}');
+      expect(state.background, bg);
+      expect(state.tokens.brightness, bg.isLight ? Brightness.light : Brightness.dark);
+    });
+  }
+  testWidgets('appearance picker filtered by mode', (tester) async {
+    final state = await setup(tester);
+    state.appearanceMode = AppearanceMode.light;
+    await tester.pumpWidget(RepaintBoundary(key: const ValueKey('preview-root'),
+      child: EchoGlassApp(state: state, initialSection: Section.settings)));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('Light Glass'), findsWidgets);
+    expect(find.text('Sunset Vinyl'), findsWidgets);
+    expect(find.text('Aurora'), findsNothing);
+    state.setAppearanceMode(AppearanceMode.dark);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('Aurora'), findsWidgets);
+    expect(find.text('Light Glass'), findsNothing);
+    await snap(tester, 'appearance-picker-dark');
+    await tester.pump(const Duration(milliseconds: 2600));
+  });
 }
