@@ -57,7 +57,7 @@ jobs:
           "$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk | grep -E 'Signer.*certificate' || true
       - name: Rename APK
         if: inputs.release_tag != ''
-        run: cp build/app/outputs/flutter-apk/app-release.apk "echoglass-${{ inputs.release_tag }}-arm64-release.apk"
+        run: cp build/app/outputs/flutter-apk/app-release.apk "orbital-${{ inputs.release_tag }}-arm64-release.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: echoglass-arm64-release-apk
@@ -68,11 +68,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${{ inputs.release_tag }}"
-          FILE="echoglass-${TAG}-arm64-release.apk"
-          NOTES="Material 3 / Material You theming (wallpaper dynamic color, palette selection, or song artwork), real liquid glass (backdrop blur, specular rim), fixed gradient removed. Arm64-only optimized release build, signed with EchoGlass's permanent release key. If you installed an earlier build, uninstall it once before installing this one; future updates will install cleanly on top."
+          FILE="orbital-${TAG}-arm64-release.apk"
+          NOTES=$'Liquid Glass throughout the UI.\nLetter-synced lyrics.\nPer-song theming.\n100% offline music player.'
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" "$FILE" --clobber
-            gh release edit "$TAG" --title "EchoGlass $TAG" --notes "$NOTES"
+            gh release edit "$TAG" --title "Orbital $TAG" --notes "$NOTES"
           else
-            gh release create "$TAG" "$FILE" --target "${{ github.ref_name }}" --title "EchoGlass $TAG" --notes "$NOTES"
+            gh release create "$TAG" "$FILE" --target "${{ github.ref_name }}" --title "Orbital $TAG" --notes "$NOTES"
           fi
