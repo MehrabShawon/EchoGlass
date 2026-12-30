@@ -1,49 +1,28 @@
 # Orbital
 
-Offline music player (formerly EchoGlass, renamed Orbital
-2026-12-30) rebuilt from scratch around one thing: **proper
-liquid glass**.
+A 100% offline music player built around **liquid glass** — real
+refraction, dispersion and rim light on every surface, themed by
+each song's artwork.
 
-## Liquid glass
+## Highlights
 
-The glass optics are a faithful translation of the Morphe liquid-glass
-shader (MorpheApp/morphe-patches, GPL-3.0) from Android AGSL to
-Flutter GLSL — same SDF geometry, Snell refraction (IOR ~1.5),
-Cauchy per-channel dispersion, Schlick Fresnel, gloss, adaptive dark
-tint, selected-tab white zoom lens, and parameter values (blur 0,
-refraction shift ~19dp, bevel band min(44% height, 30.8dp),
-dispersion, vibrance 124%).
+- **Liquid Glass everywhere** — navigation, player, sheets and
+  controls bend the colours behind them
+- **Letter-synced lyrics** — karaoke fill letter by letter, embedded
+  and `.lrc` lyrics, tap a word to jump there
+- **Per-song theming** — the whole app morphs to each track's colours
+- **Your library, offline** — songs, albums, artists, playlists,
+  favorites, folders and genres from your device. No account, no
+  streaming, no tracking
+- Speed & pitch sliders, sleep timer, crossfade, smart playlists,
+  resume playback, M3U import/export
 
-Like Morphe, the shader samples a recorded backdrop: we capture the
-content behind each glass surface (region + margin) and refract that
-image in a regular fragment shader. This runs on every Android
-GPU/renderer — unlike `ImageFilter.shader` backdrop filters, which
-silently did not run on the target device in v1.x and left a
-transparent pill.
+## Download
 
-Glass proof: `test/glass_proof_test.dart` renders the real shader
-over marker bars and measures rim displacement in pixels
-(left 9.7px, right 3.7px, interior 0.2px at proof time).
+Get the latest APK from
+[Releases](https://github.com/MehrabShawon/Orbital/releases).
 
-## Features
+---
 
-- 100% offline library from MediaStore (songs/albums/artists)
-- Playback with queue, shuffle, repeat, speed, background audio +
-  media notification (just_audio + audio_service)
-- **Per-song theme**: artwork colour morphs the whole app —
-  background shapes, surfaces, glass tint — with animated transitions
-- One liquid-glass navigation pill (customizable sections,
-  long-press to edit), floating now-playing glass circle
-- Search + sorting, playlists, favorites, letter-synced karaoke lyrics (sidecar `.lrc`, embedded ID3 USLT, editor + per-song timing offset)
-- Glass intensity 5% clear liquid → 100% frosted
-
-Package `com.shawon.echoglass`, signed arm64 releases via GitHub
-Actions with the permanent signing key (updates install over EchoGlass v1.x/v2.x).
-
-Version scheme (Maximoff, 2026-12-30): Orbital starts at 1.0.0, then 1.0.1, 1.0.2, … incrementing the last number each release (versionCode keeps increasing for install-over).
-
-Current release: **1.0.3** — frosted glass queue/sleep/speed sheets
-with speed & pitch sliders, smoother lyrics transition, time boxes
-outside the waveform, calmer transport + slim action dock, and a
-rail that always floats over full-width content. Next release is
-1.0.4.
+Liquid-glass shader adapted from
+[Morphe](https://github.com/MorpheApp/morphe-patches) (GPL-3.0).
