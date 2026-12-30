@@ -1121,7 +1121,7 @@ class SettingsScreen extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.only(bottom: 170),
       children: [
-        orbitTitle('EchoGlass v2.1.0', 'Studio'),
+        orbitTitle('Orbital v2.1.1', 'Studio'),
         const SizedBox(height: 18),
         panel(
           'Liquid glass',

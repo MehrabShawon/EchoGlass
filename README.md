@@ -1,7 +1,8 @@
-# EchoGlass v2
+# Orbital
 
-Offline music player rebuilt from scratch (2026-12-30) around one
-thing: **proper liquid glass**.
+Offline music player (formerly EchoGlass, renamed Orbital
+2026-12-30) rebuilt from scratch around one thing: **proper
+liquid glass**.
 
 ## Liquid glass
 
@@ -37,4 +38,4 @@ over marker bars and measures rim displacement in pixels
 - Glass intensity 5% clear liquid → 100% frosted
 
 Package `com.shawon.echoglass`, signed arm64 releases via GitHub
-Actions with the permanent EchoGlass key (updates install over v1.x).
+Actions with the permanent signing key (updates install over EchoGlass v1.x/v2.x).

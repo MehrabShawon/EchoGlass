@@ -1,7 +1,7 @@
 name: echoglass
-description: "EchoGlass v2 — offline music player built around liquid glass."
+description: "Orbital — offline music player built around liquid glass."
 publish_to: 'none'
-version: 2.1.0+23
+version: 2.1.1+24
 
 environment:
   sdk: ^3.14.3

@@ -16,7 +16,7 @@ Future<void> main() async {
     builder: () => EchoAudioHandler(player),
     config: const AudioServiceConfig(
       androidNotificationChannelId: 'com.shawon.echoglass.playback',
-      androidNotificationChannelName: 'EchoGlass playback',
+      androidNotificationChannelName: 'Orbital playback',
       androidNotificationOngoing: true,
     ),
   );
@@ -51,7 +51,7 @@ class EchoGlassApp extends StatelessWidget {
               brightness: Brightness.dark,
             );
             return MaterialApp(
-              title: 'EchoGlass',
+              title: 'Orbital',
               debugShowCheckedModeBanner: false,
               theme: ThemeData(
                 useMaterial3: true,
@@ -125,7 +125,7 @@ class _ShellState extends State<Shell> {
                     Positioned.fill(
                       child: OrbitalBackdrop(
                         seed: state.player.seed,
-                        word: current?.artist ?? 'EchoGlass',
+                        word: current?.artist ?? 'Orbital',
                       ),
                     ),
                     SafeArea(
@@ -192,7 +192,7 @@ class _ShellState extends State<Shell> {
                               ),
                               const SizedBox(width: 10),
                               const Text(
-                                'EchoGlass',
+                                'Orbital',
                                 style: TextStyle(
                                   color: Colors.white,
                                   fontSize: 18,
@@ -271,7 +271,7 @@ class _ShellState extends State<Shell> {
             ),
             const SizedBox(height: 18),
             const Text(
-              'EchoGlass needs your music',
+              'Orbital needs your music',
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: Colors.white,
