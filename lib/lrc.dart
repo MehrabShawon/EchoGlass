@@ -22,6 +22,38 @@ class LyricWord {
   }
 }
 
+/// Fraction of a letter's own time slice that has elapsed at [pos],
+/// 0 before it starts singing, 1 once it is fully sung. Continuous, so
+/// a fill sweep driven by it never steps.
+double letterFillFraction(Duration pos, Duration start, Duration end) {
+  final span = (end - start).inMicroseconds;
+  if (span <= 0) return pos >= end ? 1 : 0;
+  final f = (pos - start).inMicroseconds / span;
+  return f < 0 ? 0 : (f > 1 ? 1 : f);
+}
+
+/// How "lit" a letter is at [pos], 0..1, eased with smoothstep over a
+/// window that starts a little before the letter's slice and ends a
+/// little after it. Neighbouring letters therefore overlap mid-fade and
+/// the highlight flows across the word like a wave instead of snapping
+/// letter to letter (Maximoff 1.0.2: "smooth like butter").
+double letterActivation(Duration pos, Duration start, Duration end) {
+  final spanUs = (end - start).inMicroseconds;
+  if (spanUs <= 0) return pos >= end ? 1 : 0;
+  // Lead/trail scale with the letter's pace, clamped so very fast
+  // letters still melt into each other and slow ones don't pre-light
+  // half the word.
+  var shoulderUs = (spanUs * 0.75).round();
+  const minShoulderUs = 45000; // 45ms
+  const maxShoulderUs = 110000; // 110ms
+  if (shoulderUs < minShoulderUs) shoulderUs = minShoulderUs;
+  if (shoulderUs > maxShoulderUs) shoulderUs = maxShoulderUs;
+  final t =
+      ((pos - start).inMicroseconds + shoulderUs) / (spanUs + 2 * shoulderUs);
+  final c = t < 0 ? 0.0 : (t > 1 ? 1.0 : t);
+  return c * c * (3 - 2 * c); // smoothstep: zero slope at both ends
+}
+
 class LyricLine {
   final Duration start;
   final Duration end;

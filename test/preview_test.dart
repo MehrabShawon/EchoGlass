@@ -47,6 +47,12 @@ List<Song> demoSongs() {
 Future<void> snap(WidgetTester tester, String name) async {
   await tester.pump(const Duration(milliseconds: 600));
   await tester.pump(const Duration(milliseconds: 600));
+  // A backdrop-capture batch paint-hides glass inside a post-frame
+  // callback and restores it; one more frame presents the restored
+  // glass before the snapshot (static screens otherwise capture the
+  // hidden state).
+  await tester.pump(const Duration(milliseconds: 80));
+  await tester.pump(const Duration(milliseconds: 80));
   final boundary = tester.renderObject<RenderRepaintBoundary>(
       find.byKey(const ValueKey('preview-root')));
   final image = boundary.toImageSync(pixelRatio: 1.6);
@@ -97,6 +103,17 @@ void main() {
       await snap(tester, name);
     });
   }
+
+  testWidgets('preview home rail collapsed', (tester) async {
+    final state = await setup(tester);
+    await tester.pumpWidget(RepaintBoundary(
+      key: const ValueKey('preview-root'),
+      child: EchoGlassApp(state: state),
+    ));
+    // Idle: rail morphs to a single glass button, content full width.
+    await tester.pump(const Duration(seconds: 7));
+    await snap(tester, 'home-rail-collapsed');
+  });
 
   testWidgets('preview player', (tester) async {
     final state = await setup(tester);

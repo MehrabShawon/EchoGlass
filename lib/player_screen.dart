@@ -1,4 +1,8 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:just_audio/just_audio.dart';
 
 import 'app.dart';
@@ -16,7 +20,8 @@ class PlayerScreen extends StatefulWidget {
   State<PlayerScreen> createState() => _PlayerScreenState();
 }
 
-class _PlayerScreenState extends State<PlayerScreen> {
+class _PlayerScreenState extends State<PlayerScreen>
+    with SingleTickerProviderStateMixin {
   bool showLyrics = false;
   Lyrics? lyrics;
   String? rawLyricsText;
@@ -27,10 +32,138 @@ class _PlayerScreenState extends State<PlayerScreen> {
   int _lastLine = -999;
   bool _userScrolling = false;
 
+  // Butter-smooth karaoke clock (Maximoff 1.0.2). The player's position
+  // stream only ticks every ~50-100ms, which made letters snap. Instead
+  // a frame-rate ticker interpolates from an anchor (last known real
+  // position + monotonic clock + speed); stream samples gently blend
+  // the anchor back to truth so corrections never jump. Only the
+  // current lyric line listens, so the rest of the UI (and the glass
+  // backdrop capture) is not rebuilt per frame.
+  late final Ticker _lyricTicker;
+  final ValueNotifier<Duration> _smoothPos = ValueNotifier(Duration.zero);
+  final Stopwatch _anchorClock = Stopwatch()..start();
+  Duration _anchorPos = Duration.zero;
+  int _anchorAtUs = 0;
+  double _anchorSpeed = 1;
+  bool _anchorPlaying = false;
+  int _listLine = -999;
+  final List<StreamSubscription<dynamic>> _clockSubs = [];
+
   AppState get state => widget.state;
+  AudioPlayer get _audio => state.player.player;
+
+  @override
+  void initState() {
+    super.initState();
+    _lyricTicker = createTicker((_) {
+      _smoothPos.value = _predictedPos();
+      _checkLineChange();
+    });
+    _anchorPos = _audio.position;
+    _anchorSpeed = _audio.speed;
+    _anchorPlaying = _audio.playing;
+    _smoothPos.value = _anchorPos;
+    _clockSubs.add(
+      _audio
+          .createPositionStream(minPeriod: const Duration(milliseconds: 100))
+          .listen(_onPositionSample),
+    );
+    _clockSubs.add(
+      _audio.playingStream.listen((playing) {
+        _reanchor(_audio.position, playing: playing);
+        _smoothPos.value = _anchorPos;
+        _syncLyricTicker();
+        _checkLineChange();
+      }),
+    );
+    _clockSubs.add(
+      _audio.speedStream.listen((speed) {
+        _reanchor(_predictedPos(), speed: speed);
+      }),
+    );
+    _clockSubs.add(
+      _audio.positionDiscontinuityStream.listen((_) {
+        // Seek / track change: snap, the user asked for the jump.
+        _reanchor(_audio.position);
+        _smoothPos.value = _anchorPos;
+        _checkLineChange();
+      }),
+    );
+  }
+
+  Duration _predictedPos() {
+    if (!_anchorPlaying) return _anchorPos;
+    final elapsedUs = _anchorClock.elapsedMicroseconds - _anchorAtUs;
+    return _anchorPos +
+        Duration(microseconds: (elapsedUs * _anchorSpeed).round());
+  }
+
+  void _reanchor(Duration pos, {bool? playing, double? speed}) {
+    _anchorPos = pos;
+    _anchorAtUs = _anchorClock.elapsedMicroseconds;
+    if (playing != null) _anchorPlaying = playing;
+    if (speed != null) _anchorSpeed = speed;
+  }
+
+  void _onPositionSample(Duration reported) {
+    if (!_anchorPlaying) {
+      _reanchor(reported);
+      _smoothPos.value = reported;
+      return;
+    }
+    final predicted = _predictedPos();
+    final drift = reported - predicted;
+    if (drift.abs() > const Duration(milliseconds: 250)) {
+      _reanchor(reported);
+    } else if (drift != Duration.zero) {
+      // Blend 35% of the drift per sample: inaudible, invisible, and
+      // the interpolated clock converges on the real position.
+      _reanchor(
+        predicted +
+            Duration(microseconds: (drift.inMicroseconds * 0.35).round()),
+      );
+    }
+  }
+
+  void _syncLyricTicker() {
+    final shouldRun = showLyrics && _audio.playing;
+    if (shouldRun && !_lyricTicker.isActive) {
+      _reanchor(_audio.position, playing: true, speed: _audio.speed);
+      _lyricTicker.start();
+    } else if (!shouldRun && _lyricTicker.isActive) {
+      _lyricTicker.stop();
+      _smoothPos.value = _predictedPos();
+    }
+  }
+
+  /// Rebuild the line list only when the current line actually changes;
+  /// per-frame letter motion is confined to that line's listener.
+  void _checkLineChange() {
+    final lrc = lyrics;
+    final song = state.player.current;
+    if (!mounted || lrc == null || !lrc.synced || song == null) return;
+    final pos =
+        _smoothPos.value + Duration(milliseconds: state.lyricsOffsetMs(song));
+    final current = lrc.lineIndexAt(pos);
+    if (current != _listLine) {
+      _listLine = current;
+      if (current != _lastLine) {
+        _lastLine = current;
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => _centerLine(current),
+        );
+      }
+      setState(() {});
+    }
+  }
 
   @override
   void dispose() {
+    _lyricTicker.dispose();
+    for (final sub in _clockSubs) {
+      sub.cancel();
+    }
+    _smoothPos.dispose();
     _lyricsScroll.dispose();
     super.dispose();
   }
@@ -40,6 +173,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (!force && lyricsFor == song.id) return;
     lyricsFor = song.id;
     _lastLine = -999;
+    _listLine = -999;
     _lineKeys.clear();
     lyrics = null;
     rawLyricsText = null;
@@ -528,9 +662,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                           label: 'Lyrics',
                                           icon: Icons.lyrics_rounded,
                                           active: showLyrics,
-                                          onTap: () => setState(
-                                            () => showLyrics = !showLyrics,
-                                          ),
+                                          onTap: () {
+                                            setState(
+                                              () => showLyrics = !showLyrics,
+                                            );
+                                            _syncLyricTicker();
+                                            _checkLineChange();
+                                          },
                                         ),
                                       ),
                                       const SizedBox(width: 10),
@@ -676,9 +814,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   /// Letter-synced karaoke inside the glass panel, ported from
-  /// EchoGlass: driven by the player's position stream (50ms), active
-  /// line auto-centres (pauses while the user scrolls, resumes after
-  /// 3s), tap any letter/word/line to seek there.
+  /// EchoGlass: driven by the frame-rate interpolated clock above
+  /// (smooth like butter, no 50ms stepping), active line auto-centres
+  /// (pauses while the user scrolls, resumes after 3s), tap any
+  /// letter/word/line to seek there.
   Widget _lyricsView(Song song) {
     if (lyricsLoading) {
       return const Center(child: CircularProgressIndicator());
@@ -746,53 +885,41 @@ class _PlayerScreenState extends State<PlayerScreen> {
       );
     }
     final accent = Theme.of(context).colorScheme.primary;
-    return StreamBuilder<Duration>(
-      stream: state.player.player.createPositionStream(
-        minPeriod: const Duration(milliseconds: 50),
-      ),
-      builder: (context, snap) {
-        final pos =
-            (snap.data ?? state.player.player.position) +
-            Duration(milliseconds: state.lyricsOffsetMs(song));
-        final current = lrc.lineIndexAt(pos);
-        if (current != _lastLine) {
-          _lastLine = current;
-          WidgetsBinding.instance.addPostFrameCallback(
-            (_) => _centerLine(current),
-          );
+    final offset = Duration(milliseconds: state.lyricsOffsetMs(song));
+    final current = lrc.lineIndexAt(_smoothPos.value + offset);
+    return NotificationListener<ScrollNotification>(
+      onNotification: (n) {
+        if (n is ScrollStartNotification && n.dragDetails != null) {
+          _userScrolling = true;
         }
-        return NotificationListener<ScrollNotification>(
-          onNotification: (n) {
-            if (n is ScrollStartNotification && n.dragDetails != null) {
-              _userScrolling = true;
-            }
-            if (n is ScrollEndNotification) {
-              Future<void>.delayed(const Duration(seconds: 3), () {
-                _userScrolling = false;
-                if (mounted) _centerLine(_lastLine);
-              });
-            }
-            return false;
-          },
-          child: ListView.builder(
-            controller: _lyricsScroll,
-            padding: const EdgeInsets.fromLTRB(6, 120, 6, 140),
-            itemCount: lrc.lines.length,
-            itemBuilder: (context, i) {
-              final key = _lineKeys.putIfAbsent(i, () => GlobalKey());
-              return _LyricLineView(
-                key: key,
-                line: lrc.lines[i],
-                position: pos,
-                distance: (i - current).abs(),
-                isCurrent: i == current,
-                accent: accent,
-                onSeek: (t) => _seekLyric(song, t),
-              );
-            },
-          ),
-        );
+        if (n is ScrollEndNotification) {
+          Future<void>.delayed(const Duration(seconds: 3), () {
+            _userScrolling = false;
+            if (mounted) _centerLine(_lastLine);
+          });
+        }
+        return false;
       },
+      child: ListView.builder(
+        controller: _lyricsScroll,
+        padding: const EdgeInsets.fromLTRB(6, 120, 6, 140),
+        itemCount: lrc.lines.length,
+        itemBuilder: (context, i) {
+          final key = _lineKeys.putIfAbsent(i, () => GlobalKey());
+          return _LyricLineView(
+            key: key,
+            line: lrc.lines[i],
+            distance: (i - current).abs(),
+            isCurrent: i == current,
+            accent: accent,
+            onSeek: (t) => _seekLyric(song, t),
+            // Only the singing line listens per frame; the rest are
+            // static, so glass backdrop capture stays untouched.
+            positionListenable: i == current ? _smoothPos : null,
+            positionOffset: offset,
+          );
+        },
+      ),
     );
   }
 
@@ -954,63 +1081,77 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
 class _LyricLineView extends StatelessWidget {
   final LyricLine line;
-  final Duration position;
   final int distance;
   final bool isCurrent;
   final Color accent;
   final ValueChanged<Duration> onSeek;
 
+  /// Frame-rate position, set only for the singing line.
+  final ValueNotifier<Duration>? positionListenable;
+  final Duration positionOffset;
+
   const _LyricLineView({
     super.key,
     required this.line,
-    required this.position,
     required this.distance,
     required this.isCurrent,
     required this.accent,
     required this.onSeek,
+    this.positionListenable,
+    this.positionOffset = Duration.zero,
   });
+
+  Widget _words(Duration position) {
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 8,
+      runSpacing: 2,
+      children: [
+        if (line.words.isEmpty)
+          Text(
+            '♪',
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.8),
+              fontSize: 26,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        for (final word in line.words)
+          _WordView(
+            word: word,
+            position: position,
+            active: isCurrent,
+            accent: accent,
+            onSeek: onSeek,
+          ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final scale = isCurrent ? 1.0 : (distance == 1 ? 0.84 : 0.74);
     final opacity = isCurrent ? 1.0 : (distance == 1 ? 0.66 : 0.48);
+    final listenable = positionListenable;
     return GestureDetector(
       onTap: () => onSeek(line.start),
       child: AnimatedOpacity(
-        duration: const Duration(milliseconds: 420),
+        duration: const Duration(milliseconds: 500),
         curve: Curves.easeOutCubic,
         opacity: opacity,
         child: AnimatedScale(
-          duration: const Duration(milliseconds: 460),
-          curve: Curves.easeOutBack,
+          duration: const Duration(milliseconds: 550),
+          curve: Curves.easeOutCubic,
           scale: scale,
           alignment: Alignment.center,
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 11),
-            child: Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 8,
-              runSpacing: 2,
-              children: [
-                if (line.words.isEmpty)
-                  Text(
-                    '♪',
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.8),
-                      fontSize: 26,
-                      fontWeight: FontWeight.w900,
-                    ),
+            child: listenable == null
+                ? _words(Duration.zero)
+                : ValueListenableBuilder<Duration>(
+                    valueListenable: listenable,
+                    builder: (context, pos, _) => _words(pos + positionOffset),
                   ),
-                for (final word in line.words)
-                  _WordView(
-                    word: word,
-                    position: position,
-                    active: isCurrent,
-                    accent: accent,
-                    onSeek: onSeek,
-                  ),
-              ],
-            ),
           ),
         ),
       ),
@@ -1018,8 +1159,9 @@ class _LyricLineView extends StatelessWidget {
   }
 }
 
-/// One word, letter by letter: each letter lights up exactly when its
-/// slice of time arrives. Tap a letter = instant seek there.
+/// One word, letter by letter: a continuous highlight wave flows
+/// across the letters — fill sweep, colour, glow, scale and lift all
+/// interpolate per frame, nothing snaps. Tap a letter = seek there.
 class _WordView extends StatelessWidget {
   final LyricWord word;
   final Duration position;
@@ -1050,10 +1192,6 @@ class _WordView extends StatelessWidget {
   }
 
   Widget _letter(int i) {
-    final start = word.letterStart(i);
-    final end = word.letterEnd(i);
-    final singing = position > start && position < end;
-    final sung = position >= end;
     const base = TextStyle(
       fontSize: 29,
       height: 1.12,
@@ -1066,23 +1204,54 @@ class _WordView extends StatelessWidget {
         style: base.copyWith(color: Colors.white.withValues(alpha: 0.95)),
       );
     }
-    if (!sung && !singing) {
-      return Text(
-        word.text[i],
-        style: base.copyWith(color: Colors.white.withValues(alpha: 0.55)),
+    final start = word.letterStart(i);
+    final end = word.letterEnd(i);
+    // a: eased wave activation (overlaps neighbours); f: raw fill
+    // fraction inside this letter's own slice. Both continuous in
+    // position, and position now moves every frame — butter.
+    final a = letterActivation(position, start, end);
+    final f = letterFillFraction(position, start, end);
+    // Bell peaking mid-letter: drives the pop so scale/lift/glow rise
+    // and settle smoothly instead of snapping on and off.
+    final bell = math.sin(math.pi * a.clamp(0.0, 1.0));
+    final dim = base.copyWith(
+      color: Colors.white.withValues(alpha: 0.55 + 0.25 * a),
+    );
+    final bright = base.copyWith(
+      color: Colors.white,
+      shadows: [
+        Shadow(
+          color: accent.withValues(alpha: 0.30 * a + 0.55 * bell),
+          blurRadius: 4 + 6 * a + 14 * bell,
+        ),
+      ],
+    );
+    final Widget glyph;
+    if (f <= 0.02) {
+      glyph = Text(word.text[i], style: dim);
+    } else if (f >= 0.98) {
+      glyph = Text(word.text[i], style: bright);
+    } else {
+      // Fill sweep: bright copy clipped to the sung fraction of the
+      // letter's width, over the dim copy.
+      glyph = Stack(
+        children: [
+          Text(word.text[i], style: dim),
+          Positioned.fill(
+            child: ClipRect(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                widthFactor: f,
+                child: Text(word.text[i], style: bright),
+              ),
+            ),
+          ),
+        ],
       );
     }
-    return Transform.scale(
-      scale: singing ? 1.14 : 1.0,
-      child: Text(
-        word.text[i],
-        style: base.copyWith(
-          color: Colors.white,
-          shadows: [
-            Shadow(color: accent.withValues(alpha: 0.85), blurRadius: 16),
-          ],
-        ),
-      ),
+    return Transform.translate(
+      offset: Offset(0, -2.4 * bell),
+      child: Transform.scale(scale: 1 + 0.12 * bell, child: glyph),
     );
   }
 }

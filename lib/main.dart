@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:ui' show lerpDouble;
+
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -93,7 +96,66 @@ class Shell extends StatefulWidget {
 class _ShellState extends State<Shell> {
   late Section section = widget.initialSection;
 
+  // Adaptive rail (Maximoff 1.0.2): the rail + its reserved padding
+  // ate 10-20% of the screen. Now it morphs down to a single glass
+  // button on scroll / idle and content takes the full width; tap the
+  // button (or stop scrolling for a beat) and it expands back. Studio
+  // stays in the header regardless.
+  bool _railExpanded = true;
+  Timer? _railIdleTimer;
+  Timer? _railReturnTimer;
+
   AppState get state => widget.state;
+
+  @override
+  void initState() {
+    super.initState();
+    _armRailIdleCollapse();
+  }
+
+  @override
+  void dispose() {
+    _railIdleTimer?.cancel();
+    _railReturnTimer?.cancel();
+    super.dispose();
+  }
+
+  void _armRailIdleCollapse() {
+    _railIdleTimer?.cancel();
+    _railIdleTimer = Timer(const Duration(seconds: 6), () {
+      if (mounted && _railExpanded) {
+        setState(() => _railExpanded = false);
+      }
+    });
+  }
+
+  void _expandRail() {
+    _railReturnTimer?.cancel();
+    if (!_railExpanded) setState(() => _railExpanded = true);
+    _armRailIdleCollapse();
+  }
+
+  void _collapseRail() {
+    _railIdleTimer?.cancel();
+    if (_railExpanded) setState(() => _railExpanded = false);
+  }
+
+  bool _onContentScroll(ScrollNotification n) {
+    if (n is ScrollUpdateNotification &&
+        n.dragDetails != null &&
+        (n.scrollDelta ?? 0).abs() > 2) {
+      _railReturnTimer?.cancel();
+      _collapseRail();
+    } else if (n is ScrollEndNotification && !_railExpanded) {
+      // Idle after scrolling: rail glides back, then rests as a
+      // button again if untouched (see _armRailIdleCollapse).
+      _railReturnTimer?.cancel();
+      _railReturnTimer = Timer(const Duration(milliseconds: 2800), () {
+        if (mounted) _expandRail();
+      });
+    }
+    return false;
+  }
 
   Widget _screen(Section s) => switch (s) {
     Section.home => HomeScreen(state: state),
@@ -107,6 +169,7 @@ class _ShellState extends State<Shell> {
   };
 
   void _select(Section s) {
+    _armRailIdleCollapse();
     if (s == section) return;
     HapticFeedback.selectionClick();
     setState(() => section = s);
@@ -137,33 +200,42 @@ class _ShellState extends State<Shell> {
                     ),
                     SafeArea(
                       bottom: false,
-                      child: Padding(
-                        // Leave the right edge clear for the glass rail.
-                        padding: const EdgeInsets.only(right: 78, top: 74),
-                        child: state.loading
-                            ? const Center(child: CircularProgressIndicator())
-                            : !state.permission
-                            ? _permission()
-                            : AnimatedSwitcher(
-                                duration: const Duration(milliseconds: 420),
-                                switchInCurve: Curves.easeOutCubic,
-                                switchOutCurve: Curves.easeInCubic,
-                                transitionBuilder: (child, anim) =>
-                                    FadeTransition(
-                                      opacity: anim,
-                                      child: SlideTransition(
-                                        position: Tween(
-                                          begin: const Offset(0, 0.04),
-                                          end: Offset.zero,
-                                        ).animate(anim),
-                                        child: child,
+                      child: AnimatedPadding(
+                        // Full width when the rail rests as a button;
+                        // right edge clears only while it is expanded.
+                        duration: const Duration(milliseconds: 520),
+                        curve: Curves.easeOutCubic,
+                        padding: EdgeInsets.only(
+                          right: _railExpanded ? 78 : 14,
+                          top: 74,
+                        ),
+                        child: NotificationListener<ScrollNotification>(
+                          onNotification: _onContentScroll,
+                          child: state.loading
+                              ? const Center(child: CircularProgressIndicator())
+                              : !state.permission
+                              ? _permission()
+                              : AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 420),
+                                  switchInCurve: Curves.easeOutCubic,
+                                  switchOutCurve: Curves.easeInCubic,
+                                  transitionBuilder: (child, anim) =>
+                                      FadeTransition(
+                                        opacity: anim,
+                                        child: SlideTransition(
+                                          position: Tween(
+                                            begin: const Offset(0, 0.04),
+                                            end: Offset.zero,
+                                          ).animate(anim),
+                                          child: child,
+                                        ),
                                       ),
-                                    ),
-                                child: KeyedSubtree(
-                                  key: ValueKey(section),
-                                  child: _screen(section),
+                                  child: KeyedSubtree(
+                                    key: ValueKey(section),
+                                    child: _screen(section),
+                                  ),
                                 ),
-                              ),
+                        ),
                       ),
                     ),
                   ],
@@ -255,7 +327,9 @@ class _ShellState extends State<Shell> {
                 child: _GlassRail(
                   state: state,
                   section: section,
+                  expanded: _railExpanded,
                   onSelect: _select,
+                  onExpand: _expandRail,
                 ),
               ),
             ),
@@ -320,15 +394,21 @@ class _ShellState extends State<Shell> {
 /// The rail: one tall liquid-glass capsule, icons stacked, the shader's
 /// zoom lens gliding vertically to the selected section. Drag along it
 /// to scrub through sections; long-press opens Studio (settings).
+/// Adaptive (1.0.2): morphs down to a single glass button showing the
+/// current section when collapsed (scroll/idle), tap expands it back.
 class _GlassRail extends StatelessWidget {
   const _GlassRail({
     required this.state,
     required this.section,
+    required this.expanded,
     required this.onSelect,
+    required this.onExpand,
   });
   final AppState state;
   final Section section;
+  final bool expanded;
   final ValueChanged<Section> onSelect;
+  final VoidCallback onExpand;
 
   @override
   Widget build(BuildContext context) {
@@ -336,73 +416,127 @@ class _GlassRail extends StatelessWidget {
     final index = items.indexOf(section);
     const itemH = 62.0;
     const railW = 64.0;
-    final height = itemH * items.length + 16;
+    const buttonSize = 58.0;
+    final fullHeight = itemH * items.length + 16;
     void scrub(double dy) {
+      if (!expanded) return;
       final i = ((dy - 8) / itemH).floor().clamp(0, items.length - 1);
       onSelect(items[i]);
     }
 
     return GestureDetector(
+      onTap: expanded ? null : onExpand,
       onLongPress: () {
         HapticFeedback.mediumImpact();
         onSelect(Section.settings);
       },
       onVerticalDragUpdate: (d) => scrub(d.localPosition.dy),
       child: TweenAnimationBuilder<double>(
-        tween: Tween(end: index < 0 ? 0.0 : index.toDouble()),
-        duration: const Duration(milliseconds: 460),
-        curve: Curves.easeOutBack,
-        builder: (context, pos, _) {
-          return GlassSurface(
-            radius: railW / 2,
-            style: state.glass,
-            selectedCenter: index < 0
-                ? null
-                : Offset(railW / 2, 8 + itemH * pos + itemH / 2),
-            selectedSize: const Size(railW - 12, itemH - 10),
-            child: SizedBox(
-              width: railW,
-              height: height,
-              child: Column(
-                children: [
-                  const SizedBox(height: 8),
-                  for (final s in items)
-                    SizedBox(
-                      height: itemH,
-                      child: InkWell(
-                        onTap: () => onSelect(s),
-                        borderRadius: BorderRadius.circular(railW / 2),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              s.icon,
-                              color: s == section
-                                  ? Colors.white
-                                  : Colors.white70,
-                              size: 25,
+        tween: Tween(end: expanded ? 1.0 : 0.0),
+        duration: const Duration(milliseconds: 520),
+        curve: Curves.easeOutCubic,
+        builder: (context, t, _) {
+          final width = lerpDouble(buttonSize, railW, t)!;
+          final height = lerpDouble(buttonSize, fullHeight, t)!;
+          return TweenAnimationBuilder<double>(
+            tween: Tween(end: index < 0 ? 0.0 : index.toDouble()),
+            duration: const Duration(milliseconds: 460),
+            curve: Curves.easeOutBack,
+            builder: (context, pos, _) {
+              final lensY = lerpDouble(
+                height / 2,
+                8 + itemH * pos + itemH / 2,
+                t,
+              )!;
+              return GlassSurface(
+                radius: width / 2,
+                style: state.glass,
+                selectedCenter: Offset(width / 2, lensY),
+                selectedSize: Size(
+                  lerpDouble(44, railW - 12, t)!,
+                  lerpDouble(44, itemH - 10, t)!,
+                ),
+                child: SizedBox(
+                  width: width,
+                  height: height,
+                  child: ClipRect(
+                    child: Stack(
+                      children: [
+                        // Collapsed: single glass button, current
+                        // section's icon. Tap expands (see above).
+                        Center(
+                          child: Opacity(
+                            opacity: (1 - t).clamp(0.0, 1.0),
+                            child: Icon(
+                              section.icon,
+                              color: Colors.white,
+                              size: 26,
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              s.label,
-                              style: TextStyle(
-                                color: s == section
-                                    ? Colors.white
-                                    : Colors.white70,
-                                fontSize: 10,
-                                fontWeight: s == section
-                                    ? FontWeight.w900
-                                    : FontWeight.w500,
+                          ),
+                        ),
+                        // Expanded: the full stacked rail.
+                        Opacity(
+                          opacity: t.clamp(0.0, 1.0),
+                          child: IgnorePointer(
+                            ignoring: t < 0.5,
+                            child: OverflowBox(
+                              maxHeight: fullHeight,
+                              alignment: Alignment.center,
+                              child: SizedBox(
+                                width: railW,
+                                height: fullHeight,
+                                child: Column(
+                                  children: [
+                                    const SizedBox(height: 8),
+                                    for (final s in items)
+                                      SizedBox(
+                                        height: itemH,
+                                        child: InkWell(
+                                          onTap: () => onSelect(s),
+                                          borderRadius: BorderRadius.circular(
+                                            railW / 2,
+                                          ),
+                                          child: Column(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              Icon(
+                                                s.icon,
+                                                color: s == section
+                                                    ? Colors.white
+                                                    : Colors.white70,
+                                                size: 25,
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                s.label,
+                                                style: TextStyle(
+                                                  color: s == section
+                                                      ? Colors.white
+                                                      : Colors.white70,
+                                                  fontSize: 10,
+                                                  fontWeight: s == section
+                                                      ? FontWeight.w900
+                                                      : FontWeight.w500,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    const SizedBox(height: 8),
+                                  ],
+                                ),
                               ),
                             ),
-                          ],
+                          ),
                         ),
-                      ),
+                      ],
                     ),
-                  const SizedBox(height: 8),
-                ],
-              ),
-            ),
+                  ),
+                ),
+              );
+            },
           );
         },
       ),
