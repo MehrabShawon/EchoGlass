@@ -69,7 +69,7 @@ jobs:
         run: |
           TAG="${{ inputs.release_tag }}"
           FILE="orbital-${TAG}-arm64-release.apk"
-          NOTES=$'Liquid Glass throughout the UI.\nLetter-synced lyrics.\nPer-song theming.\n100% offline music player.'
+          NOTES=$'Cleaner Liquid Glass.\nCentred player, aligned controls.\nFolders, Genres and resume playback.\nStudio always in the header.'
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" "$FILE" --clobber
             gh release edit "$TAG" --title "Orbital $TAG" --notes "$NOTES"
