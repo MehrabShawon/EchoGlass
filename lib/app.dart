@@ -9,7 +9,16 @@ import 'glass.dart';
 import 'models.dart';
 import 'player.dart';
 
-enum Section { home, music, albums, artists, playlists, settings }
+enum Section {
+  home,
+  music,
+  albums,
+  artists,
+  playlists,
+  folders,
+  genres,
+  settings,
+}
 
 extension SectionX on Section {
   String get label => switch (this) {
@@ -18,6 +27,8 @@ extension SectionX on Section {
     Section.albums => 'Albums',
     Section.artists => 'Artists',
     Section.playlists => 'Lists',
+    Section.folders => 'Folders',
+    Section.genres => 'Genres',
     Section.settings => 'Studio',
   };
   IconData get icon => switch (this) {
@@ -26,6 +37,8 @@ extension SectionX on Section {
     Section.albums => Icons.donut_large_rounded,
     Section.artists => Icons.face_retouching_natural_rounded,
     Section.playlists => Icons.layers_rounded,
+    Section.folders => Icons.folder_rounded,
+    Section.genres => Icons.category_rounded,
     Section.settings => Icons.tune_rounded,
   };
 }
@@ -74,21 +87,31 @@ class AppState extends ChangeNotifier {
     playlists = Playlist.decodeAll(_prefs!.getString('playlists'));
     player.favorites.addAll(_prefs!.getStringList('favorites') ?? []);
     try {
-      lyricsOffsets =
-          (jsonDecode(_prefs!.getString('lyricsOffsets') ?? '{}') as Map)
-              .map((k, v) => MapEntry(k as String, (v as num).toInt()));
-      editedLyrics =
-          (jsonDecode(_prefs!.getString('editedLyrics') ?? '{}') as Map)
-              .map((k, v) => MapEntry(k as String, v as String));
+      lyricsOffsets = (jsonDecode(
+        _prefs!.getString('lyricsOffsets') ?? '{}',
+      ) as Map).map((k, v) => MapEntry(k as String, (v as num).toInt()));
+      editedLyrics = (jsonDecode(
+        _prefs!.getString('editedLyrics') ?? '{}',
+      ) as Map).map((k, v) => MapEntry(k as String, v as String));
     } catch (_) {}
     try {
       player.playCounts.addAll(
-          (jsonDecode(_prefs!.getString('playCounts') ?? '{}') as Map)
-              .map((k, v) => MapEntry(k as String, (v as num).toInt())));
+        (jsonDecode(_prefs!.getString('playCounts') ?? '{}') as Map).map(
+          (k, v) => MapEntry(k as String, (v as num).toInt()),
+        ),
+      );
     } catch (_) {}
     player.crossfadeSecs = _prefs!.getDouble('crossfadeSecs') ?? 0;
     player.onPlayCount = () =>
         _prefs?.setString('playCounts', jsonEncode(player.playCounts));
+    player.onResumeSave = () {
+      _prefs?.setStringList(
+        'resumeQueue',
+        player.queueSongs.map((s) => s.id).toList(),
+      );
+      _prefs?.setInt('resumeIndex', player.currentIndex);
+      _prefs?.setInt('resumePosMs', player.positionMs);
+    };
     if (demoSongs != null) {
       songs = demoSongs;
       permission = true;
@@ -98,8 +121,25 @@ class AppState extends ChangeNotifier {
     }
     permission = await hasAudioPermission();
     if (permission) await rescan();
+    await _restoreResume();
     loading = false;
     notifyListeners();
+  }
+
+  /// Resume where you left off: last queue, track and position,
+  /// restored paused on launch.
+  Future<void> _restoreResume() async {
+    final ids = _prefs?.getStringList('resumeQueue') ?? [];
+    if (ids.isEmpty || songs.isEmpty) return;
+    final byId = {for (final s in songs) s.id: s};
+    final queue = ids.map((id) => byId[id]).whereType<Song>().toList();
+    if (queue.isEmpty) return;
+    final index = (_prefs?.getInt('resumeIndex') ?? 0).clamp(
+      0,
+      queue.length - 1,
+    );
+    final pos = Duration(milliseconds: _prefs?.getInt('resumePosMs') ?? 0);
+    await player.restoreQueue(queue, index, pos);
   }
 
   Future<void> requestAndScan() async {
@@ -200,7 +240,14 @@ class OrbitalBackdrop extends StatelessWidget {
         .withLightness(light.clamp(0.0, 1.0))
         .toColor();
     const dur = Duration(milliseconds: 900);
-    Widget disc(Color c, double size, {double? l, double? t, double? r, double? b}) {
+    Widget disc(
+      Color c,
+      double size, {
+      double? l,
+      double? t,
+      double? r,
+      double? b,
+    }) {
       return Positioned(
         left: l,
         top: t,
@@ -216,8 +263,15 @@ class OrbitalBackdrop extends StatelessWidget {
       );
     }
 
-    Widget ring(Color c, double size, double width,
-        {double? l, double? t, double? r, double? b}) {
+    Widget ring(
+      Color c,
+      double size,
+      double width, {
+      double? l,
+      double? t,
+      double? r,
+      double? b,
+    }) {
       return Positioned(
         left: l,
         top: t,
@@ -236,8 +290,15 @@ class OrbitalBackdrop extends StatelessWidget {
       );
     }
 
-    Widget squircle(Color c, double size, double angle,
-        {double? l, double? t, double? r, double? b}) {
+    Widget squircle(
+      Color c,
+      double size,
+      double angle, {
+      double? l,
+      double? t,
+      double? r,
+      double? b,
+    }) {
       return Positioned(
         left: l,
         top: t,
@@ -360,16 +421,16 @@ class _ArtworkState extends State<Artwork> {
     final art = widget.song.artwork;
     // Squircle clip (superellipse) — or a true circle at full radius.
     final Widget clipped = Container(
-        width: widget.size,
-        height: widget.size,
-        color: fallbackColor(widget.song.album + widget.song.artist),
-        child: art != null
-            ? Image.memory(art, fit: BoxFit.cover, gaplessPlayback: true)
-            : Icon(
-                Icons.music_note_rounded,
-                color: Colors.white.withValues(alpha: 0.9),
-                size: widget.size * 0.45,
-              ),
+      width: widget.size,
+      height: widget.size,
+      color: fallbackColor(widget.song.album + widget.song.artist),
+      child: art != null
+          ? Image.memory(art, fit: BoxFit.cover, gaplessPlayback: true)
+          : Icon(
+              Icons.music_note_rounded,
+              color: Colors.white.withValues(alpha: 0.9),
+              size: widget.size * 0.45,
+            ),
     );
     if (widget.radius >= widget.size / 2) {
       return ClipOval(child: clipped);
@@ -403,9 +464,7 @@ class SquircleCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: color,
-      shape: ContinuousRectangleBorder(
-        borderRadius: BorderRadius.circular(64),
-      ),
+      shape: ContinuousRectangleBorder(borderRadius: BorderRadius.circular(64)),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -469,12 +528,17 @@ class GlassChip extends StatelessWidget {
     required this.onTap,
     this.icon,
     this.active = false,
+    this.expand = false,
   });
   final AppState state;
   final String label;
   final IconData? icon;
   final VoidCallback? onTap;
   final bool active;
+
+  /// Fill the available width with icon+label centred (equal-width
+  /// chip rows, e.g. the player's Lyrics/Queue/Sleep/Speed row).
+  final bool expand;
 
   @override
   Widget build(BuildContext context) {
@@ -486,31 +550,66 @@ class GlassChip extends StatelessWidget {
           radius: 26,
           style: state.glass,
           shadow: false,
-          selectedCenter: active ? const Offset(60, 24) : null,
+          selectedCenter: active
+              ? Offset(
+                  c.hasBoundedWidth ? c.maxWidth / 2 : 60,
+                  expand ? 31 : 24,
+                )
+              : null,
           selectedSize: active ? const Size(104, 38) : null,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (icon != null) ...[
-                  Icon(
-                    icon,
-                    size: 19,
-                    color: active ? scheme.primary : Colors.white,
-                  ),
-                  const SizedBox(width: 8),
-                ],
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: active ? scheme.primary : Colors.white,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
+            padding: EdgeInsets.symmetric(
+              horizontal: expand ? 6 : 18,
+              vertical: expand ? 10 : 13,
             ),
+            // Expanded chips are equal glass tiles: icon over label,
+            // both centred, so a 4-up row stays symmetrical and never
+            // overflows. Compact chips keep icon beside label.
+            child: expand
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (icon != null)
+                        Icon(
+                          icon,
+                          size: 21,
+                          color: active ? scheme.primary : Colors.white,
+                        ),
+                      const SizedBox(height: 4),
+                      Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: active ? scheme.primary : Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  )
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (icon != null) ...[
+                        Icon(
+                          icon,
+                          size: 19,
+                          color: active ? scheme.primary : Colors.white,
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                      Text(
+                        label,
+                        style: TextStyle(
+                          color: active ? scheme.primary : Colors.white,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
           ),
         ),
       ),

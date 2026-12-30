@@ -158,10 +158,7 @@ void addToPlaylist(BuildContext context, AppState state, Song song) {
             const SizedBox(height: 12),
             for (final p in state.playlists)
               ListTile(
-                leading: const Icon(
-                  Icons.layers_rounded,
-                  color: Colors.white,
-                ),
+                leading: const Icon(Icons.layers_rounded, color: Colors.white),
                 title: Text(
                   p.name,
                   style: const TextStyle(color: Colors.white),
@@ -268,7 +265,12 @@ Widget sectionLabel(String text) => Padding(
 
 /// Rotating artwork disc with a glass centre orb — the orbit stage.
 class DiscStage extends StatefulWidget {
-  const DiscStage({super.key, required this.state, required this.song, this.size = 250});
+  const DiscStage({
+    super.key,
+    required this.state,
+    required this.song,
+    this.size = 250,
+  });
   final AppState state;
   final Song song;
   final double size;
@@ -325,7 +327,8 @@ class _DiscStageState extends State<DiscStage>
           StreamBuilder<bool>(
             stream: widget.state.player.playing,
             builder: (_, snap) {
-              final playing = (snap.data ?? false) &&
+              final playing =
+                  (snap.data ?? false) &&
                   widget.state.player.current?.id == widget.song.id;
               if (playing && !_spin.isAnimating) _spin.repeat();
               if (!playing && _spin.isAnimating) _spin.stop();
@@ -343,13 +346,12 @@ class _DiscStageState extends State<DiscStage>
           StreamBuilder<bool>(
             stream: widget.state.player.playing,
             builder: (_, snap) {
-              final playing = (snap.data ?? false) &&
+              final playing =
+                  (snap.data ?? false) &&
                   widget.state.player.current?.id == widget.song.id;
               return GlassOrb(
                 state: widget.state,
-                icon: playing
-                    ? Icons.pause_rounded
-                    : Icons.play_arrow_rounded,
+                icon: playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
                 size: 72,
                 iconSize: 36,
                 onTap: () {
@@ -389,7 +391,9 @@ class HomeScreen extends StatelessWidget {
       children: [
         if (hero != null) ...[
           const SizedBox(height: 6),
-          Center(child: DiscStage(state: state, song: hero)),
+          Center(
+            child: DiscStage(state: state, song: hero),
+          ),
           const SizedBox(height: 18),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -713,25 +717,41 @@ class _MusicScreenState extends State<MusicScreen> {
   }
 }
 
+enum GroupMode { albums, artists, folders, genres }
+
 class GroupScreen extends StatelessWidget {
-  const GroupScreen({super.key, required this.state, required this.byAlbum});
+  const GroupScreen({super.key, required this.state, required this.mode});
   final AppState state;
-  final bool byAlbum;
+  final GroupMode mode;
+
+  String _key(Song s) => switch (mode) {
+    GroupMode.albums => s.album,
+    GroupMode.artists => s.artist,
+    GroupMode.folders =>
+      s.folder.isEmpty
+          ? 'Unknown folder'
+          : s.folder.split('/').where((e) => e.isNotEmpty).lastOrNull ??
+                s.folder,
+    GroupMode.genres => s.genre.isEmpty ? 'Unknown genre' : s.genre,
+  };
+
+  String get _title => switch (mode) {
+    GroupMode.albums => 'Albums',
+    GroupMode.artists => 'Artists',
+    GroupMode.folders => 'Folders',
+    GroupMode.genres => 'Genres',
+  };
 
   @override
   Widget build(BuildContext context) {
-    final groups =
-        state.groupBy((s) => byAlbum ? s.album : s.artist).entries.toList()
-          ..sort((a, b) => a.key.toLowerCase().compareTo(b.key.toLowerCase()));
+    final groups = state.groupBy(_key).entries.toList()
+      ..sort((a, b) => a.key.toLowerCase().compareTo(b.key.toLowerCase()));
     final width = MediaQuery.sizeOf(context).width - 78;
     final tile = (width - 44) / 2;
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
-          child: orbitTitle(
-            '${groups.length} ${byAlbum ? 'albums' : 'artists'}',
-            byAlbum ? 'Albums' : 'Artists',
-          ),
+          child: orbitTitle('${groups.length} ${_title.toLowerCase()}', _title),
         ),
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 170),
@@ -810,7 +830,7 @@ class GroupScreen extends StatelessWidget {
                                 ),
                               ),
                               Text(
-                                byAlbum
+                                mode == GroupMode.albums
                                     ? first.artist
                                     : '${entry.value.length} songs',
                                 maxLines: 1,
@@ -906,8 +926,10 @@ class SongListScreen extends StatelessWidget {
                                       icon: Icons.play_arrow_rounded,
                                       onTap: songs.isEmpty
                                           ? null
-                                          : () =>
-                                                state.player.playQueue(songs, 0),
+                                          : () => state.player.playQueue(
+                                              songs,
+                                              0,
+                                            ),
                                     ),
                                     const SizedBox(width: 12),
                                     GlassChip(
@@ -937,9 +959,7 @@ class SongListScreen extends StatelessWidget {
                               onMore: () => songMenu(context, state, songs[i]),
                             ),
                           ),
-                          const SliverToBoxAdapter(
-                            child: SizedBox(height: 70),
-                          ),
+                          const SliverToBoxAdapter(child: SizedBox(height: 70)),
                         ],
                       ),
                     ),
@@ -980,11 +1000,15 @@ class PlaylistsScreen extends StatelessWidget {
     final favorites = state.songs
         .where((s) => state.player.favorites.contains(s.id))
         .toList();
-    final mostPlayed = state.songs
-        .where((s) => (state.player.playCounts[s.id] ?? 0) > 0)
-        .toList()
-      ..sort((a, b) => (state.player.playCounts[b.id] ?? 0)
-          .compareTo(state.player.playCounts[a.id] ?? 0));
+    final mostPlayed =
+        state.songs
+            .where((s) => (state.player.playCounts[s.id] ?? 0) > 0)
+            .toList()
+          ..sort(
+            (a, b) => (state.player.playCounts[b.id] ?? 0).compareTo(
+              state.player.playCounts[a.id] ?? 0,
+            ),
+          );
     final recent = [...state.songs]
       ..sort((a, b) => b.dateAdded.compareTo(a.dateAdded));
     final recentTop = recent.take(50).toList();
@@ -1078,14 +1102,18 @@ class PlaylistsScreen extends StatelessWidget {
           count: mostPlayed.length,
           color: const Color(0xFFF59E0B),
           icon: Icons.local_fire_department_rounded,
-          onTap: mostPlayed.isEmpty ? null : () => open('Most played', mostPlayed),
+          onTap: mostPlayed.isEmpty
+              ? null
+              : () => open('Most played', mostPlayed),
         ),
         glassCard(
           title: 'Recently added',
           count: recentTop.length,
           color: const Color(0xFF0EA5E9),
           icon: Icons.new_releases_rounded,
-          onTap: recentTop.isEmpty ? null : () => open('Recently added', recentTop),
+          onTap: recentTop.isEmpty
+              ? null
+              : () => open('Recently added', recentTop),
         ),
         glassCard(
           title: 'Favorites',
@@ -1107,13 +1135,19 @@ class PlaylistsScreen extends StatelessWidget {
                   if (text == null || !context.mounted) return;
                   final songs = parseM3u(text, state.songs);
                   if (songs.isEmpty) {
-                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                        content: Text('No matching songs in that .m3u')));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('No matching songs in that .m3u'),
+                      ),
+                    );
                     return;
                   }
-                  state.playlists.add(Playlist(
+                  state.playlists.add(
+                    Playlist(
                       name: 'Imported ${state.playlists.length + 1}',
-                      songIds: songs.map((e) => e.id).toList()));
+                      songIds: songs.map((e) => e.id).toList(),
+                    ),
+                  );
                   state.savePlaylists();
                 },
               ),
@@ -1148,7 +1182,9 @@ class PlaylistsScreen extends StatelessWidget {
                     .whereType<Song>()
                     .toList();
                 await saveTextFile(
-                    '${p.name}.m3u', exportM3u(songs, name: p.name));
+                  '${p.name}.m3u',
+                  exportM3u(songs, name: p.name),
+                );
               },
             ),
           ),
@@ -1187,7 +1223,7 @@ class SettingsScreen extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.only(bottom: 170),
       children: [
-        orbitTitle('Orbital v1.0.0', 'Studio'),
+        orbitTitle('Orbital v1.0.1', 'Studio'),
         const SizedBox(height: 18),
         panel(
           'Liquid glass',
@@ -1290,7 +1326,9 @@ class SettingsScreen extends StatelessWidget {
                     ? 'Crossfade off (gapless queue)'
                     : 'Crossfade ${state.player.crossfadeSecs.toStringAsFixed(0)}s',
                 style: const TextStyle(
-                    color: Colors.white, fontWeight: FontWeight.w800),
+                  color: Colors.white,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
               Slider(
                 value: state.player.crossfadeSecs,
@@ -1304,23 +1342,30 @@ class SettingsScreen extends StatelessWidget {
         ),
         panel(
           'Your Orbital',
-          Builder(builder: (context) {
-            final plays = state.player.playCounts.values
-                .fold<int>(0, (a, b) => a + b);
-            final albums = state.songs.map((s) => s.album).toSet().length;
-            final artists = state.songs.map((s) => s.artist).toSet().length;
-            Song? top;
-            var topCount = 0;
-            for (final s in state.songs) {
-              final c = state.player.playCounts[s.id] ?? 0;
-              if (c > topCount) { topCount = c; top = s; }
-            }
-            return Text(
-              '${state.songs.length} songs • $albums albums • $artists artists\n'
-              '$plays plays${top == null ? '' : ' • Top: ${top.title} ($topCount)'}',
-              style: const TextStyle(color: Colors.white70, height: 1.5),
-            );
-          }),
+          Builder(
+            builder: (context) {
+              final plays = state.player.playCounts.values.fold<int>(
+                0,
+                (a, b) => a + b,
+              );
+              final albums = state.songs.map((s) => s.album).toSet().length;
+              final artists = state.songs.map((s) => s.artist).toSet().length;
+              Song? top;
+              var topCount = 0;
+              for (final s in state.songs) {
+                final c = state.player.playCounts[s.id] ?? 0;
+                if (c > topCount) {
+                  topCount = c;
+                  top = s;
+                }
+              }
+              return Text(
+                '${state.songs.length} songs • $albums albums • $artists artists\n'
+                '$plays plays${top == null ? '' : ' • Top: ${top.title} ($topCount)'}',
+                style: const TextStyle(color: Colors.white70, height: 1.5),
+              );
+            },
+          ),
         ),
         panel(
           'About',

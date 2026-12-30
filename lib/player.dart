@@ -210,6 +210,12 @@ class PlayerController extends ChangeNotifier {
   Timer? _sleepFadeTimer;
   bool _crossfading = false;
   void Function()? onPlayCount;
+  void Function()? onResumeSave;
+  bool _restoring = false;
+  DateTime _lastResumeSave = DateTime.fromMillisecondsSinceEpoch(0);
+
+  int get currentIndex => player.currentIndex ?? 0;
+  int get positionMs => player.position.inMilliseconds;
   final Set<String> favorites = {};
   final Map<String, int> playCounts = {};
 
@@ -239,14 +245,57 @@ class PlayerController extends ChangeNotifier {
     await player.play();
   }
 
-  Future<void> _onIndex(int? i) async {
+  /// Restore a saved queue paused at [position] (resume on launch).
+  Future<void> restoreQueue(
+    List<Song> songs,
+    int index,
+    Duration position,
+  ) async {
+    queueSongs = List.of(songs);
+    _restoring = true;
+    try {
+      await player.setAudioSources(
+        songs.map((s) => AudioSource.uri(Uri.parse(s.uri), tag: s.id)).toList(),
+        initialIndex: index,
+        initialPosition: position,
+      );
+      handler.queue.add(
+        songs
+            .map(
+              (s) => MediaItem(
+                id: s.id,
+                title: s.title,
+                artist: s.artist,
+                album: s.album,
+                duration: s.duration,
+              ),
+            )
+            .toList(),
+      );
+      await _onIndex(index, countPlay: false);
+    } catch (_) {
+      // A stale saved queue must never block launch.
+    } finally {
+      _restoring = false;
+    }
+  }
+
+  Future<void> _onIndex(int? i, {bool countPlay = true}) async {
     if (i == null || i < 0 || i >= queueSongs.length) return;
     current = queueSongs[i];
-    playCounts[current!.id] = (playCounts[current!.id] ?? 0) + 1;
-    onPlayCount?.call();
+    if (countPlay && !_restoring) {
+      playCounts[current!.id] = (playCounts[current!.id] ?? 0) + 1;
+      onPlayCount?.call();
+    }
+    onResumeSave?.call();
     if (_crossfading) {
       _crossfading = false;
-      _fadeVolume(1.0, over: Duration(milliseconds: (crossfadeSecs * 500).round().clamp(200, 6000)));
+      _fadeVolume(
+        1.0,
+        over: Duration(
+          milliseconds: (crossfadeSecs * 500).round().clamp(200, 6000),
+        ),
+      );
     }
     notifyListeners();
     // Per-song theme: artwork colour morphs the whole app.
@@ -263,6 +312,12 @@ class PlayerController extends ChangeNotifier {
     // Crossfade: fade out over the last seconds, back in on next track.
     // just_audio's queue itself is gapless.
     player.positionStream.listen((pos) {
+      // Persist resume position at most every 5 seconds.
+      final now = DateTime.now();
+      if (current != null && now.difference(_lastResumeSave).inSeconds >= 5) {
+        _lastResumeSave = now;
+        onResumeSave?.call();
+      }
       final c = current;
       if (c == null || crossfadeSecs <= 0 || !player.playing) return;
       if (loop == LoopMode.one) return;

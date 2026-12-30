@@ -52,19 +52,134 @@ class GlassBackdropState extends State<GlassBackdrop> {
   final GlobalKey boundaryKey = GlobalKey();
   final ValueNotifier<int> generation = ValueNotifier(0);
   bool _frameQueued = false;
+  bool _delayedQueued = false;
+  Timer? _delayedTimer;
 
-  void markDirty() {
-    if (_frameQueued) return;
-    _frameQueued = true;
+  // --- Capture exclusion -------------------------------------------------
+  // Glass surfaces live INSIDE the captured area (rows, chips, panels),
+  // so a naive capture photographs other glass surfaces: recursive
+  // ghost trails, stale text from other screens, nested captures
+  // (Maximoff's 1.0.0 screenshots). During a capture batch every glass
+  // surface is paint-hidden, the tree is repainted once, regions are
+  // captured, then glass is restored — all inside one post-frame
+  // callback, so the hidden state is never presented on screen. The
+  // shader only ever refracts background + non-glass content, exactly
+  // like Morphe's recorded backdrop excluding its own pill.
+  static bool _hideGlass = false;
+  static final Set<RenderObject> _excluders = {};
+
+  static void _setHideGlass(bool value) {
+    if (_hideGlass == value) return;
+    _hideGlass = value;
+    for (final r in List.of(_excluders)) {
+      if (r.attached) r.markNeedsPaint();
+    }
+  }
+
+  final Set<Object> _pending = {};
+  bool _captureQueued = false;
+
+  void requestCapture(Object surface) {
+    _pending.add(surface);
+    if (_captureQueued) return;
+    _captureQueued = true;
     SchedulerBinding.instance.addPostFrameCallback((_) {
-      _frameQueued = false;
-      generation.value++;
+      _captureQueued = false;
+      _runCaptures();
     });
+  }
+
+  void _runCaptures() {
+    if (_pending.isEmpty) return;
+    final surfaces = List.of(_pending);
+    _pending.clear();
+    _setHideGlass(true);
+    try {
+      // Repaint with glass hidden so the boundary layer holds only
+      // background + content, then capture each surface's region.
+      WidgetsBinding.instance.pipelineOwner.flushPaint();
+      for (final s in surfaces) {
+        final st = s as _GlassSurfaceState;
+        if (st.mounted) st._captureNow();
+      }
+    } catch (_) {
+      // A failed batch retries on the next dirty frame.
+    } finally {
+      _setHideGlass(false);
+    }
+  }
+
+  /// Content behind glass changed: recapture next frame, and once
+  /// more after page/theme transitions settle (~500ms) so no fading
+  /// outgoing screen or mid-animation colour stays baked in.
+  void markDirty() {
+    if (!_frameQueued) {
+      _frameQueued = true;
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        _frameQueued = false;
+        generation.value++;
+      });
+    }
+    if (!_delayedQueued) {
+      _delayedQueued = true;
+      _delayedTimer?.cancel();
+      _delayedTimer = Timer(const Duration(milliseconds: 520), () {
+        _delayedQueued = false;
+        if (mounted) generation.value++;
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(GlassBackdrop oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Parent rebuilt (section change, per-song theme morph, song
+    // change): backdrop content may differ behind every surface.
+    markDirty();
+  }
+
+  @override
+  void dispose() {
+    _delayedTimer?.cancel();
+    generation.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return _GlassScope(state: this, child: widget.child);
+  }
+}
+
+/// Paint-hides its subtree while a backdrop capture batch runs, so
+/// glass never refracts itself or other glass. Hit testing and layout
+/// are untouched; the hidden paint is never presented (capture and
+/// restore happen inside one post-frame callback).
+class _CaptureExcluder extends SingleChildRenderObjectWidget {
+  const _CaptureExcluder({required super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderCaptureExcluder();
+}
+
+class _RenderCaptureExcluder extends RenderProxyBox {
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    GlassBackdropState._excluders.add(this);
+  }
+
+  @override
+  void detach() {
+    GlassBackdropState._excluders.remove(this);
+    super.detach();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (GlassBackdropState._hideGlass) return;
+    super.paint(context, offset);
   }
 }
 
@@ -174,13 +289,10 @@ class _GlassSurfaceState extends State<GlassSurface> {
 
   void _onDirty() => _scheduleCapture();
 
-  void _scheduleCapture() {
-    SchedulerBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _capture();
-    });
-  }
+  void _scheduleCapture() => _backdrop?.requestCapture(this);
 
-  void _capture() {
+  /// Called by the backdrop's capture batch with all glass paint-hidden.
+  void _captureNow() {
     final backdrop = _backdrop;
     final boundary =
         backdrop?.boundaryKey.currentContext?.findRenderObject()
@@ -229,40 +341,42 @@ class _GlassSurfaceState extends State<GlassSurface> {
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(widget.radius);
-    return Container(
-      decoration: widget.shadow
-          ? BoxDecoration(
-              borderRadius: radius,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.35),
-                  blurRadius: 24,
-                  offset: const Offset(0, 8),
-                ),
-              ],
-            )
-          : null,
-      child: ClipRRect(
-        borderRadius: radius,
-        child: Stack(
-          fit: StackFit.passthrough,
-          children: [
-            Positioned.fill(
-              child: CustomPaint(
-                painter: _GlassPainter(
-                  image: _image,
-                  offset: _offset,
-                  imgSize: _imgSize,
-                  radius: widget.radius,
-                  style: widget.style,
-                  selectedCenter: widget.selectedCenter,
-                  selectedSize: widget.selectedSize,
-                  generation: _seenGeneration,
+    return _CaptureExcluder(
+      child: Container(
+        decoration: widget.shadow
+            ? BoxDecoration(
+                borderRadius: radius,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.35),
+                    blurRadius: 24,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              )
+            : null,
+        child: ClipRRect(
+          borderRadius: radius,
+          child: Stack(
+            fit: StackFit.passthrough,
+            children: [
+              Positioned.fill(
+                child: CustomPaint(
+                  painter: _GlassPainter(
+                    image: _image,
+                    offset: _offset,
+                    imgSize: _imgSize,
+                    radius: widget.radius,
+                    style: widget.style,
+                    selectedCenter: widget.selectedCenter,
+                    selectedSize: widget.selectedSize,
+                    generation: _seenGeneration,
+                  ),
                 ),
               ),
-            ),
-            widget.child,
-          ],
+              widget.child,
+            ],
+          ),
         ),
       ),
     );

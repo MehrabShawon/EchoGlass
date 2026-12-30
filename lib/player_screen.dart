@@ -53,20 +53,29 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final edited = state.editedLyrics[song.id];
     if (edited != null && edited.trim().isNotEmpty) {
       raw = edited;
-      found = parseLrc(edited,
-          trackDuration: song.duration, source: 'Edited in Orbital');
+      found = parseLrc(
+        edited,
+        trackDuration: song.duration,
+        source: 'Edited in Orbital',
+      );
     } else {
       final sidecar = await fetchSidecarLyrics(song);
       if (sidecar != null && sidecar.trim().isNotEmpty) {
         raw = sidecar;
-        found = parseLrc(sidecar,
-            trackDuration: song.duration, source: 'Sidecar .lrc file');
+        found = parseLrc(
+          sidecar,
+          trackDuration: song.duration,
+          source: 'Sidecar .lrc file',
+        );
       } else {
         final embedded = await fetchEmbeddedLyrics(song);
         if (embedded != null && embedded.trim().isNotEmpty) {
           raw = embedded;
-          found = parseLrc(embedded,
-              trackDuration: song.duration, source: 'Embedded lyrics tag');
+          found = parseLrc(
+            embedded,
+            trackDuration: song.duration,
+            source: 'Embedded lyrics tag',
+          );
         }
       }
     }
@@ -86,8 +95,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
       state.saveEditedLyrics(song, text);
       setState(() {
         rawLyricsText = text;
-        lyrics = parseLrc(text,
-            trackDuration: song.duration, source: 'Picked .lrc file');
+        lyrics = parseLrc(
+          text,
+          trackDuration: song.duration,
+          source: 'Picked .lrc file',
+        );
         lyricsLoading = false;
       });
     } else {
@@ -110,10 +122,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   void _seekLyric(Song song, Duration t) {
-    final target =
-        t - Duration(milliseconds: state.lyricsOffsetMs(song));
-    state.player.player
-        .seek(target.isNegative ? Duration.zero : target);
+    final target = t - Duration(milliseconds: state.lyricsOffsetMs(song));
+    state.player.player.seek(target.isNegative ? Duration.zero : target);
   }
 
   void _showLyricsTools(Song song) {
@@ -125,7 +135,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
       builder: (sheetContext) => StatefulBuilder(
         builder: (context, setLocal) => Padding(
           padding: EdgeInsets.fromLTRB(
-              12, 12, 12, 12 + MediaQuery.viewInsetsOf(context).bottom),
+            12,
+            12,
+            12,
+            12 + MediaQuery.viewInsetsOf(context).bottom,
+          ),
           child: GlassPanel(
             state: state,
             radius: 36,
@@ -135,16 +149,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Lyrics timing',
-                      style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800)),
+                  const Text(
+                    'Lyrics timing',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
                   const SizedBox(height: 4),
                   Text(
                     'Offset for this song: ${(state.lyricsOffsetMs(song) / 1000).toStringAsFixed(1)}s. Positive makes lyrics appear earlier.',
-                    style:
-                        TextStyle(color: Colors.white.withValues(alpha: 0.74)),
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.74),
+                    ),
                   ),
                   Slider(
                     value: state.lyricsOffsetMs(song).toDouble(),
@@ -180,17 +198,21 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     ],
                   ),
                   const Divider(color: Colors.white24),
-                  const Text('Edit LRC lines',
-                      style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800)),
+                  const Text(
+                    'Edit LRC lines',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
                   const SizedBox(height: 4),
                   Text(
                     'Saved inside Orbital for this song only — your original file is never changed.',
                     style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.74),
-                        fontSize: 13),
+                      color: Colors.white.withValues(alpha: 0.74),
+                      fontSize: 13,
+                    ),
                   ),
                   const SizedBox(height: 10),
                   TextField(
@@ -198,11 +220,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     maxLines: 10,
                     minLines: 5,
                     style: const TextStyle(
-                        color: Colors.white, fontFamily: 'monospace'),
+                      color: Colors.white,
+                      fontFamily: 'monospace',
+                    ),
                     decoration: InputDecoration(
                       hintText: '[00:12.50]Lyric line here',
                       hintStyle: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.4)),
+                        color: Colors.white.withValues(alpha: 0.4),
+                      ),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(24),
                       ),
@@ -216,9 +241,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         state.saveEditedLyrics(song, editor.text);
                         setState(() {
                           rawLyricsText = editor.text;
-                          lyrics = parseLrc(editor.text,
-                              trackDuration: song.duration,
-                              source: 'Edited in Orbital');
+                          lyrics = parseLrc(
+                            editor.text,
+                            trackDuration: song.duration,
+                            source: 'Edited in Orbital',
+                          );
                         });
                         Navigator.pop(sheetContext);
                       },
@@ -283,15 +310,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
                               if (v > 300) state.player.previous();
                             },
                             child: Padding(
-                              padding: const EdgeInsets.fromLTRB(18, 4, 18, 18),
+                              padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
                               child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
                                   Row(
                                     children: [
                                       GlassOrb(
                                         state: state,
-                                        icon:
-                                            Icons.keyboard_arrow_down_rounded,
+                                        icon: Icons.keyboard_arrow_down_rounded,
                                         size: 52,
                                         iconSize: 30,
                                         onTap: () => Navigator.pop(context),
@@ -312,8 +339,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                             ? Icons.favorite_rounded
                                             : Icons.favorite_border_rounded,
                                         size: 52,
-                                        active: state.player.favorites
-                                            .contains(song.id),
+                                        active: state.player.favorites.contains(
+                                          song.id,
+                                        ),
                                         onTap: () {
                                           state.player.toggleFavorite(song.id);
                                           state.saveFavorites();
@@ -328,7 +356,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                         child: DiscStage(
                                           state: state,
                                           song: song,
-                                          size: width - 70,
+                                          size: (width - 90).clamp(
+                                            240.0,
+                                            330.0,
+                                          ),
                                         ),
                                       ),
                                     )
@@ -338,7 +369,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                         state: state,
                                         radius: 40,
                                         padding: const EdgeInsets.fromLTRB(
-                                            18, 10, 18, 10),
+                                          18,
+                                          10,
+                                          18,
+                                          10,
+                                        ),
                                         child: Column(
                                           children: [
                                             Row(
@@ -352,7 +387,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                                     style: TextStyle(
                                                       color: Colors.white
                                                           .withValues(
-                                                              alpha: 0.65),
+                                                            alpha: 0.65,
+                                                          ),
                                                       fontSize: 12,
                                                       fontWeight:
                                                           FontWeight.w700,
@@ -372,8 +408,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                                 const SizedBox(width: 8),
                                                 GlassOrb(
                                                   state: state,
-                                                  icon: Icons
-                                                      .folder_open_rounded,
+                                                  icon:
+                                                      Icons.folder_open_rounded,
                                                   size: 40,
                                                   iconSize: 20,
                                                   tooltip: 'Open .lrc file',
@@ -429,25 +465,26 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                   const SizedBox(height: 16),
                                   // Transport: separate glass orbs.
                                   Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceEvenly,
+                                    mainAxisAlignment: MainAxisAlignment.center,
                                     children: [
                                       GlassOrb(
                                         state: state,
                                         icon: Icons.shuffle_rounded,
-                                        size: 54,
+                                        size: 52,
                                         active: state.player.shuffle,
                                         onTap: () => state.player.setShuffle(
                                           !state.player.shuffle,
                                         ),
                                       ),
+                                      const SizedBox(width: 12),
                                       GlassOrb(
                                         state: state,
                                         icon: Icons.skip_previous_rounded,
-                                        size: 64,
+                                        size: 62,
                                         iconSize: 34,
                                         onTap: state.player.previous,
                                       ),
+                                      const SizedBox(width: 12),
                                       StreamBuilder<bool>(
                                         stream: state.player.playing,
                                         builder: (_, snap) => GlassOrb(
@@ -455,25 +492,26 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                           icon: (snap.data ?? false)
                                               ? Icons.pause_rounded
                                               : Icons.play_arrow_rounded,
-                                          size: 80,
+                                          size: 84,
                                           iconSize: 42,
                                           onTap: state.player.toggle,
                                         ),
                                       ),
+                                      const SizedBox(width: 12),
                                       GlassOrb(
                                         state: state,
                                         icon: Icons.skip_next_rounded,
-                                        size: 64,
+                                        size: 62,
                                         iconSize: 34,
                                         onTap: state.player.next,
                                       ),
+                                      const SizedBox(width: 12),
                                       GlassOrb(
                                         state: state,
-                                        icon:
-                                            state.player.loop == LoopMode.one
+                                        icon: state.player.loop == LoopMode.one
                                             ? Icons.repeat_one_rounded
                                             : Icons.repeat_rounded,
-                                        size: 54,
+                                        size: 52,
                                         active:
                                             state.player.loop != LoopMode.off,
                                         onTap: state.player.cycleLoop,
@@ -481,41 +519,54 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                     ],
                                   ),
                                   const SizedBox(height: 16),
-                                  Wrap(
-                                    alignment: WrapAlignment.center,
-                                    spacing: 10,
-                                    runSpacing: 10,
+                                  Row(
                                     children: [
-                                      GlassChip(
-                                        state: state,
-                                        label: 'Lyrics',
-                                        icon: Icons.lyrics_rounded,
-                                        active: showLyrics,
-                                        onTap: () => setState(
-                                          () => showLyrics = !showLyrics,
+                                      Expanded(
+                                        child: GlassChip(
+                                          expand: true,
+                                          state: state,
+                                          label: 'Lyrics',
+                                          icon: Icons.lyrics_rounded,
+                                          active: showLyrics,
+                                          onTap: () => setState(
+                                            () => showLyrics = !showLyrics,
+                                          ),
                                         ),
                                       ),
-                                      GlassChip(
-                                        state: state,
-                                        label: 'Queue',
-                                        icon: Icons.layers_rounded,
-                                        onTap: () => _queueSheet(context),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: GlassChip(
+                                          expand: true,
+                                          state: state,
+                                          label: 'Queue',
+                                          icon: Icons.layers_rounded,
+                                          onTap: () => _queueSheet(context),
+                                        ),
                                       ),
-                                      GlassChip(
-                                        state: state,
-                                        label: state.player.sleepEndsAt == null
-                                            ? 'Sleep'
-                                            : 'Sleep ${state.player.sleepEndsAt!.hour.toString().padLeft(2, '0')}:${state.player.sleepEndsAt!.minute.toString().padLeft(2, '0')}',
-                                        icon: Icons.bedtime_rounded,
-                                        active:
-                                            state.player.sleepEndsAt != null,
-                                        onTap: () => _sleepSheet(context),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: GlassChip(
+                                          expand: true,
+                                          state: state,
+                                          label:
+                                              state.player.sleepEndsAt == null
+                                              ? 'Sleep'
+                                              : 'Sleep ${state.player.sleepEndsAt!.hour.toString().padLeft(2, '0')}:${state.player.sleepEndsAt!.minute.toString().padLeft(2, '0')}',
+                                          icon: Icons.bedtime_rounded,
+                                          active:
+                                              state.player.sleepEndsAt != null,
+                                          onTap: () => _sleepSheet(context),
+                                        ),
                                       ),
-                                      GlassChip(
-                                        state: state,
-                                        label: '${state.player.speed}x',
-                                        icon: Icons.speed_rounded,
-                                        onTap: () => _speedSheet(context),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: GlassChip(
+                                          expand: true,
+                                          state: state,
+                                          label: '${state.player.speed}x',
+                                          icon: Icons.speed_rounded,
+                                          onTap: () => _speedSheet(context),
+                                        ),
                                       ),
                                     ],
                                   ),
@@ -640,15 +691,21 @@ class _PlayerScreenState extends State<PlayerScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.lyrics_rounded,
-                  color: Theme.of(context).colorScheme.primary, size: 48),
+              Icon(
+                Icons.lyrics_rounded,
+                color: Theme.of(context).colorScheme.primary,
+                size: 48,
+              ),
               const SizedBox(height: 12),
-              const Text('No lyrics found for this song',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 19,
-                      fontWeight: FontWeight.w800)),
+              const Text(
+                'No lyrics found for this song',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 19,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
               const SizedBox(height: 8),
               Text(
                 'Orbital looks for a .lrc file with the same name as the song, and for lyrics embedded in the file tags. You can also pick an .lrc file yourself.',
@@ -694,13 +751,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
         minPeriod: const Duration(milliseconds: 50),
       ),
       builder: (context, snap) {
-        final pos = (snap.data ?? state.player.player.position) +
+        final pos =
+            (snap.data ?? state.player.player.position) +
             Duration(milliseconds: state.lyricsOffsetMs(song));
         final current = lrc.lineIndexAt(pos);
         if (current != _lastLine) {
           _lastLine = current;
-          WidgetsBinding.instance
-              .addPostFrameCallback((_) => _centerLine(current));
+          WidgetsBinding.instance.addPostFrameCallback(
+            (_) => _centerLine(current),
+          );
         }
         return NotificationListener<ScrollNotification>(
           onNotification: (n) {
@@ -740,37 +799,42 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void _queueSheet(BuildContext context) {
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF14161D),
-      shape: const ContinuousRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(72)),
-      ),
+      backgroundColor: Colors.transparent,
       builder: (_) => SafeArea(
-        child: ListView.builder(
-          shrinkWrap: true,
-          itemCount: state.player.queueSongs.length,
-          itemBuilder: (_, i) {
-            final s = state.player.queueSongs[i];
-            final isCurrent = s.id == state.player.current?.id;
-            return ListTile(
-              leading: Artwork(song: s, size: 44),
-              title: Text(
-                s.title,
-                style: TextStyle(
-                  color: isCurrent
-                      ? Theme.of(context).colorScheme.primary
-                      : Colors.white,
-                ),
-              ),
-              subtitle: Text(
-                s.artist,
-                style: const TextStyle(color: Colors.white60),
-              ),
-              onTap: () {
-                state.player.player.seek(Duration.zero, index: i);
-                Navigator.pop(context);
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: GlassPanel(
+            state: state,
+            radius: 36,
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: state.player.queueSongs.length,
+              itemBuilder: (_, i) {
+                final s = state.player.queueSongs[i];
+                final isCurrent = s.id == state.player.current?.id;
+                return ListTile(
+                  leading: Artwork(song: s, size: 44),
+                  title: Text(
+                    s.title,
+                    style: TextStyle(
+                      color: isCurrent
+                          ? Theme.of(context).colorScheme.primary
+                          : Colors.white,
+                    ),
+                  ),
+                  subtitle: Text(
+                    s.artist,
+                    style: const TextStyle(color: Colors.white60),
+                  ),
+                  onTap: () {
+                    state.player.player.seek(Duration.zero, index: i);
+                    Navigator.pop(context);
+                  },
+                );
               },
-            );
-          },
+            ),
+          ),
         ),
       ),
     );
@@ -779,35 +843,38 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void _sleepSheet(BuildContext context) {
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF14161D),
-      shape: const ContinuousRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(72)),
-      ),
+      backgroundColor: Colors.transparent,
       builder: (_) => SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              for (final m in [5, 10, 15, 30, 45, 60])
+          padding: const EdgeInsets.all(12),
+          child: GlassPanel(
+            state: state,
+            radius: 36,
+            padding: const EdgeInsets.all(20),
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                for (final m in [5, 10, 15, 30, 45, 60])
+                  ChoiceChip(
+                    label: Text('$m min'),
+                    selected: false,
+                    onSelected: (_) {
+                      state.player.setSleepTimer(Duration(minutes: m));
+                      Navigator.pop(context);
+                    },
+                  ),
                 ChoiceChip(
-                  label: Text('$m min'),
-                  selected: false,
+                  label: const Text('Off'),
+                  selected: state.player.sleepEndsAt == null,
                   onSelected: (_) {
-                    state.player.setSleepTimer(Duration(minutes: m));
+                    state.player.setSleepTimer(null);
                     Navigator.pop(context);
                   },
                 ),
-              ChoiceChip(
-                label: const Text('Off'),
-                selected: state.player.sleepEndsAt == null,
-                onSelected: (_) {
-                  state.player.setSleepTimer(null);
-                  Navigator.pop(context);
-                },
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -817,62 +884,73 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void _speedSheet(BuildContext context) {
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF14161D),
-      shape: const ContinuousRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(72)),
-      ),
+      backgroundColor: Colors.transparent,
       builder: (_) => SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Speed',
+          padding: const EdgeInsets.all(12),
+          child: GlassPanel(
+            state: state,
+            radius: 36,
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                const Text(
+                  'Speed',
                   style: TextStyle(
-                      color: Colors.white, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 10),
-              Wrap(
-            spacing: 10,
-            children: [
-              for (final v in [0.5, 0.75, 1.0, 1.25, 1.5, 2.0])
-                ChoiceChip(
-                  label: Text('${v}x'),
-                  selected: state.player.speed == v,
-                  onSelected: (_) {
-                    state.player.setSpeed(v);
-                    Navigator.pop(context);
-                  },
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 10,
+                  children: [
+                    for (final v in [0.5, 0.75, 1.0, 1.25, 1.5, 2.0])
+                      ChoiceChip(
+                        label: Text('${v}x'),
+                        selected: state.player.speed == v,
+                        onSelected: (_) {
+                          state.player.setSpeed(v);
+                          Navigator.pop(context);
+                        },
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Pitch',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 10,
+                  children: [
+                    for (final v in [0.75, 0.9, 1.0, 1.1, 1.25])
+                      ChoiceChip(
+                        label: Text('${v}x'),
+                        selected: state.player.pitch == v,
+                        onSelected: (_) {
+                          state.player.setPitch(v);
+                          Navigator.pop(context);
+                        },
+                      ),
+                  ],
                 ),
               ],
-              ),
-              const SizedBox(height: 16),
-              const Text('Pitch',
-                  style: TextStyle(
-                      color: Colors.white, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 10,
-                children: [
-                  for (final v in [0.75, 0.9, 1.0, 1.1, 1.25])
-                    ChoiceChip(
-                      label: Text('${v}x'),
-                      selected: state.player.pitch == v,
-                      onSelected: (_) {
-                        state.player.setPitch(v);
-                        Navigator.pop(context);
-                      },
-                    ),
-                ],
-              ),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
 }
-
 
 class _LyricLineView extends StatelessWidget {
   final LyricLine line;
@@ -915,11 +993,14 @@ class _LyricLineView extends StatelessWidget {
               runSpacing: 2,
               children: [
                 if (line.words.isEmpty)
-                  Text('♪',
-                      style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.8),
-                          fontSize: 26,
-                          fontWeight: FontWeight.w900)),
+                  Text(
+                    '♪',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.8),
+                      fontSize: 26,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
                 for (final word in line.words)
                   _WordView(
                     word: word,
@@ -980,12 +1061,16 @@ class _WordView extends StatelessWidget {
       letterSpacing: 0.2,
     );
     if (!active) {
-      return Text(word.text[i],
-          style: base.copyWith(color: Colors.white.withValues(alpha: 0.95)));
+      return Text(
+        word.text[i],
+        style: base.copyWith(color: Colors.white.withValues(alpha: 0.95)),
+      );
     }
     if (!sung && !singing) {
-      return Text(word.text[i],
-          style: base.copyWith(color: Colors.white.withValues(alpha: 0.55)));
+      return Text(
+        word.text[i],
+        style: base.copyWith(color: Colors.white.withValues(alpha: 0.55)),
+      );
     }
     return Transform.scale(
       scale: singing ? 1.14 : 1.0,
@@ -994,7 +1079,7 @@ class _WordView extends StatelessWidget {
         style: base.copyWith(
           color: Colors.white,
           shadows: [
-            Shadow(color: accent.withValues(alpha: 0.85), blurRadius: 16)
+            Shadow(color: accent.withValues(alpha: 0.85), blurRadius: 16),
           ],
         ),
       ),

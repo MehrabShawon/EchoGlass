@@ -98,8 +98,10 @@ class _ShellState extends State<Shell> {
   Widget _screen(Section s) => switch (s) {
     Section.home => HomeScreen(state: state),
     Section.music => MusicScreen(state: state),
-    Section.albums => GroupScreen(state: state, byAlbum: true),
-    Section.artists => GroupScreen(state: state, byAlbum: false),
+    Section.albums => GroupScreen(state: state, mode: GroupMode.albums),
+    Section.artists => GroupScreen(state: state, mode: GroupMode.artists),
+    Section.folders => GroupScreen(state: state, mode: GroupMode.folders),
+    Section.genres => GroupScreen(state: state, mode: GroupMode.genres),
     Section.playlists => PlaylistsScreen(state: state),
     Section.settings => SettingsScreen(state: state),
   };
@@ -243,11 +245,13 @@ class _ShellState extends State<Shell> {
                 ),
               ),
             ),
-            // Wide glass wave-capsule player along the bottom.
+            // Wide glass wave-capsule player along the bottom, centred
+            // with equal margins on both sides (Maximoff 1.0.1: it sat
+            // left at ~half width, off-middle).
             if (current != null)
               Positioned(
                 left: 16,
-                right: 92,
+                right: 16,
                 bottom: 18,
                 child: _WaveCapsule(state: state),
               ),
