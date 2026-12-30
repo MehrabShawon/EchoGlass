@@ -206,6 +206,7 @@ class PlayerController extends ChangeNotifier {
   double pitch = 1.0;
   double crossfadeSecs = 0; // 0 = off, max 12 (volume-blend crossfade)
   DateTime? sleepEndsAt;
+  int? sleepMinutes; // chosen preset, for the sleep sheet
   Timer? _sleepTimer;
   Timer? _sleepFadeTimer;
   bool _crossfading = false;
@@ -348,6 +349,7 @@ class PlayerController extends ChangeNotifier {
     _sleepTimer?.cancel();
     _sleepFadeTimer?.cancel();
     sleepEndsAt = d == null ? null : DateTime.now().add(d);
+    sleepMinutes = d?.inMinutes;
     if (d != null) {
       final fade = d > const Duration(seconds: 15)
           ? d - const Duration(seconds: 10)
@@ -359,6 +361,7 @@ class PlayerController extends ChangeNotifier {
         await player.pause();
         await player.setVolume(1.0);
         sleepEndsAt = null;
+        sleepMinutes = null;
         notifyListeners();
       });
     }
@@ -387,7 +390,9 @@ class PlayerController extends ChangeNotifier {
 
   Future<void> setSpeed(double v) async {
     speed = v;
-    await player.setSpeed(v);
+    try {
+      await player.setSpeed(v);
+    } catch (_) {}
     notifyListeners();
   }
 

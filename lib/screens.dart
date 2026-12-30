@@ -484,14 +484,6 @@ class HomeScreen extends StatelessWidget {
             children: [
               GlassChip(
                 state: state,
-                label: 'Shuffle all',
-                icon: Icons.shuffle_rounded,
-                onTap: songs.isEmpty
-                    ? null
-                    : () => state.player.playQueue([...songs]..shuffle(), 0),
-              ),
-              GlassChip(
-                state: state,
                 label: 'Favorites',
                 icon: Icons.favorite_rounded,
                 onTap: favs.isEmpty
@@ -1223,7 +1215,7 @@ class SettingsScreen extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.only(bottom: 170),
       children: [
-        orbitTitle('Orbital v1.0.2', 'Studio'),
+        orbitTitle('Orbital v1.0.3', 'Studio'),
         const SizedBox(height: 18),
         panel(
           'Liquid glass',
