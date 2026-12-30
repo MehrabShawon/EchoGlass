@@ -36,7 +36,7 @@ double letterFillFraction(Duration pos, Duration start, Duration end) {
 /// window that starts a little before the letter's slice and ends a
 /// little after it. Neighbouring letters therefore overlap mid-fade and
 /// the highlight flows across the word like a wave instead of snapping
-/// letter to letter (Maximoff 1.0.1: "smooth like butter").
+/// letter to letter (Maximoff 1.0.2: "smooth like butter").
 double letterActivation(Duration pos, Duration start, Duration end) {
   final spanUs = (end - start).inMicroseconds;
   if (spanUs <= 0) return pos >= end ? 1 : 0;

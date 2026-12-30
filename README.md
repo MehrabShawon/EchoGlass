@@ -42,9 +42,9 @@ Actions with the permanent signing key (updates install over EchoGlass v1.x/v2.x
 
 Version scheme (Maximoff, 2026-12-30): Orbital starts at 1.0.0, then 1.0.1, 1.0.2, … incrementing the last number each release (versionCode keeps increasing for install-over).
 
-Current release: **1.0.1** — cleaner Liquid Glass backdrop, centred
-player with aligned glass controls, Studio always in the header,
-Folders/Genres, resume playback, butter-smooth letter-synced lyrics,
-adaptive navigation rail with full-width content. (Built as 1.0.2+28
-internally, renamed to 1.0.1+28 before publishing so only one release
-ships; next release is 1.0.2.)
+Current release: **1.0.2** — butter-smooth letter-synced lyrics and
+adaptive navigation rail with full-width content, on top of 1.0.1's
+cleaner Liquid Glass backdrop, centred player with aligned glass
+controls, Studio always in the header, Folders/Genres and resume
+playback. Both 1.0.1 and 1.0.2 are published and kept; next release
+is 1.0.3.

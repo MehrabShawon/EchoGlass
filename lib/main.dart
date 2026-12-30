@@ -96,7 +96,7 @@ class Shell extends StatefulWidget {
 class _ShellState extends State<Shell> {
   late Section section = widget.initialSection;
 
-  // Adaptive rail (Maximoff 1.0.1): the rail + its reserved padding
+  // Adaptive rail (Maximoff 1.0.2): the rail + its reserved padding
   // ate 10-20% of the screen. Now it morphs down to a single glass
   // button on scroll / idle and content takes the full width; tap the
   // button (or stop scrolling for a beat) and it expands back. Studio
@@ -394,7 +394,7 @@ class _ShellState extends State<Shell> {
 /// The rail: one tall liquid-glass capsule, icons stacked, the shader's
 /// zoom lens gliding vertically to the selected section. Drag along it
 /// to scrub through sections; long-press opens Studio (settings).
-/// Adaptive (1.0.1): morphs down to a single glass button showing the
+/// Adaptive (1.0.2): morphs down to a single glass button showing the
 /// current section when collapsed (scroll/idle), tap expands it back.
 class _GlassRail extends StatelessWidget {
   const _GlassRail({
