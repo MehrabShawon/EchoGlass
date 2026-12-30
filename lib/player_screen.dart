@@ -3,6 +3,7 @@ import 'package:just_audio/just_audio.dart';
 
 import 'app.dart';
 import 'glass.dart';
+import 'lrc.dart';
 import 'models.dart';
 import 'player.dart';
 import 'screens.dart' show DiscStage;
@@ -17,17 +18,221 @@ class PlayerScreen extends StatefulWidget {
 
 class _PlayerScreenState extends State<PlayerScreen> {
   bool showLyrics = false;
-  List<LyricLine>? lyrics;
+  Lyrics? lyrics;
+  String? rawLyricsText;
   String? lyricsFor;
+  bool lyricsLoading = false;
+  final ScrollController _lyricsScroll = ScrollController();
+  final Map<int, GlobalKey> _lineKeys = {};
+  int _lastLine = -999;
+  bool _userScrolling = false;
 
   AppState get state => widget.state;
 
-  Future<void> _loadLyrics(Song song) async {
-    if (lyricsFor == song.id) return;
+  @override
+  void dispose() {
+    _lyricsScroll.dispose();
+    super.dispose();
+  }
+
+  /// EchoGlass load order: user-edited > sidecar .lrc > embedded USLT.
+  Future<void> _loadLyrics(Song song, {bool force = false}) async {
+    if (!force && lyricsFor == song.id) return;
     lyricsFor = song.id;
-    final raw = await fetchLyrics(song);
+    _lastLine = -999;
+    _lineKeys.clear();
+    lyrics = null;
+    rawLyricsText = null;
+    lyricsLoading = true;
+    // _loadLyrics is triggered from build; defer the rebuild.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() {});
+    });
+    Lyrics? found;
+    String? raw;
+    final edited = state.editedLyrics[song.id];
+    if (edited != null && edited.trim().isNotEmpty) {
+      raw = edited;
+      found = parseLrc(edited,
+          trackDuration: song.duration, source: 'Edited in Orbital');
+    } else {
+      final sidecar = await fetchSidecarLyrics(song);
+      if (sidecar != null && sidecar.trim().isNotEmpty) {
+        raw = sidecar;
+        found = parseLrc(sidecar,
+            trackDuration: song.duration, source: 'Sidecar .lrc file');
+      } else {
+        final embedded = await fetchEmbeddedLyrics(song);
+        if (embedded != null && embedded.trim().isNotEmpty) {
+          raw = embedded;
+          found = parseLrc(embedded,
+              trackDuration: song.duration, source: 'Embedded lyrics tag');
+        }
+      }
+    }
+    if (!mounted || lyricsFor != song.id) return;
+    setState(() {
+      lyrics = found;
+      rawLyricsText = raw;
+      lyricsLoading = false;
+    });
+  }
+
+  Future<void> _pickLrc(Song song) async {
+    final text = await pickLyricsFile();
     if (!mounted) return;
-    setState(() => lyrics = raw == null ? [] : parseLyrics(raw));
+    if (text != null && text.trim().isNotEmpty) {
+      // Picked lyrics persist as this song's edited lyrics.
+      state.saveEditedLyrics(song, text);
+      setState(() {
+        rawLyricsText = text;
+        lyrics = parseLrc(text,
+            trackDuration: song.duration, source: 'Picked .lrc file');
+        lyricsLoading = false;
+      });
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open that lyrics file.')),
+      );
+    }
+  }
+
+  void _centerLine(int index) {
+    if (_userScrolling || index < 0) return;
+    final ctx = _lineKeys[index]?.currentContext;
+    if (ctx == null) return;
+    Scrollable.ensureVisible(
+      ctx,
+      alignment: 0.42,
+      duration: const Duration(milliseconds: 550),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  void _seekLyric(Song song, Duration t) {
+    final target =
+        t - Duration(milliseconds: state.lyricsOffsetMs(song));
+    state.player.player
+        .seek(target.isNegative ? Duration.zero : target);
+  }
+
+  void _showLyricsTools(Song song) {
+    final editor = TextEditingController(text: rawLyricsText ?? '');
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setLocal) => Padding(
+          padding: EdgeInsets.fromLTRB(
+              12, 12, 12, 12 + MediaQuery.viewInsetsOf(context).bottom),
+          child: GlassPanel(
+            state: state,
+            radius: 36,
+            padding: const EdgeInsets.all(18),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Lyrics timing',
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Offset for this song: ${(state.lyricsOffsetMs(song) / 1000).toStringAsFixed(1)}s. Positive makes lyrics appear earlier.',
+                    style:
+                        TextStyle(color: Colors.white.withValues(alpha: 0.74)),
+                  ),
+                  Slider(
+                    value: state.lyricsOffsetMs(song).toDouble(),
+                    min: -10000,
+                    max: 10000,
+                    divisions: 200,
+                    label:
+                        '${(state.lyricsOffsetMs(song) / 1000).toStringAsFixed(1)}s',
+                    onChanged: (v) {
+                      state.setLyricsOffset(song, v.round());
+                      setLocal(() {});
+                    },
+                  ),
+                  Row(
+                    children: [
+                      TextButton(
+                        onPressed: () {
+                          state.setLyricsOffset(song, 0);
+                          setLocal(() {});
+                        },
+                        child: const Text('Reset offset'),
+                      ),
+                      const Spacer(),
+                      if (state.editedLyrics.containsKey(song.id))
+                        TextButton(
+                          onPressed: () {
+                            state.clearEditedLyrics(song);
+                            Navigator.pop(sheetContext);
+                            _loadLyrics(song, force: true);
+                          },
+                          child: const Text('Discard edits'),
+                        ),
+                    ],
+                  ),
+                  const Divider(color: Colors.white24),
+                  const Text('Edit LRC lines',
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Saved inside Orbital for this song only — your original file is never changed.',
+                    style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.74),
+                        fontSize: 13),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: editor,
+                    maxLines: 10,
+                    minLines: 5,
+                    style: const TextStyle(
+                        color: Colors.white, fontFamily: 'monospace'),
+                    decoration: InputDecoration(
+                      hintText: '[00:12.50]Lyric line here',
+                      hintStyle: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.4)),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: FilledButton.icon(
+                      onPressed: () {
+                        state.saveEditedLyrics(song, editor.text);
+                        setState(() {
+                          rawLyricsText = editor.text;
+                          lyrics = parseLrc(editor.text,
+                              trackDuration: song.duration,
+                              source: 'Edited in Orbital');
+                        });
+                        Navigator.pop(sheetContext);
+                      },
+                      icon: const Icon(Icons.save_rounded),
+                      label: const Text('Save lyrics'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -131,11 +336,54 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                     Expanded(
                                       child: GlassPanel(
                                         state: state,
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 18,
-                                          vertical: 10,
+                                        radius: 40,
+                                        padding: const EdgeInsets.fromLTRB(
+                                            18, 10, 18, 10),
+                                        child: Column(
+                                          children: [
+                                            Row(
+                                              children: [
+                                                Expanded(
+                                                  child: Text(
+                                                    lyrics?.source ?? 'Lyrics',
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                      color: Colors.white
+                                                          .withValues(
+                                                              alpha: 0.65),
+                                                      fontSize: 12,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                    ),
+                                                  ),
+                                                ),
+                                                GlassOrb(
+                                                  state: state,
+                                                  icon: Icons.tune_rounded,
+                                                  size: 40,
+                                                  iconSize: 20,
+                                                  tooltip:
+                                                      'Lyrics timing & editor',
+                                                  onTap: () =>
+                                                      _showLyricsTools(song),
+                                                ),
+                                                const SizedBox(width: 8),
+                                                GlassOrb(
+                                                  state: state,
+                                                  icon: Icons
+                                                      .folder_open_rounded,
+                                                  size: 40,
+                                                  iconSize: 20,
+                                                  tooltip: 'Open .lrc file',
+                                                  onTap: () => _pickLrc(song),
+                                                ),
+                                              ],
+                                            ),
+                                            Expanded(child: _lyricsView(song)),
+                                          ],
                                         ),
-                                        child: _lyricsView(song),
                                       ),
                                     ),
                                   const SizedBox(height: 14),
@@ -255,6 +503,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                       ),
                                       GlassChip(
                                         state: state,
+                                        label: state.player.sleepEndsAt == null
+                                            ? 'Sleep'
+                                            : 'Sleep ${state.player.sleepEndsAt!.hour.toString().padLeft(2, '0')}:${state.player.sleepEndsAt!.minute.toString().padLeft(2, '0')}',
+                                        icon: Icons.bedtime_rounded,
+                                        active:
+                                            state.player.sleepEndsAt != null,
+                                        onTap: () => _sleepSheet(context),
+                                      ),
+                                      GlassChip(
+                                        state: state,
                                         label: '${state.player.speed}x',
                                         icon: Icons.speed_rounded,
                                         onTap: () => _speedSheet(context),
@@ -366,43 +624,113 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
+  /// Letter-synced karaoke inside the glass panel, ported from
+  /// EchoGlass: driven by the player's position stream (50ms), active
+  /// line auto-centres (pauses while the user scrolls, resumes after
+  /// 3s), tap any letter/word/line to seek there.
   Widget _lyricsView(Song song) {
-    final lines = lyrics;
-    if (lines == null) {
+    if (lyricsLoading) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (lines.isEmpty) {
-      return const Center(
-        child: Text(
-          'No lyrics found.\nPut a .lrc file next to the song.',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: Colors.white60),
+    final lrc = lyrics;
+    if (lrc == null || lrc.lines.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.lyrics_rounded,
+                  color: Theme.of(context).colorScheme.primary, size: 48),
+              const SizedBox(height: 12),
+              const Text('No lyrics found for this song',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 19,
+                      fontWeight: FontWeight.w800)),
+              const SizedBox(height: 8),
+              Text(
+                'Orbital looks for a .lrc file with the same name as the song, and for lyrics embedded in the file tags. You can also pick an .lrc file yourself.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white.withValues(alpha: 0.75)),
+              ),
+              const SizedBox(height: 16),
+              GlassChip(
+                state: state,
+                label: 'Pick .lrc file',
+                icon: Icons.folder_open_rounded,
+                onTap: () => _pickLrc(song),
+              ),
+            ],
+          ),
         ),
       );
     }
-    return StreamBuilder<Duration>(
-      stream: state.player.position,
-      builder: (_, snap) {
-        final pos = snap.data ?? Duration.zero;
-        var active = 0;
-        for (var i = 0; i < lines.length; i++) {
-          if (lines[i].time <= pos) active = i;
-        }
-        return ListView.builder(
-          itemCount: lines.length,
-          itemBuilder: (_, i) => Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Text(
-              lines[i].text.isEmpty ? '♪' : lines[i].text,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: i == active
-                    ? Colors.white
-                    : Colors.white.withValues(alpha: 0.45),
-                fontSize: i == active ? 22 : 18,
-                fontWeight: i == active ? FontWeight.w800 : FontWeight.w500,
+    if (!lrc.synced) {
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(10, 16, 10, 32),
+        children: [
+          for (final line in lrc.lines)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 7),
+              child: Text(
+                line.text,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.92),
+                  fontSize: 21,
+                  height: 1.25,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
+        ],
+      );
+    }
+    final accent = Theme.of(context).colorScheme.primary;
+    return StreamBuilder<Duration>(
+      stream: state.player.player.createPositionStream(
+        minPeriod: const Duration(milliseconds: 50),
+      ),
+      builder: (context, snap) {
+        final pos = (snap.data ?? state.player.player.position) +
+            Duration(milliseconds: state.lyricsOffsetMs(song));
+        final current = lrc.lineIndexAt(pos);
+        if (current != _lastLine) {
+          _lastLine = current;
+          WidgetsBinding.instance
+              .addPostFrameCallback((_) => _centerLine(current));
+        }
+        return NotificationListener<ScrollNotification>(
+          onNotification: (n) {
+            if (n is ScrollStartNotification && n.dragDetails != null) {
+              _userScrolling = true;
+            }
+            if (n is ScrollEndNotification) {
+              Future<void>.delayed(const Duration(seconds: 3), () {
+                _userScrolling = false;
+                if (mounted) _centerLine(_lastLine);
+              });
+            }
+            return false;
+          },
+          child: ListView.builder(
+            controller: _lyricsScroll,
+            padding: const EdgeInsets.fromLTRB(6, 120, 6, 140),
+            itemCount: lrc.lines.length,
+            itemBuilder: (context, i) {
+              final key = _lineKeys.putIfAbsent(i, () => GlobalKey());
+              return _LyricLineView(
+                key: key,
+                line: lrc.lines[i],
+                position: pos,
+                distance: (i - current).abs(),
+                isCurrent: i == current,
+                accent: accent,
+                onSeek: (t) => _seekLyric(song, t),
+              );
+            },
           ),
         );
       },
@@ -448,7 +776,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
-  void _speedSheet(BuildContext context) {
+  void _sleepSheet(BuildContext context) {
     showModalBottomSheet(
       context: context,
       backgroundColor: const Color(0xFF14161D),
@@ -460,6 +788,52 @@ class _PlayerScreenState extends State<PlayerScreen> {
           padding: const EdgeInsets.all(20),
           child: Wrap(
             spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (final m in [5, 10, 15, 30, 45, 60])
+                ChoiceChip(
+                  label: Text('$m min'),
+                  selected: false,
+                  onSelected: (_) {
+                    state.player.setSleepTimer(Duration(minutes: m));
+                    Navigator.pop(context);
+                  },
+                ),
+              ChoiceChip(
+                label: const Text('Off'),
+                selected: state.player.sleepEndsAt == null,
+                onSelected: (_) {
+                  state.player.setSleepTimer(null);
+                  Navigator.pop(context);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _speedSheet(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF14161D),
+      shape: const ContinuousRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(72)),
+      ),
+      builder: (_) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Speed',
+                  style: TextStyle(
+                      color: Colors.white, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 10),
+              Wrap(
+            spacing: 10,
             children: [
               for (final v in [0.5, 0.75, 1.0, 1.25, 1.5, 2.0])
                 ChoiceChip(
@@ -470,8 +844,158 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     Navigator.pop(context);
                   },
                 ),
+              ],
+              ),
+              const SizedBox(height: 16),
+              const Text('Pitch',
+                  style: TextStyle(
+                      color: Colors.white, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 10,
+                children: [
+                  for (final v in [0.75, 0.9, 1.0, 1.1, 1.25])
+                    ChoiceChip(
+                      label: Text('${v}x'),
+                      selected: state.player.pitch == v,
+                      onSelected: (_) {
+                        state.player.setPitch(v);
+                        Navigator.pop(context);
+                      },
+                    ),
+                ],
+              ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+
+class _LyricLineView extends StatelessWidget {
+  final LyricLine line;
+  final Duration position;
+  final int distance;
+  final bool isCurrent;
+  final Color accent;
+  final ValueChanged<Duration> onSeek;
+
+  const _LyricLineView({
+    super.key,
+    required this.line,
+    required this.position,
+    required this.distance,
+    required this.isCurrent,
+    required this.accent,
+    required this.onSeek,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scale = isCurrent ? 1.0 : (distance == 1 ? 0.84 : 0.74);
+    final opacity = isCurrent ? 1.0 : (distance == 1 ? 0.66 : 0.48);
+    return GestureDetector(
+      onTap: () => onSeek(line.start),
+      child: AnimatedOpacity(
+        duration: const Duration(milliseconds: 420),
+        curve: Curves.easeOutCubic,
+        opacity: opacity,
+        child: AnimatedScale(
+          duration: const Duration(milliseconds: 460),
+          curve: Curves.easeOutBack,
+          scale: scale,
+          alignment: Alignment.center,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 11),
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              runSpacing: 2,
+              children: [
+                if (line.words.isEmpty)
+                  Text('♪',
+                      style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.8),
+                          fontSize: 26,
+                          fontWeight: FontWeight.w900)),
+                for (final word in line.words)
+                  _WordView(
+                    word: word,
+                    position: position,
+                    active: isCurrent,
+                    accent: accent,
+                    onSeek: onSeek,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One word, letter by letter: each letter lights up exactly when its
+/// slice of time arrives. Tap a letter = instant seek there.
+class _WordView extends StatelessWidget {
+  final LyricWord word;
+  final Duration position;
+  final bool active;
+  final Color accent;
+  final ValueChanged<Duration> onSeek;
+
+  const _WordView({
+    required this.word,
+    required this.position,
+    required this.active,
+    required this.accent,
+    required this.onSeek,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < word.text.length; i++)
+          GestureDetector(
+            onTap: () => onSeek(word.letterStart(i)),
+            child: _letter(i),
+          ),
+      ],
+    );
+  }
+
+  Widget _letter(int i) {
+    final start = word.letterStart(i);
+    final end = word.letterEnd(i);
+    final singing = position > start && position < end;
+    final sung = position >= end;
+    const base = TextStyle(
+      fontSize: 29,
+      height: 1.12,
+      fontWeight: FontWeight.w900,
+      letterSpacing: 0.2,
+    );
+    if (!active) {
+      return Text(word.text[i],
+          style: base.copyWith(color: Colors.white.withValues(alpha: 0.95)));
+    }
+    if (!sung && !singing) {
+      return Text(word.text[i],
+          style: base.copyWith(color: Colors.white.withValues(alpha: 0.55)));
+    }
+    return Transform.scale(
+      scale: singing ? 1.14 : 1.0,
+      child: Text(
+        word.text[i],
+        style: base.copyWith(
+          color: Colors.white,
+          shadows: [
+            Shadow(color: accent.withValues(alpha: 0.85), blurRadius: 16)
+          ],
         ),
       ),
     );

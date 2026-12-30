@@ -1,6 +1,8 @@
 package com.shawon.echoglass
 
 import android.Manifest
+import android.app.Activity
+import android.content.Intent
 import android.content.ContentUris
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -17,9 +19,14 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 
 /** EchoGlass v2 (rebase). Native side is deliberately thin: audio
- *  permission, MediaStore library query, artwork bytes, sidecar lyrics. */
+ *  permission, MediaStore library query, artwork bytes, lyrics
+ *  (sidecar + embedded USLT + .lrc picker). */
 class MainActivity : AudioServiceActivity() {
     private var permissionResult: MethodChannel.Result? = null
+    private var pickLrcResult: MethodChannel.Result? = null
+    private var pickTextResult: MethodChannel.Result? = null
+    private var saveTextResult: MethodChannel.Result? = null
+    private var pendingSaveContent: String? = null
 
     private fun audioPermission(): String =
         if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
@@ -35,6 +42,28 @@ class MainActivity : AudioServiceActivity() {
                     grantResults[0] == PackageManager.PERMISSION_GRANTED
             )
             permissionResult = null
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 7102 || requestCode == 7103) {
+            // pickLrc / pickTextFile: read picked document as UTF-8
+            val result = if (requestCode == 7102) pickLrcResult else pickTextResult
+            if (requestCode == 7102) pickLrcResult = null else pickTextResult = null
+            val uri = data?.data
+            if (resultCode != Activity.RESULT_OK || uri == null) {
+                result?.success(null)
+                return
+            }
+            Thread {
+                val text = try {
+                    contentResolver.openInputStream(uri)
+                        ?.use { it.readBytes().toString(Charsets.UTF_8) }
+                } catch (_: Exception) { null }
+                runOnUiThread { result?.success(text) }
+            }.start()
         }
     }
 
@@ -76,6 +105,73 @@ class MainActivity : AudioServiceActivity() {
                         val text = sidecarLyrics(call.argument<String>("path") ?: "")
                         runOnUiThread { result.success(text) }
                     }.start()
+                    "embeddedLyrics" -> Thread {
+                        val text = embeddedLyrics(
+                            call.argument<String>("path") ?: "",
+                            call.argument<String>("uri") ?: ""
+                        )
+                        runOnUiThread { result.success(text) }
+                    }.start()
+                    "pickLrc" -> {
+                        pickLrcResult?.success(null)
+                        pickLrcResult = result
+                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "*/*"
+                            putExtra(
+                                Intent.EXTRA_MIME_TYPES,
+                                arrayOf("text/plain", "application/octet-stream")
+                            )
+                        }
+                        try {
+                            @Suppress("DEPRECATION")
+                            startActivityForResult(intent, 7102)
+                        } catch (_: Exception) {
+                            pickLrcResult = null
+                            result.success(null)
+                        }
+                    }
+                    "pickTextFile" -> {
+                        pickTextResult?.success(null)
+                        pickTextResult = result
+                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "*/*"
+                            putExtra(
+                                Intent.EXTRA_MIME_TYPES,
+                                arrayOf("text/*", "application/octet-stream",
+                                    "audio/x-mpegurl", "audio/mpegurl")
+                            )
+                        }
+                        try {
+                            @Suppress("DEPRECATION")
+                            startActivityForResult(intent, 7103)
+                        } catch (_: Exception) {
+                            pickTextResult = null
+                            result.success(null)
+                        }
+                    }
+                    "saveTextFile" -> {
+                        val name = call.argument<String>("name")
+                            ?.takeIf { it.isNotBlank() } ?: "playlist.m3u"
+                        saveTextResult?.success(false)
+                        saveTextResult = result
+                        pendingSaveContent = call.argument<String>("content") ?: ""
+                        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = if (name.endsWith(".m3u", true))
+                                "audio/x-mpegurl" else "text/plain"
+                            putExtra(Intent.EXTRA_TITLE, name)
+                        }
+                        try {
+                            @Suppress("DEPRECATION")
+                            startActivityForResult(intent, 7104)
+                        } catch (_: Exception) {
+                            saveTextResult = null
+                            pendingSaveContent = null
+                            result.success(false)
+                        }
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -165,6 +261,101 @@ class MainActivity : AudioServiceActivity() {
                 val f = File(base + ext)
                 if (f.exists() && f.canRead()) return f.readText()
             } catch (_: Exception) { }
+        }
+        // Scoped-storage fallback: look the sibling file up in MediaStore.Files.
+        try {
+            val folder = path.substringBeforeLast('/', "")
+            val name = base.substringAfterLast('/') + ".lrc"
+            val filesUri = MediaStore.Files.getContentUri("external")
+            contentResolver.query(
+                filesUri,
+                arrayOf(MediaStore.Files.FileColumns._ID, MediaStore.Files.FileColumns.DATA),
+                "${MediaStore.Files.FileColumns.DISPLAY_NAME} = ?",
+                arrayOf(name), null
+            )?.use { cursor ->
+                val idC = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID)
+                val dataC = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATA)
+                while (cursor.moveToNext()) {
+                    val data = cursor.getString(dataC) ?: ""
+                    if (data.substringBeforeLast('/', "") == folder) {
+                        val uri = ContentUris.withAppendedId(filesUri, cursor.getLong(idC))
+                        contentResolver.openInputStream(uri)?.use {
+                            return it.readBytes().toString(Charsets.UTF_8)
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) { }
+        return null
+    }
+
+    /** Minimal ID3v2 USLT (unsynced lyrics) reader for MP3 files,
+     *  ported from EchoGlass. */
+    private fun embeddedLyrics(path: String, uri: String): String? {
+        val bytes: ByteArray = try {
+            when {
+                uri.startsWith("content://") ->
+                    contentResolver.openInputStream(Uri.parse(uri))
+                        ?.use { it.readNBytes(2 * 1024 * 1024) } ?: return null
+                path.isNotEmpty() -> File(path).inputStream()
+                    .use { it.readNBytes(2 * 1024 * 1024) }
+                else -> return null
+            }
+        } catch (_: Exception) {
+            return null
+        }
+        if (bytes.size < 10 || bytes[0] != 'I'.code.toByte() ||
+            bytes[1] != 'D'.code.toByte() || bytes[2] != '3'.code.toByte()
+        ) return null
+        val major = bytes[3].toInt()
+        val tagSize = ((bytes[6].toInt() and 0x7F) shl 21) or
+            ((bytes[7].toInt() and 0x7F) shl 14) or
+            ((bytes[8].toInt() and 0x7F) shl 7) or
+            (bytes[9].toInt() and 0x7F)
+        var pos = 10
+        val end = minOf(bytes.size, 10 + tagSize)
+        while (pos + 10 <= end) {
+            val frameId = String(bytes, pos, 4, Charsets.ISO_8859_1)
+            if (frameId.trim('\u0000').isEmpty()) break
+            val frameSize = if (major >= 4) {
+                ((bytes[pos + 4].toInt() and 0x7F) shl 21) or
+                    ((bytes[pos + 5].toInt() and 0x7F) shl 14) or
+                    ((bytes[pos + 6].toInt() and 0x7F) shl 7) or
+                    (bytes[pos + 7].toInt() and 0x7F)
+            } else {
+                ((bytes[pos + 4].toInt() and 0xFF) shl 24) or
+                    ((bytes[pos + 5].toInt() and 0xFF) shl 16) or
+                    ((bytes[pos + 6].toInt() and 0xFF) shl 8) or
+                    (bytes[pos + 7].toInt() and 0xFF)
+            }
+            if (frameSize <= 0 || pos + 10 + frameSize > bytes.size) break
+            if (frameId == "USLT") {
+                val frame = bytes.copyOfRange(pos + 10, pos + 10 + frameSize)
+                if (frame.isEmpty()) return null
+                val encoding = frame[0].toInt()
+                // skip encoding(1) + language(3) + descriptor(null-terminated)
+                var start = 4
+                if (encoding == 1 || encoding == 2) {
+                    while (start + 1 < frame.size &&
+                        !(frame[start] == 0.toByte() && frame[start + 1] == 0.toByte())
+                    ) start += 2
+                    start += 2
+                } else {
+                    while (start < frame.size && frame[start] != 0.toByte()) start++
+                    start += 1
+                }
+                if (start >= frame.size) return null
+                val textBytes = frame.copyOfRange(start, frame.size)
+                val charset = when (encoding) {
+                    1 -> Charsets.UTF_16
+                    2 -> Charsets.UTF_16BE
+                    3 -> Charsets.UTF_8
+                    else -> Charsets.ISO_8859_1
+                }
+                return String(textBytes, charset).trim('\u0000', ' ', '\n', '\r')
+                    .ifEmpty { null }
+            }
+            pos += 10 + frameSize
         }
         return null
     }

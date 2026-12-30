@@ -86,32 +86,55 @@ String fmtDuration(Duration d) {
   return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:$s' : '$m:$s';
 }
 
-/// One synced lyric line.
-class LyricLine {
-  LyricLine(this.time, this.text);
-  final Duration time;
-  final String text;
+/// M3U export (ported from EchoGlass).
+String exportM3u(List<Song> songs, {String name = 'Orbital Playlist'}) {
+  String one(String v) => v.replaceAll(RegExp(r'[\r\n]+'), ' ').trim();
+  final lines = <String>['#EXTM3U'];
+  if (one(name).isNotEmpty) lines.add('#PLAYLIST:${one(name)}');
+  for (final s in songs) {
+    final secs = s.durationMs > 0 ? (s.durationMs / 1000).round() : 0;
+    lines.add('#EXTINF:$secs,${one(s.artist)} - ${one(s.title)}');
+    final loc = one(s.path.isNotEmpty ? s.path : s.uri);
+    if (loc.isNotEmpty) lines.add(loc);
+  }
+  return '${lines.join('\n')}\n';
 }
 
-/// Parse LRC (synced) or plain text lyrics.
-List<LyricLine> parseLyrics(String raw) {
-  final lines = <LyricLine>[];
-  final re = RegExp(r'\[(\d+):(\d+(?:\.\d+)?)\]');
-  for (final line in raw.split('\n')) {
-    final matches = re.allMatches(line).toList();
-    final text = line.replaceAll(re, '').trim();
-    if (matches.isEmpty) {
-      if (text.isNotEmpty) lines.add(LyricLine(Duration.zero, text));
+/// M3U import: match entries to library by path, uri, filename, label.
+List<Song> parseM3u(String text, List<Song> library) {
+  String fileName(String loc) {
+    var v = loc.trim().split(RegExp(r'[?#]')).first;
+    final i = v.lastIndexOf('/');
+    if (i >= 0) v = v.substring(i + 1);
+    try { v = Uri.decodeComponent(v); } catch (_) {}
+    return v.toLowerCase();
+  }
+  final byPath = {for (final s in library) if (s.path.isNotEmpty) s.path: s};
+  final byUri = {for (final s in library) s.uri: s};
+  final byName = <String, Song>{};
+  final byLabel = <String, Song>{};
+  for (final s in library) {
+    if (s.path.isNotEmpty) byName.putIfAbsent(fileName(s.path), () => s);
+    byLabel.putIfAbsent('${s.artist} - ${s.title}'.toLowerCase(), () => s);
+    byLabel.putIfAbsent(s.title.toLowerCase(), () => s);
+  }
+  final out = <Song>[];
+  String? label;
+  for (final raw in text.split(RegExp(r'\r?\n'))) {
+    final line = raw.trim();
+    if (line.isEmpty) continue;
+    if (line.startsWith('#EXTINF')) {
+      final c = line.indexOf(',');
+      label = c >= 0 ? line.substring(c + 1).trim() : null;
       continue;
     }
-    for (final m in matches) {
-      final min = int.parse(m.group(1)!);
-      final sec = double.parse(m.group(2)!);
-      lines.add(
-        LyricLine(Duration(milliseconds: (min * 60 + sec) * 1000 ~/ 1), text),
-      );
-    }
+    if (line.startsWith('#')) continue;
+    final song = byPath[line] ??
+        byUri[line] ??
+        byName[fileName(line)] ??
+        (label == null ? null : byLabel[label.toLowerCase()]);
+    if (song != null && !out.contains(song)) out.add(song);
+    label = null;
   }
-  lines.sort((a, b) => a.time.compareTo(b.time));
-  return lines;
+  return out;
 }

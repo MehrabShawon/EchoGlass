@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -47,6 +48,11 @@ class AppState extends ChangeNotifier {
   ];
   List<Playlist> playlists = [];
   String query = '';
+
+  /// Per-song lyrics timing offset (ms) and user-edited LRC text,
+  /// ported from EchoGlass; same preference keys so they carry over.
+  Map<String, int> lyricsOffsets = {};
+  Map<String, String> editedLyrics = {};
   SharedPreferences? _prefs;
 
   GlassStyle get glass => GlassStyle(
@@ -67,6 +73,22 @@ class AppState extends ChangeNotifier {
     }
     playlists = Playlist.decodeAll(_prefs!.getString('playlists'));
     player.favorites.addAll(_prefs!.getStringList('favorites') ?? []);
+    try {
+      lyricsOffsets =
+          (jsonDecode(_prefs!.getString('lyricsOffsets') ?? '{}') as Map)
+              .map((k, v) => MapEntry(k as String, (v as num).toInt()));
+      editedLyrics =
+          (jsonDecode(_prefs!.getString('editedLyrics') ?? '{}') as Map)
+              .map((k, v) => MapEntry(k as String, v as String));
+    } catch (_) {}
+    try {
+      player.playCounts.addAll(
+          (jsonDecode(_prefs!.getString('playCounts') ?? '{}') as Map)
+              .map((k, v) => MapEntry(k as String, (v as num).toInt())));
+    } catch (_) {}
+    player.crossfadeSecs = _prefs!.getDouble('crossfadeSecs') ?? 0;
+    player.onPlayCount = () =>
+        _prefs?.setString('playCounts', jsonEncode(player.playCounts));
     if (demoSongs != null) {
       songs = demoSongs;
       permission = true;
@@ -108,8 +130,34 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setCrossfade(double secs) {
+    player.setCrossfade(secs);
+    _prefs?.setDouble('crossfadeSecs', player.crossfadeSecs);
+    notifyListeners();
+  }
+
   void saveFavorites() {
     _prefs?.setStringList('favorites', player.favorites.toList());
+  }
+
+  int lyricsOffsetMs(Song? s) => s == null ? 0 : (lyricsOffsets[s.id] ?? 0);
+
+  void setLyricsOffset(Song s, int ms) {
+    lyricsOffsets[s.id] = ms.clamp(-10000, 10000);
+    _prefs?.setString('lyricsOffsets', jsonEncode(lyricsOffsets));
+    notifyListeners();
+  }
+
+  void saveEditedLyrics(Song s, String text) {
+    editedLyrics[s.id] = text;
+    _prefs?.setString('editedLyrics', jsonEncode(editedLyrics));
+    notifyListeners();
+  }
+
+  void clearEditedLyrics(Song s) {
+    editedLyrics.remove(s.id);
+    _prefs?.setString('editedLyrics', jsonEncode(editedLyrics));
+    notifyListeners();
   }
 
   List<Song> get filtered {

@@ -8,6 +8,7 @@ import 'package:echoglass/models.dart';
 import 'package:echoglass/player.dart';
 import 'package:echoglass/player_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
@@ -59,11 +60,7 @@ Future<void> snap(WidgetTester tester, String name) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('lyrics parser + playlist roundtrip', () {
-    final lines = parseLyrics('[00:01.50]Hello\n[00:03.00]World\nplain');
-    expect(lines.length, 3);
-    expect(lines[1].text, 'Hello');
-    expect(lines[2].time.inMilliseconds, 3000);
+  test('playlist roundtrip', () {
     final ps = [Playlist(name: 'Chill', songIds: ['1', '2'])];
     expect(Playlist.decodeAll(Playlist.encodeAll(ps)).first.songIds, ['1', '2']);
   });
@@ -116,5 +113,38 @@ void main() {
       ),
     ));
     await snap(tester, 'player');
+  });
+
+  testWidgets('preview player lyrics', (tester) async {
+    final state = await setup(tester);
+    const channel = MethodChannel('echoglass/media');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      channel,
+      (call) async => call.method == 'sidecarLyrics'
+          ? '[ti:Demo]\n[00:00.50]Welcome to Orbital tonight\n'
+              '[00:04.50]<00:04.50>Every <00:05.50>letter <00:06.50>lights '
+              '<00:07.50>in <00:08.00>time\n'
+              '[00:09.50]Liquid glass is in the air\n'
+              '[00:13.50]Tap a word and jump right there\n'
+              '[00:17.50]Sing along and watch it glow'
+          : null,
+    );
+    addTearDown(() => tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(RepaintBoundary(
+      key: const ValueKey('preview-root'),
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          useMaterial3: true,
+          colorScheme: ColorScheme.fromSeed(
+              seedColor: state.player.seed, brightness: Brightness.dark),
+        ),
+        home: PlayerScreen(state: state),
+      ),
+    ));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.tap(find.text('Lyrics'));
+    await snap(tester, 'player-lyrics');
   });
 }

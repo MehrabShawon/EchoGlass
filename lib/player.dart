@@ -33,11 +33,55 @@ Future<Uint8List?> fetchArtwork(Song s) async {
   return s.artwork;
 }
 
-Future<String?> fetchLyrics(Song s) async {
+/// Sidecar .lrc/.txt next to the song (native side falls back to a
+/// MediaStore.Files lookup under scoped storage).
+Future<String?> fetchSidecarLyrics(Song s) async {
   try {
     return await _channel.invokeMethod<String>('sidecarLyrics', {
       'path': s.path,
+      'uri': s.uri,
     });
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Lyrics embedded in the file's ID3 USLT tag.
+Future<String?> fetchEmbeddedLyrics(Song s) async {
+  try {
+    return await _channel.invokeMethod<String>('embeddedLyrics', {
+      'path': s.path,
+      'uri': s.uri,
+    });
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Manual .lrc picker (system document picker, read as UTF-8).
+Future<String?> pickTextFile() async {
+  try {
+    return await _channel.invokeMethod<String>('pickTextFile');
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<bool> saveTextFile(String name, String content) async {
+  try {
+    return await _channel.invokeMethod<bool>('saveTextFile', {
+          'name': name,
+          'content': content,
+        }) ??
+        false;
+  } catch (_) {
+    return false;
+  }
+}
+
+Future<String?> pickLyricsFile() async {
+  try {
+    return await _channel.invokeMethod<String>('pickLrc');
   } catch (_) {
     return null;
   }
@@ -159,6 +203,13 @@ class PlayerController extends ChangeNotifier {
   bool shuffle = false;
   LoopMode loop = LoopMode.off;
   double speed = 1.0;
+  double pitch = 1.0;
+  double crossfadeSecs = 0; // 0 = off, max 12 (volume-blend crossfade)
+  DateTime? sleepEndsAt;
+  Timer? _sleepTimer;
+  Timer? _sleepFadeTimer;
+  bool _crossfading = false;
+  void Function()? onPlayCount;
   final Set<String> favorites = {};
   final Map<String, int> playCounts = {};
 
@@ -192,6 +243,11 @@ class PlayerController extends ChangeNotifier {
     if (i == null || i < 0 || i >= queueSongs.length) return;
     current = queueSongs[i];
     playCounts[current!.id] = (playCounts[current!.id] ?? 0) + 1;
+    onPlayCount?.call();
+    if (_crossfading) {
+      _crossfading = false;
+      _fadeVolume(1.0, over: Duration(milliseconds: (crossfadeSecs * 500).round().clamp(200, 6000)));
+    }
     notifyListeners();
     // Per-song theme: artwork colour morphs the whole app.
     final art = await fetchArtwork(current!);
@@ -204,6 +260,54 @@ class PlayerController extends ChangeNotifier {
 
   void listenIndex() {
     player.currentIndexStream.listen(_onIndex);
+    // Crossfade: fade out over the last seconds, back in on next track.
+    // just_audio's queue itself is gapless.
+    player.positionStream.listen((pos) {
+      final c = current;
+      if (c == null || crossfadeSecs <= 0 || !player.playing) return;
+      if (loop == LoopMode.one) return;
+      final idx = player.currentIndex ?? -1;
+      if (idx < 0 || idx + 1 >= queueSongs.length) return;
+      final remain = (player.duration ?? c.duration) - pos;
+      if (!_crossfading &&
+          remain > Duration.zero &&
+          remain.inMilliseconds <= crossfadeSecs * 1000) {
+        _crossfading = true;
+        _fadeVolume(0, over: remain);
+      }
+    });
+  }
+
+  Future<void> _fadeVolume(double to, {required Duration over}) async {
+    final from = player.volume;
+    const steps = 16;
+    final stepMs = (over.inMilliseconds / steps).round().clamp(10, 1000);
+    for (var i = 1; i <= steps; i++) {
+      await player.setVolume(from + (to - from) * i / steps);
+      await Future<void>.delayed(Duration(milliseconds: stepMs));
+    }
+  }
+
+  /// Sleep timer with a gentle fade-out in the last 10 seconds.
+  void setSleepTimer(Duration? d) {
+    _sleepTimer?.cancel();
+    _sleepFadeTimer?.cancel();
+    sleepEndsAt = d == null ? null : DateTime.now().add(d);
+    if (d != null) {
+      final fade = d > const Duration(seconds: 15)
+          ? d - const Duration(seconds: 10)
+          : d;
+      _sleepFadeTimer = Timer(fade, () {
+        _fadeVolume(0, over: const Duration(seconds: 10));
+      });
+      _sleepTimer = Timer(d, () async {
+        await player.pause();
+        await player.setVolume(1.0);
+        sleepEndsAt = null;
+        notifyListeners();
+      });
+    }
+    notifyListeners();
   }
 
   Future<void> toggle() => player.playing ? player.pause() : player.play();
@@ -229,6 +333,19 @@ class PlayerController extends ChangeNotifier {
   Future<void> setSpeed(double v) async {
     speed = v;
     await player.setSpeed(v);
+    notifyListeners();
+  }
+
+  Future<void> setPitch(double v) async {
+    pitch = v;
+    try {
+      await player.setPitch(v);
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  void setCrossfade(double secs) {
+    crossfadeSecs = secs.clamp(0, 12);
     notifyListeners();
   }
 

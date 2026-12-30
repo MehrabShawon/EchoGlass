@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'app.dart';
 import 'glass.dart';
 import 'models.dart';
+import 'player.dart';
 import 'player_screen.dart';
 
 void openPlayer(BuildContext context, AppState state) {
@@ -979,6 +980,14 @@ class PlaylistsScreen extends StatelessWidget {
     final favorites = state.songs
         .where((s) => state.player.favorites.contains(s.id))
         .toList();
+    final mostPlayed = state.songs
+        .where((s) => (state.player.playCounts[s.id] ?? 0) > 0)
+        .toList()
+      ..sort((a, b) => (state.player.playCounts[b.id] ?? 0)
+          .compareTo(state.player.playCounts[a.id] ?? 0));
+    final recent = [...state.songs]
+      ..sort((a, b) => b.dateAdded.compareTo(a.dateAdded));
+    final recentTop = recent.take(50).toList();
     void open(String title, List<Song> songs) => Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) =>
@@ -1065,11 +1074,51 @@ class PlaylistsScreen extends StatelessWidget {
         orbitTitle('Your collections', 'Lists'),
         const SizedBox(height: 18),
         glassCard(
+          title: 'Most played',
+          count: mostPlayed.length,
+          color: const Color(0xFFF59E0B),
+          icon: Icons.local_fire_department_rounded,
+          onTap: mostPlayed.isEmpty ? null : () => open('Most played', mostPlayed),
+        ),
+        glassCard(
+          title: 'Recently added',
+          count: recentTop.length,
+          color: const Color(0xFF0EA5E9),
+          icon: Icons.new_releases_rounded,
+          onTap: recentTop.isEmpty ? null : () => open('Recently added', recentTop),
+        ),
+        glassCard(
           title: 'Favorites',
           count: favorites.length,
           color: const Color(0xFFEC4899),
           icon: Icons.favorite_rounded,
           onTap: favorites.isEmpty ? null : () => open('Favorites', favorites),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: Row(
+            children: [
+              GlassChip(
+                state: state,
+                label: 'Import .m3u',
+                icon: Icons.file_open_rounded,
+                onTap: () async {
+                  final text = await pickTextFile();
+                  if (text == null || !context.mounted) return;
+                  final songs = parseM3u(text, state.songs);
+                  if (songs.isEmpty) {
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                        content: Text('No matching songs in that .m3u')));
+                    return;
+                  }
+                  state.playlists.add(Playlist(
+                      name: 'Imported ${state.playlists.length + 1}',
+                      songIds: songs.map((e) => e.id).toList()));
+                  state.savePlaylists();
+                },
+              ),
+            ],
+          ),
         ),
         for (final p in state.playlists)
           glassCard(
@@ -1085,6 +1134,23 @@ class PlaylistsScreen extends StatelessWidget {
               state.playlists.remove(p);
               state.savePlaylists();
             },
+          ),
+        for (final p in state.playlists)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: GlassChip(
+              state: state,
+              label: 'Export ${p.name} (.m3u)',
+              icon: Icons.ios_share_rounded,
+              onTap: () async {
+                final songs = p.songIds
+                    .map((id) => byId[id])
+                    .whereType<Song>()
+                    .toList();
+                await saveTextFile(
+                    '${p.name}.m3u', exportM3u(songs, name: p.name));
+              },
+            ),
           ),
         if (state.playlists.isEmpty)
           Padding(
@@ -1121,7 +1187,7 @@ class SettingsScreen extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.only(bottom: 170),
       children: [
-        orbitTitle('Orbital v2.1.1', 'Studio'),
+        orbitTitle('Orbital v1.0.0', 'Studio'),
         const SizedBox(height: 18),
         panel(
           'Liquid glass',
@@ -1213,6 +1279,48 @@ class SettingsScreen extends StatelessWidget {
               ),
             ],
           ),
+        ),
+        panel(
+          'Playback',
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                state.player.crossfadeSecs == 0
+                    ? 'Crossfade off (gapless queue)'
+                    : 'Crossfade ${state.player.crossfadeSecs.toStringAsFixed(0)}s',
+                style: const TextStyle(
+                    color: Colors.white, fontWeight: FontWeight.w800),
+              ),
+              Slider(
+                value: state.player.crossfadeSecs,
+                min: 0,
+                max: 12,
+                divisions: 12,
+                onChanged: state.setCrossfade,
+              ),
+            ],
+          ),
+        ),
+        panel(
+          'Your Orbital',
+          Builder(builder: (context) {
+            final plays = state.player.playCounts.values
+                .fold<int>(0, (a, b) => a + b);
+            final albums = state.songs.map((s) => s.album).toSet().length;
+            final artists = state.songs.map((s) => s.artist).toSet().length;
+            Song? top;
+            var topCount = 0;
+            for (final s in state.songs) {
+              final c = state.player.playCounts[s.id] ?? 0;
+              if (c > topCount) { topCount = c; top = s; }
+            }
+            return Text(
+              '${state.songs.length} songs • $albums albums • $artists artists\n'
+              '$plays plays${top == null ? '' : ' • Top: ${top.title} ($topCount)'}',
+              style: const TextStyle(color: Colors.white70, height: 1.5),
+            );
+          }),
         ),
         panel(
           'About',
