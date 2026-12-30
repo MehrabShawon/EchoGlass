@@ -5,6 +5,7 @@ import 'app.dart';
 import 'glass.dart';
 import 'models.dart';
 import 'player.dart';
+import 'screens.dart' show DiscStage;
 
 class PlayerScreen extends StatefulWidget {
   const PlayerScreen({super.key, required this.state});
@@ -59,7 +60,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     child: Stack(
                       children: [
                         Positioned.fill(
-                          child: ColourBackdrop(seed: state.player.seed),
+                          child: OrbitalBackdrop(
+                            seed: state.player.seed,
+                            word: song.artist,
+                          ),
                         ),
                         SafeArea(
                           child: GestureDetector(
@@ -74,186 +78,186 @@ class _PlayerScreenState extends State<PlayerScreen> {
                               if (v > 300) state.player.previous();
                             },
                             child: Padding(
-                              padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+                              padding: const EdgeInsets.fromLTRB(18, 4, 18, 18),
                               child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Row(
                                     children: [
-                                      IconButton(
-                                        icon: const Icon(
-                                          Icons.keyboard_arrow_down_rounded,
-                                          color: Colors.white,
-                                          size: 32,
-                                        ),
-                                        onPressed: () => Navigator.pop(context),
+                                      GlassOrb(
+                                        state: state,
+                                        icon:
+                                            Icons.keyboard_arrow_down_rounded,
+                                        size: 52,
+                                        iconSize: 30,
+                                        onTap: () => Navigator.pop(context),
                                       ),
                                       Expanded(
-                                        child: Kicker(
-                                          'Playing from ${song.album}',
+                                        child: Center(
+                                          child: Kicker(
+                                            'Playing from ${song.album}',
+                                          ),
                                         ),
                                       ),
-                                      IconButton(
-                                        icon: Icon(
-                                          state.player.favorites.contains(
-                                                song.id,
-                                              )
-                                              ? Icons.favorite_rounded
-                                              : Icons.favorite_border_rounded,
-                                          color: Colors.white,
-                                        ),
-                                        onPressed: () {
+                                      GlassOrb(
+                                        state: state,
+                                        icon:
+                                            state.player.favorites.contains(
+                                              song.id,
+                                            )
+                                            ? Icons.favorite_rounded
+                                            : Icons.favorite_border_rounded,
+                                        size: 52,
+                                        active: state.player.favorites
+                                            .contains(song.id),
+                                        onTap: () {
                                           state.player.toggleFavorite(song.id);
                                           state.saveFavorites();
                                         },
                                       ),
                                     ],
                                   ),
-                                  const SizedBox(height: 8),
+                                  const SizedBox(height: 10),
                                   if (!showLyrics)
                                     Expanded(
                                       child: Center(
-                                        child: Artwork(
+                                        child: DiscStage(
+                                          state: state,
                                           song: song,
-                                          size: width - 40,
-                                          radius: 4,
+                                          size: width - 70,
                                         ),
                                       ),
                                     )
                                   else
-                                    Expanded(child: _lyricsView(song)),
-                                  const SizedBox(height: 16),
-                                  Text(
-                                    song.title,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 34,
-                                      height: 1.05,
-                                      fontWeight: FontWeight.w900,
-                                      letterSpacing: -0.8,
+                                    Expanded(
+                                      child: GlassPanel(
+                                        state: state,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 18,
+                                          vertical: 10,
+                                        ),
+                                        child: _lyricsView(song),
+                                      ),
+                                    ),
+                                  const SizedBox(height: 14),
+                                  // Glass title panel.
+                                  GlassPanel(
+                                    state: state,
+                                    radius: 34,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 22,
+                                      vertical: 14,
+                                    ),
+                                    child: Column(
+                                      children: [
+                                        Text(
+                                          song.title,
+                                          maxLines: 2,
+                                          textAlign: TextAlign.center,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 26,
+                                            height: 1.1,
+                                            fontWeight: FontWeight.w900,
+                                            letterSpacing: -0.6,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          song.artist,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: scheme.primary,
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    song.artist,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: scheme.primary,
-                                      fontSize: 17,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 16),
+                                  const SizedBox(height: 14),
                                   _waveSeek(song),
-                                  const SizedBox(height: 14),
-                                  GlassSurface(
-                                    radius: 40,
-                                    style: state.glass,
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 8,
-                                      ),
-                                      child: Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.spaceEvenly,
-                                        children: [
-                                          IconButton(
-                                            icon: Icon(
-                                              Icons.shuffle_rounded,
-                                              color: state.player.shuffle
-                                                  ? scheme.primary
-                                                  : Colors.white70,
-                                            ),
-                                            onPressed: () =>
-                                                state.player.setShuffle(
-                                                  !state.player.shuffle,
-                                                ),
-                                          ),
-                                          IconButton(
-                                            icon: const Icon(
-                                              Icons.skip_previous_rounded,
-                                              color: Colors.white,
-                                              size: 36,
-                                            ),
-                                            onPressed: state.player.previous,
-                                          ),
-                                          StreamBuilder<bool>(
-                                            stream: state.player.playing,
-                                            builder: (_, snap) => Container(
-                                              decoration: BoxDecoration(
-                                                color: scheme.primary,
-                                                shape: BoxShape.circle,
-                                              ),
-                                              child: IconButton(
-                                                icon: Icon(
-                                                  (snap.data ?? false)
-                                                      ? Icons.pause_rounded
-                                                      : Icons
-                                                            .play_arrow_rounded,
-                                                  color: Colors.white,
-                                                  size: 38,
-                                                ),
-                                                onPressed: state.player.toggle,
-                                              ),
-                                            ),
-                                          ),
-                                          IconButton(
-                                            icon: const Icon(
-                                              Icons.skip_next_rounded,
-                                              color: Colors.white,
-                                              size: 36,
-                                            ),
-                                            onPressed: state.player.next,
-                                          ),
-                                          IconButton(
-                                            icon: Icon(
-                                              state.player.loop == LoopMode.one
-                                                  ? Icons.repeat_one_rounded
-                                                  : Icons.repeat_rounded,
-                                              color:
-                                                  state.player.loop ==
-                                                      LoopMode.off
-                                                  ? Colors.white70
-                                                  : scheme.primary,
-                                            ),
-                                            onPressed: state.player.cycleLoop,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 14),
+                                  const SizedBox(height: 16),
+                                  // Transport: separate glass orbs.
                                   Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceEvenly,
                                     children: [
-                                      Expanded(
-                                        child: _tile(
-                                          icon: Icons.lyrics_rounded,
-                                          label: 'Lyrics',
-                                          active: showLyrics,
-                                          onTap: () => setState(
-                                            () => showLyrics = !showLyrics,
-                                          ),
+                                      GlassOrb(
+                                        state: state,
+                                        icon: Icons.shuffle_rounded,
+                                        size: 54,
+                                        active: state.player.shuffle,
+                                        onTap: () => state.player.setShuffle(
+                                          !state.player.shuffle,
                                         ),
                                       ),
-                                      const SizedBox(width: 10),
-                                      Expanded(
-                                        child: _tile(
-                                          icon: Icons.queue_music_rounded,
-                                          label: 'Queue',
-                                          onTap: () => _queueSheet(context),
+                                      GlassOrb(
+                                        state: state,
+                                        icon: Icons.skip_previous_rounded,
+                                        size: 64,
+                                        iconSize: 34,
+                                        onTap: state.player.previous,
+                                      ),
+                                      StreamBuilder<bool>(
+                                        stream: state.player.playing,
+                                        builder: (_, snap) => GlassOrb(
+                                          state: state,
+                                          icon: (snap.data ?? false)
+                                              ? Icons.pause_rounded
+                                              : Icons.play_arrow_rounded,
+                                          size: 80,
+                                          iconSize: 42,
+                                          onTap: state.player.toggle,
                                         ),
                                       ),
-                                      const SizedBox(width: 10),
-                                      Expanded(
-                                        child: _tile(
-                                          icon: Icons.speed_rounded,
-                                          label: '${state.player.speed}x',
-                                          onTap: () => _speedSheet(context),
+                                      GlassOrb(
+                                        state: state,
+                                        icon: Icons.skip_next_rounded,
+                                        size: 64,
+                                        iconSize: 34,
+                                        onTap: state.player.next,
+                                      ),
+                                      GlassOrb(
+                                        state: state,
+                                        icon:
+                                            state.player.loop == LoopMode.one
+                                            ? Icons.repeat_one_rounded
+                                            : Icons.repeat_rounded,
+                                        size: 54,
+                                        active:
+                                            state.player.loop != LoopMode.off,
+                                        onTap: state.player.cycleLoop,
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 16),
+                                  Wrap(
+                                    alignment: WrapAlignment.center,
+                                    spacing: 10,
+                                    runSpacing: 10,
+                                    children: [
+                                      GlassChip(
+                                        state: state,
+                                        label: 'Lyrics',
+                                        icon: Icons.lyrics_rounded,
+                                        active: showLyrics,
+                                        onTap: () => setState(
+                                          () => showLyrics = !showLyrics,
                                         ),
+                                      ),
+                                      GlassChip(
+                                        state: state,
+                                        label: 'Queue',
+                                        icon: Icons.layers_rounded,
+                                        onTap: () => _queueSheet(context),
+                                      ),
+                                      GlassChip(
+                                        state: state,
+                                        label: '${state.player.speed}x',
+                                        icon: Icons.speed_rounded,
+                                        onTap: () => _speedSheet(context),
                                       ),
                                     ],
                                   ),
@@ -274,33 +278,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
-  Widget _tile({
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-    bool active = false,
-  }) {
-    final scheme = Theme.of(context).colorScheme;
-    return SolidCard(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-      onTap: onTap,
-      child: Column(
-        children: [
-          Icon(icon, color: active ? scheme.primary : Colors.white),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            style: TextStyle(
-              color: active ? scheme.primary : Colors.white70,
-              fontSize: 13,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// Waveform-style seek bar: deterministic bars per track, tap/drag to seek.
+  /// Waveform seek inside a glass capsule: deterministic bars per
+  /// track, tap/drag to seek.
   Widget _waveSeek(Song song) {
     return StreamBuilder<Duration>(
       stream: state.player.position,
@@ -321,54 +300,67 @@ class _PlayerScreenState extends State<PlayerScreen> {
           );
         }
 
-        return Column(
-          children: [
-            LayoutBuilder(
-              builder: (context, c) => GestureDetector(
-                onTapDown: (d) => seekAt(d.localPosition.dx, c.maxWidth),
-                onHorizontalDragUpdate: (d) =>
-                    seekAt(d.localPosition.dx, c.maxWidth),
-                child: SizedBox(
-                  height: 44,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      for (var i = 0; i < 48; i++) ...[
-                        Expanded(
-                          child: Container(
-                            height:
-                                8 +
-                                32 * ((song.id.hashCode + i * 37) % 100) / 100,
-                            color: i / 48 <= frac
-                                ? scheme.primary
-                                : Colors.white.withValues(alpha: 0.28),
-                          ),
-                        ),
-                        if (i < 47) const SizedBox(width: 3),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        return GlassSurface(
+          radius: 36,
+          style: state.glass,
+          shadow: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 10),
+            child: Column(
               children: [
-                Text(
-                  fmtDuration(pos),
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontWeight: FontWeight.w700,
+                LayoutBuilder(
+                  builder: (context, c) => GestureDetector(
+                    onTapDown: (d) => seekAt(d.localPosition.dx, c.maxWidth),
+                    onHorizontalDragUpdate: (d) =>
+                        seekAt(d.localPosition.dx, c.maxWidth),
+                    child: SizedBox(
+                      height: 42,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          for (var i = 0; i < 44; i++) ...[
+                            Expanded(
+                              child: Container(
+                                height:
+                                    8 +
+                                    30 *
+                                        ((song.id.hashCode + i * 37) % 100) /
+                                        100,
+                                decoration: BoxDecoration(
+                                  color: i / 44 <= frac
+                                      ? scheme.primary
+                                      : Colors.white.withValues(alpha: 0.30),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                              ),
+                            ),
+                            if (i < 43) const SizedBox(width: 3),
+                          ],
+                        ],
+                      ),
+                    ),
                   ),
                 ),
-                Text(
-                  fmtDuration(total),
-                  style: const TextStyle(color: Colors.white54),
+                const SizedBox(height: 6),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      fmtDuration(pos),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      fmtDuration(total),
+                      style: const TextStyle(color: Colors.white60),
+                    ),
+                  ],
                 ),
               ],
             ),
-          ],
+          ),
         );
       },
     );
@@ -421,8 +413,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     showModalBottomSheet(
       context: context,
       backgroundColor: const Color(0xFF14161D),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      shape: const ContinuousRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(72)),
       ),
       builder: (_) => SafeArea(
         child: ListView.builder(
@@ -460,8 +452,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     showModalBottomSheet(
       context: context,
       backgroundColor: const Color(0xFF14161D),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      shape: const ContinuousRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(72)),
       ),
       builder: (_) => SafeArea(
         child: Padding(

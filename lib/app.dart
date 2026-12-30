@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -11,20 +12,20 @@ enum Section { home, music, albums, artists, playlists, settings }
 
 extension SectionX on Section {
   String get label => switch (this) {
-    Section.home => 'Home',
-    Section.music => 'Music',
+    Section.home => 'Orbit',
+    Section.music => 'Songs',
     Section.albums => 'Albums',
     Section.artists => 'Artists',
-    Section.playlists => 'Playlists',
-    Section.settings => 'Settings',
+    Section.playlists => 'Lists',
+    Section.settings => 'Studio',
   };
   IconData get icon => switch (this) {
-    Section.home => Icons.home_rounded,
-    Section.music => Icons.music_note_rounded,
-    Section.albums => Icons.album_rounded,
-    Section.artists => Icons.person_rounded,
-    Section.playlists => Icons.queue_music_rounded,
-    Section.settings => Icons.settings_rounded,
+    Section.home => Icons.blur_circular_rounded,
+    Section.music => Icons.graphic_eq_rounded,
+    Section.albums => Icons.donut_large_rounded,
+    Section.artists => Icons.face_retouching_natural_rounded,
+    Section.playlists => Icons.layers_rounded,
+    Section.settings => Icons.tune_rounded,
   };
 }
 
@@ -36,6 +37,8 @@ class AppState extends ChangeNotifier {
   bool loading = true;
   bool permission = false;
   double glassIntensity = 0.05;
+
+  /// Sections shown on the glass rail (2–5), user-customizable.
   List<Section> pill = [
     Section.home,
     Section.music,
@@ -131,12 +134,14 @@ class AppState extends ChangeNotifier {
   }
 }
 
-/// Editorial poster backdrop: sharp solid colour slabs (no blobs, no
-/// gradients) that morph with each song's artwork seed. Hard edges give
-/// the liquid glass something definite to bend.
-class ColourBackdrop extends StatelessWidget {
-  const ColourBackdrop({super.key, required this.seed});
+/// v2.1 "Orbital" backdrop: concentric solid colour rings + discs +
+/// a giant rotated word, all morphing with each song's artwork seed.
+/// Hard circular edges everywhere give the liquid glass definite
+/// curves to bend. No gradients, no ash.
+class OrbitalBackdrop extends StatelessWidget {
+  const OrbitalBackdrop({super.key, required this.seed, this.word = ''});
   final Color seed;
+  final String word;
 
   @override
   Widget build(BuildContext context) {
@@ -147,16 +152,44 @@ class ColourBackdrop extends StatelessWidget {
         .withLightness(light.clamp(0.0, 1.0))
         .toColor();
     const dur = Duration(milliseconds: 900);
-    Widget slab(
-      Color c, {
-      double? l,
-      double? t,
-      double? r,
-      double? b,
-      required double w,
-      required double h,
-      double angle = 0,
-    }) {
+    Widget disc(Color c, double size, {double? l, double? t, double? r, double? b}) {
+      return Positioned(
+        left: l,
+        top: t,
+        right: r,
+        bottom: b,
+        child: AnimatedContainer(
+          duration: dur,
+          curve: Curves.easeInOut,
+          width: size,
+          height: size,
+          decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+        ),
+      );
+    }
+
+    Widget ring(Color c, double size, double width,
+        {double? l, double? t, double? r, double? b}) {
+      return Positioned(
+        left: l,
+        top: t,
+        right: r,
+        bottom: b,
+        child: AnimatedContainer(
+          duration: dur,
+          curve: Curves.easeInOut,
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: c, width: width),
+          ),
+        ),
+      );
+    }
+
+    Widget squircle(Color c, double size, double angle,
+        {double? l, double? t, double? r, double? b}) {
       return Positioned(
         left: l,
         top: t,
@@ -167,9 +200,14 @@ class ColourBackdrop extends StatelessWidget {
           child: AnimatedContainer(
             duration: dur,
             curve: Curves.easeInOut,
-            width: w,
-            height: h,
-            color: c,
+            width: size,
+            height: size,
+            decoration: ShapeDecoration(
+              color: c,
+              shape: ContinuousRectangleBorder(
+                borderRadius: BorderRadius.circular(size * 0.42),
+              ),
+            ),
           ),
         ),
       );
@@ -178,47 +216,55 @@ class ColourBackdrop extends StatelessWidget {
     return AnimatedContainer(
       duration: dur,
       curve: Curves.easeInOut,
-      color: shift(0, 0.45, 0.06),
+      color: shift(0, 0.5, 0.05),
       child: Stack(
         clipBehavior: Clip.hardEdge,
         children: [
-          // Top poster slab, angled cut.
-          slab(
-            shift(0, 0.82, 0.30),
-            l: -80,
-            t: -190,
-            w: 640,
-            h: 330,
-            angle: -0.10,
-          ),
-          // Right vertical stripe.
-          slab(shift(55, 0.85, 0.34), r: -46, t: 180, w: 120, h: 560),
-          // Mid-left block.
-          slab(
-            shift(-55, 0.80, 0.26),
-            l: -150,
-            t: 470,
-            w: 300,
-            h: 300,
-            angle: 0.06,
-          ),
-          // Bottom band behind the pill — saturated, so refraction reads.
-          slab(
-            shift(140, 0.78, 0.28),
-            l: -60,
-            b: -70,
-            w: 640,
-            h: 210,
-            angle: 0.05,
-          ),
-          slab(shift(210, 0.85, 0.36), r: 40, b: 96, w: 90, h: 90),
+          // Concentric target, top-right — the orbit the UI revolves around.
+          disc(shift(0, 0.85, 0.30), 560, r: -240, t: -260),
+          disc(shift(32, 0.85, 0.36), 420, r: -170, t: -190),
+          disc(shift(-34, 0.82, 0.26), 290, r: -105, t: -125),
+          ring(shift(64, 0.85, 0.42), 640, 26, r: -280, t: -300),
+          ring(Colors.white.withValues(alpha: 0.20), 480, 2, r: -200, t: -220),
+          // Lower-left satellite system behind the player capsule.
+          disc(shift(52, 0.80, 0.28), 380, l: -190, b: -150),
+          ring(shift(-58, 0.85, 0.40), 470, 18, l: -235, b: -195),
+          disc(shift(84, 0.85, 0.38), 120, l: 36, b: 210),
+          // Mid-right small moons.
+          disc(shift(-72, 0.85, 0.40), 74, r: 30, t: 430),
+          ring(shift(60, 0.85, 0.45), 110, 10, r: 12, t: 412),
+          // Squircle slabs — Maximoff's preferred shape language,
+          // superellipse corners give the glass rich curves to bend.
+          squircle(shift(-52, 0.82, 0.30), 240, 0.35, l: -90, t: 330),
+          squircle(shift(72, 0.82, 0.34), 170, -0.28, r: 26, b: 300),
+          squircle(shift(18, 0.80, 0.26), 300, 0.18, l: 90, b: -140),
+          // Giant rotated word — typography as scenery for the glass.
+          if (word.isNotEmpty)
+            Positioned(
+              left: -30,
+              bottom: 150,
+              child: Transform.rotate(
+                angle: -math.pi / 2,
+                alignment: Alignment.bottomLeft,
+                child: Text(
+                  word.toUpperCase(),
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.10),
+                    fontSize: 92,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 2,
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );
   }
 }
 
-/// Uppercase editorial kicker label.
+/// Small uppercase label.
 class Kicker extends StatelessWidget {
   const Kicker(this.text, {super.key, this.color});
   final String text;
@@ -228,9 +274,9 @@ class Kicker extends StatelessWidget {
     text.toUpperCase(),
     style: TextStyle(
       color: color ?? Colors.white.withValues(alpha: 0.65),
-      fontSize: 12,
+      fontSize: 11,
       fontWeight: FontWeight.w800,
-      letterSpacing: 2.4,
+      letterSpacing: 2.6,
     ),
   );
 }
@@ -240,7 +286,7 @@ class Artwork extends StatefulWidget {
     super.key,
     required this.song,
     this.size = 52,
-    this.radius = 14,
+    this.radius = 16,
   });
   final Song song;
   final double size;
@@ -264,9 +310,8 @@ class _ArtworkState extends State<Artwork> {
   @override
   Widget build(BuildContext context) {
     final art = widget.song.artwork;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(widget.radius),
-      child: Container(
+    // Squircle clip (superellipse) — or a true circle at full radius.
+    final Widget clipped = Container(
         width: widget.size,
         height: widget.size,
         color: fallbackColor(widget.song.album + widget.song.artist),
@@ -277,138 +322,270 @@ class _ArtworkState extends State<Artwork> {
                 color: Colors.white.withValues(alpha: 0.9),
                 size: widget.size * 0.45,
               ),
+    );
+    if (widget.radius >= widget.size / 2) {
+      return ClipOval(child: clipped);
+    }
+    return ClipPath(
+      clipper: ShapeBorderClipper(
+        shape: ContinuousRectangleBorder(
+          borderRadius: BorderRadius.circular(widget.radius * 1.7),
+        ),
+      ),
+      child: clipped,
+    );
+  }
+}
+
+/// Squircle-shaped solid card (superellipse corners).
+class SquircleCard extends StatelessWidget {
+  const SquircleCard({
+    super.key,
+    required this.child,
+    required this.color,
+    this.onTap,
+    this.padding = const EdgeInsets.all(16),
+  });
+  final Widget child;
+  final Color color;
+  final VoidCallback? onTap;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: color,
+      shape: ContinuousRectangleBorder(
+        borderRadius: BorderRadius.circular(64),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(padding: padding, child: child),
       ),
     );
   }
 }
 
-/// Flat editorial panel — sharp corners, hairline edge, no card chrome.
-class SolidCard extends StatelessWidget {
-  const SolidCard({super.key, required this.child, this.onTap, this.padding});
-  final Widget child;
+/// Circular glass button — an orb. Used for transport, header actions,
+/// rail icons: glass everywhere, in the round.
+class GlassOrb extends StatelessWidget {
+  const GlassOrb({
+    super.key,
+    required this.state,
+    required this.icon,
+    required this.onTap,
+    this.size = 56,
+    this.iconSize = 26,
+    this.active = false,
+    this.tooltip,
+  });
+  final AppState state;
+  final IconData icon;
   final VoidCallback? onTap;
-  final EdgeInsets? padding;
+  final double size;
+  final double iconSize;
+  final bool active;
+  final String? tooltip;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.black.withValues(alpha: 0.32),
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          padding: padding ?? const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.14),
-              width: 1,
+    final scheme = Theme.of(context).colorScheme;
+    final orb = GestureDetector(
+      onTap: onTap,
+      child: GlassSurface(
+        radius: size / 2,
+        style: state.glass,
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: Icon(
+            icon,
+            size: iconSize,
+            color: active ? scheme.primary : Colors.white,
+          ),
+        ),
+      ),
+    );
+    return tooltip == null ? orb : Tooltip(message: tooltip!, child: orb);
+  }
+}
+
+/// Glass capsule chip with icon + label; [active] gets the zoom-lens
+/// selected treatment from the shader.
+class GlassChip extends StatelessWidget {
+  const GlassChip({
+    super.key,
+    required this.state,
+    required this.label,
+    required this.onTap,
+    this.icon,
+    this.active = false,
+  });
+  final AppState state;
+  final String label;
+  final IconData? icon;
+  final VoidCallback? onTap;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return GestureDetector(
+      onTap: onTap,
+      child: LayoutBuilder(
+        builder: (context, c) => GlassSurface(
+          radius: 26,
+          style: state.glass,
+          shadow: false,
+          selectedCenter: active ? const Offset(60, 24) : null,
+          selectedSize: active ? const Size(104, 38) : null,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (icon != null) ...[
+                  Icon(
+                    icon,
+                    size: 19,
+                    color: active ? scheme.primary : Colors.white,
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: active ? scheme.primary : Colors.white,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
             ),
           ),
-          child: child,
         ),
       ),
     );
   }
 }
 
-class SongRow extends StatelessWidget {
-  const SongRow({
+/// A glass panel — settings blocks, lyrics, queue headers live in these.
+class GlassPanel extends StatelessWidget {
+  const GlassPanel({
     super.key,
+    required this.state,
+    required this.child,
+    this.padding = const EdgeInsets.all(20),
+    this.radius = 32,
+  });
+  final AppState state;
+  final Widget child;
+  final EdgeInsets padding;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    return GlassSurface(
+      radius: radius,
+      style: state.glass,
+      shadow: false,
+      child: Padding(padding: padding, child: child),
+    );
+  }
+}
+
+/// Every song row is its own piece of liquid glass.
+class GlassSongRow extends StatelessWidget {
+  const GlassSongRow({
+    super.key,
+    required this.state,
     required this.song,
     required this.playing,
     required this.onTap,
     this.onMore,
-    this.index,
   });
+  final AppState state;
   final Song song;
   final bool playing;
   final VoidCallback onTap;
   final VoidCallback? onMore;
-  final int? index;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: playing
-          ? scheme.primary.withValues(alpha: 0.20)
-          : Colors.transparent,
-      child: InkWell(
+    final fav = state.player.favorites.contains(song.id);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      child: GestureDetector(
         onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(
-                color: Colors.white.withValues(alpha: 0.09),
-                width: 1,
-              ),
-            ),
-          ),
-          child: Row(
-            children: [
-              if (index != null) ...[
-                SizedBox(
-                  width: 34,
-                  child: Text(
-                    '${index! + 1}'.padLeft(2, '0'),
+        onLongPress: onMore,
+        child: GlassSurface(
+          radius: 26,
+          style: state.glass,
+          shadow: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 10, 14, 10),
+            child: Row(
+              children: [
+                Artwork(song: song, size: 52, radius: 18),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        song.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: playing ? scheme.primary : Colors.white,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${song.artist} • ${song.album}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.62),
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (fav)
+                  const Icon(
+                    Icons.favorite_rounded,
+                    color: Color(0xFFEC4899),
+                    size: 18,
+                  ),
+                const SizedBox(width: 8),
+                if (playing)
+                  Icon(Icons.graphic_eq_rounded, color: scheme.primary)
+                else
+                  Text(
+                    fmtDuration(song.duration),
                     style: TextStyle(
-                      color: playing
-                          ? scheme.primary
-                          : Colors.white.withValues(alpha: 0.45),
-                      fontSize: 15,
-                      fontWeight: FontWeight.w900,
+                      color: Colors.white.withValues(alpha: 0.55),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                ),
+                if (onMore != null)
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(
+                      Icons.more_horiz_rounded,
+                      color: Colors.white70,
+                    ),
+                    onPressed: onMore,
+                  ),
               ],
-              Artwork(song: song, size: 50, radius: 6),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      song.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: playing ? scheme.primary : Colors.white,
-                      ),
-                    ),
-                    Text(
-                      '${song.artist} — ${song.album}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.6),
-                        fontSize: 13,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (playing)
-                Icon(Icons.graphic_eq_rounded, color: scheme.primary),
-              const SizedBox(width: 8),
-              Text(
-                fmtDuration(song.duration),
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.55),
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              if (onMore != null)
-                IconButton(
-                  icon: const Icon(
-                    Icons.more_horiz_rounded,
-                    color: Colors.white70,
-                  ),
-                  onPressed: onMore,
-                ),
-            ],
+            ),
           ),
         ),
       ),

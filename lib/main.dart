@@ -72,6 +72,11 @@ class EchoGlassApp extends StatelessWidget {
   }
 }
 
+/// v2.1 shell — no bottom pill, no player bubble.
+/// Navigation is a vertical glass rail floating on the right edge;
+/// the player is a wide glass wave-capsule along the bottom;
+/// a glass header capsule + orbs float at the top. All chrome is
+/// liquid glass refracting the orbital backdrop and scrolling content.
 class Shell extends StatefulWidget {
   const Shell({
     super.key,
@@ -99,9 +104,16 @@ class _ShellState extends State<Shell> {
     Section.settings => SettingsScreen(state: state),
   };
 
+  void _select(Section s) {
+    if (s == section) return;
+    HapticFeedback.selectionClick();
+    setState(() => section = s);
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!state.pill.contains(section)) section = state.pill.first;
+    final current = state.player.current;
     return Scaffold(
       body: GlassBackdrop(
         child: Stack(
@@ -111,61 +123,134 @@ class _ShellState extends State<Shell> {
                 child: Stack(
                   children: [
                     Positioned.fill(
-                      child: ColourBackdrop(seed: state.player.seed),
+                      child: OrbitalBackdrop(
+                        seed: state.player.seed,
+                        word: current?.artist ?? 'EchoGlass',
+                      ),
                     ),
                     SafeArea(
                       bottom: false,
-                      child: state.loading
-                          ? const Center(child: CircularProgressIndicator())
-                          : !state.permission
-                          ? _permission()
-                          : AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 380),
-                              switchInCurve: Curves.easeOutCubic,
-                              transitionBuilder: (child, anim) =>
-                                  FadeTransition(
-                                    opacity: anim,
-                                    child: ScaleTransition(
-                                      scale: Tween(
-                                        begin: 0.97,
-                                        end: 1.0,
-                                      ).animate(anim),
-                                      child: child,
+                      child: Padding(
+                        // Leave the right edge clear for the glass rail.
+                        padding: const EdgeInsets.only(right: 78, top: 74),
+                        child: state.loading
+                            ? const Center(child: CircularProgressIndicator())
+                            : !state.permission
+                            ? _permission()
+                            : AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 420),
+                                switchInCurve: Curves.easeOutCubic,
+                                switchOutCurve: Curves.easeInCubic,
+                                transitionBuilder: (child, anim) =>
+                                    FadeTransition(
+                                      opacity: anim,
+                                      child: SlideTransition(
+                                        position: Tween(
+                                          begin: const Offset(0, 0.04),
+                                          end: Offset.zero,
+                                        ).animate(anim),
+                                        child: child,
+                                      ),
                                     ),
-                                  ),
-                              child: KeyedSubtree(
-                                key: ValueKey(section),
-                                child: _screen(section),
+                                child: KeyedSubtree(
+                                  key: ValueKey(section),
+                                  child: _screen(section),
+                                ),
                               ),
-                            ),
+                      ),
                     ),
                   ],
                 ),
               ),
             ),
-            // Floating now-playing circle, bottom right.
-            if (state.player.current != null)
-              Positioned(
-                right: 18,
-                bottom: 108,
-                child: _NowPlayingCircle(state: state),
-              ),
-            // One liquid-glass navigation pill, screen-centred.
+            // Floating glass header: wordmark capsule + action orbs.
             Positioned(
+              top: 0,
               left: 0,
               right: 0,
-              bottom: 22,
-              child: Center(
-                child: _NavPill(
-                  state: state,
-                  section: section,
-                  onSelect: (s) {
-                    HapticFeedback.selectionClick();
-                    setState(() => section = s);
-                  },
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                  child: Row(
+                    children: [
+                      GlassSurface(
+                        radius: 30,
+                        style: state.glass,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 13,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.blur_circular_rounded,
+                                color: Theme.of(context).colorScheme.primary,
+                                size: 22,
+                              ),
+                              const SizedBox(width: 10),
+                              const Text(
+                                'EchoGlass',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: -0.4,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const Spacer(),
+                      GlassOrb(
+                        state: state,
+                        icon: Icons.search_rounded,
+                        size: 52,
+                        tooltip: 'Search songs',
+                        onTap: () => _select(Section.music),
+                      ),
+                      const SizedBox(width: 10),
+                      GlassOrb(
+                        state: state,
+                        icon: Icons.shuffle_rounded,
+                        size: 52,
+                        tooltip: 'Shuffle all',
+                        onTap: state.songs.isEmpty
+                            ? null
+                            : () => state.player.playQueue(
+                                [...state.songs]..shuffle(),
+                                0,
+                              ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
+            // Vertical glass navigation rail, right edge, drag to scrub.
+            Positioned(
+              right: 12,
+              top: 0,
+              bottom: 0,
+              child: Center(
+                child: _GlassRail(
+                  state: state,
+                  section: section,
+                  onSelect: _select,
+                ),
+              ),
+            ),
+            // Wide glass wave-capsule player along the bottom.
+            if (current != null)
+              Positioned(
+                left: 16,
+                right: 92,
+                bottom: 18,
+                child: _WaveCapsule(state: state),
+              ),
           ],
         ),
       ),
@@ -214,8 +299,11 @@ class _ShellState extends State<Shell> {
   }
 }
 
-class _NavPill extends StatelessWidget {
-  const _NavPill({
+/// The rail: one tall liquid-glass capsule, icons stacked, the shader's
+/// zoom lens gliding vertically to the selected section. Drag along it
+/// to scrub through sections; long-press opens Studio (settings).
+class _GlassRail extends StatelessWidget {
+  const _GlassRail({
     required this.state,
     required this.section,
     required this.onSelect,
@@ -228,36 +316,42 @@ class _NavPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final items = state.pill;
     final index = items.indexOf(section);
-    const itemW = 76.0;
-    const pillH = 68.0;
-    final width = itemW * items.length + 16;
+    const itemH = 62.0;
+    const railW = 64.0;
+    final height = itemH * items.length + 16;
+    void scrub(double dy) {
+      final i = ((dy - 8) / itemH).floor().clamp(0, items.length - 1);
+      onSelect(items[i]);
+    }
+
     return GestureDetector(
       onLongPress: () {
         HapticFeedback.mediumImpact();
         onSelect(Section.settings);
       },
+      onVerticalDragUpdate: (d) => scrub(d.localPosition.dy),
       child: TweenAnimationBuilder<double>(
         tween: Tween(end: index.toDouble()),
-        duration: const Duration(milliseconds: 420),
+        duration: const Duration(milliseconds: 460),
         curve: Curves.easeOutBack,
         builder: (context, pos, _) {
           return GlassSurface(
-            radius: pillH / 2,
+            radius: railW / 2,
             style: state.glass,
-            selectedCenter: Offset(8 + itemW * pos + itemW / 2, pillH / 2),
-            selectedSize: const Size(itemW - 8, pillH - 14),
+            selectedCenter: Offset(railW / 2, 8 + itemH * pos + itemH / 2),
+            selectedSize: const Size(railW - 12, itemH - 10),
             child: SizedBox(
-              width: width,
-              height: pillH,
-              child: Row(
+              width: railW,
+              height: height,
+              child: Column(
                 children: [
-                  const SizedBox(width: 8),
+                  const SizedBox(height: 8),
                   for (final s in items)
                     SizedBox(
-                      width: itemW,
+                      height: itemH,
                       child: InkWell(
                         onTap: () => onSelect(s),
-                        borderRadius: BorderRadius.circular(pillH / 2),
+                        borderRadius: BorderRadius.circular(railW / 2),
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
@@ -266,17 +360,18 @@ class _NavPill extends StatelessWidget {
                               color: s == section
                                   ? Colors.white
                                   : Colors.white70,
-                              size: 24,
+                              size: 25,
                             ),
+                            const SizedBox(height: 2),
                             Text(
                               s.label,
                               style: TextStyle(
                                 color: s == section
                                     ? Colors.white
                                     : Colors.white70,
-                                fontSize: 12,
+                                fontSize: 10,
                                 fontWeight: s == section
-                                    ? FontWeight.w800
+                                    ? FontWeight.w900
                                     : FontWeight.w500,
                               ),
                             ),
@@ -284,7 +379,7 @@ class _NavPill extends StatelessWidget {
                         ),
                       ),
                     ),
-                  const SizedBox(width: 8),
+                  const SizedBox(height: 8),
                 ],
               ),
             ),
@@ -295,50 +390,127 @@ class _NavPill extends StatelessWidget {
   }
 }
 
-class _NowPlayingCircle extends StatelessWidget {
-  const _NowPlayingCircle({required this.state});
+/// Bottom player: a wide liquid-glass capsule — artwork, title,
+/// transport, and a progress line living inside the glass.
+/// Swipe up to open the full player, sideways to skip.
+class _WaveCapsule extends StatelessWidget {
+  const _WaveCapsule({required this.state});
   final AppState state;
 
   @override
   Widget build(BuildContext context) {
     final song = state.player.current!;
+    final scheme = Theme.of(context).colorScheme;
     return GestureDetector(
       onTap: () => openPlayer(context, state),
+      onVerticalDragEnd: (d) {
+        if ((d.primaryVelocity ?? 0) < -250) openPlayer(context, state);
+      },
+      onHorizontalDragEnd: (d) {
+        final v = d.primaryVelocity ?? 0;
+        if (v < -300) state.player.next();
+        if (v > 300) state.player.previous();
+      },
       child: GlassSurface(
         radius: 38,
         style: state.glass,
-        child: SizedBox(
-          width: 76,
-          height: 76,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Artwork(song: song, size: 58, radius: 29),
-              Positioned(
-                right: 6,
-                bottom: 6,
-                child: StreamBuilder<bool>(
-                  stream: state.player.playing,
-                  builder: (_, snap) => Container(
-                    width: 26,
-                    height: 26,
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.primary,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white, width: 1.5),
-                    ),
-                    child: Icon(
-                      (snap.data ?? false)
-                          ? Icons.pause_rounded
-                          : Icons.play_arrow_rounded,
-                      color: Colors.white,
-                      size: 16,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 10, 8, 4),
+              child: Row(
+                children: [
+                  Artwork(song: song, size: 54, radius: 27),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          song.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        Text(
+                          song.artist,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.65),
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ),
+                  IconButton(
+                    icon: const Icon(
+                      Icons.skip_previous_rounded,
+                      color: Colors.white,
+                      size: 30,
+                    ),
+                    onPressed: state.player.previous,
+                  ),
+                  StreamBuilder<bool>(
+                    stream: state.player.playing,
+                    builder: (_, snap) => Container(
+                      decoration: BoxDecoration(
+                        color: scheme.primary,
+                        shape: BoxShape.circle,
+                      ),
+                      child: IconButton(
+                        icon: Icon(
+                          (snap.data ?? false)
+                              ? Icons.pause_rounded
+                              : Icons.play_arrow_rounded,
+                          color: Colors.white,
+                          size: 30,
+                        ),
+                        onPressed: state.player.toggle,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(
+                      Icons.skip_next_rounded,
+                      color: Colors.white,
+                      size: 30,
+                    ),
+                    onPressed: state.player.next,
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+            // Progress line inside the glass.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 2, 22, 12),
+              child: StreamBuilder<Duration>(
+                stream: state.player.position,
+                builder: (_, snap) {
+                  final total = song.duration.inMilliseconds;
+                  final frac = total == 0
+                      ? 0.0
+                      : ((snap.data ?? Duration.zero).inMilliseconds / total)
+                            .clamp(0.0, 1.0);
+                  return ClipRRect(
+                    borderRadius: BorderRadius.circular(3),
+                    child: LinearProgressIndicator(
+                      value: frac,
+                      minHeight: 5,
+                      backgroundColor: Colors.white.withValues(alpha: 0.22),
+                      color: scheme.primary,
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
         ),
       ),
     );

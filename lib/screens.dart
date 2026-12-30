@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'app.dart';
 import 'glass.dart';
@@ -10,8 +11,8 @@ import 'player_screen.dart';
 void openPlayer(BuildContext context, AppState state) {
   Navigator.of(context).push(
     PageRouteBuilder(
-      transitionDuration: const Duration(milliseconds: 420),
-      reverseTransitionDuration: const Duration(milliseconds: 320),
+      transitionDuration: const Duration(milliseconds: 460),
+      reverseTransitionDuration: const Duration(milliseconds: 340),
       pageBuilder: (_, anim, __) => PlayerScreen(state: state),
       transitionsBuilder: (_, anim, __, child) {
         final curved = CurvedAnimation(
@@ -21,8 +22,8 @@ void openPlayer(BuildContext context, AppState state) {
         return FadeTransition(
           opacity: curved,
           child: ScaleTransition(
-            scale: Tween(begin: 0.92, end: 1.0).animate(curved),
-            alignment: Alignment.bottomRight,
+            scale: Tween(begin: 0.9, end: 1.0).animate(curved),
+            alignment: Alignment.bottomCenter,
             child: child,
           ),
         );
@@ -31,13 +32,15 @@ void openPlayer(BuildContext context, AppState state) {
   );
 }
 
+const _sheetShape = ContinuousRectangleBorder(
+  borderRadius: BorderRadius.vertical(top: Radius.circular(72)),
+);
+
 void songMenu(BuildContext context, AppState state, Song song) {
   showModalBottomSheet(
     context: context,
     backgroundColor: const Color(0xFF14161D),
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-    ),
+    shape: _sheetShape,
     builder: (sheetCtx) => SafeArea(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -99,6 +102,9 @@ void songMenu(BuildContext context, AppState state, Song song) {
                 context: context,
                 builder: (_) => AlertDialog(
                   backgroundColor: const Color(0xFF14161D),
+                  shape: ContinuousRectangleBorder(
+                    borderRadius: BorderRadius.circular(64),
+                  ),
                   title: Text(
                     song.title,
                     style: const TextStyle(color: Colors.white),
@@ -132,9 +138,7 @@ void addToPlaylist(BuildContext context, AppState state, Song song) {
   showModalBottomSheet(
     context: context,
     backgroundColor: const Color(0xFF14161D),
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-    ),
+    shape: _sheetShape,
     builder: (sheetCtx) => SafeArea(
       child: Padding(
         padding: const EdgeInsets.all(20),
@@ -154,7 +158,7 @@ void addToPlaylist(BuildContext context, AppState state, Song song) {
             for (final p in state.playlists)
               ListTile(
                 leading: const Icon(
-                  Icons.queue_music_rounded,
+                  Icons.layers_rounded,
                   color: Colors.white,
                 ),
                 title: Text(
@@ -204,59 +208,164 @@ void addToPlaylist(BuildContext context, AppState state, Song song) {
   );
 }
 
-Widget sectionHeader(String title, IconData icon, Color color) {
+/// Screen heading: kicker + title, with a circle accent.
+Widget orbitTitle(String kicker, String title) {
   return Padding(
-    padding: const EdgeInsets.fromLTRB(20, 30, 20, 12),
+    padding: const EdgeInsets.fromLTRB(20, 18, 8, 4),
     child: Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Expanded(
-          child: Text(
-            title,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 26,
-              fontWeight: FontWeight.w900,
-              letterSpacing: -0.5,
-            ),
-          ),
-        ),
-        Container(width: 34, height: 5, color: color),
-      ],
-    ),
-  );
-}
-
-/// Big editorial screen title block.
-Widget bigTitle(String kicker, String title, {Widget? trailing}) {
-  return Padding(
-    padding: const EdgeInsets.fromLTRB(20, 22, 20, 6),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Kicker(kicker),
-              const SizedBox(height: 6),
+              const SizedBox(height: 4),
               Text(
                 title,
                 style: const TextStyle(
                   color: Colors.white,
-                  fontSize: 46,
+                  fontSize: 40,
                   height: 1.0,
                   fontWeight: FontWeight.w900,
-                  letterSpacing: -1.2,
+                  letterSpacing: -1.0,
                 ),
               ),
             ],
           ),
         ),
-        ?trailing,
       ],
     ),
   );
+}
+
+Widget sectionLabel(String text) => Padding(
+  padding: const EdgeInsets.fromLTRB(22, 26, 8, 12),
+  child: Row(
+    children: [
+      Container(
+        width: 10,
+        height: 10,
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          shape: BoxShape.circle,
+        ),
+      ),
+      const SizedBox(width: 10),
+      Text(
+        text,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 21,
+          fontWeight: FontWeight.w900,
+          letterSpacing: -0.4,
+        ),
+      ),
+    ],
+  ),
+);
+
+/// Rotating artwork disc with a glass centre orb — the orbit stage.
+class DiscStage extends StatefulWidget {
+  const DiscStage({super.key, required this.state, required this.song, this.size = 250});
+  final AppState state;
+  final Song song;
+  final double size;
+
+  @override
+  State<DiscStage> createState() => _DiscStageState();
+}
+
+class _DiscStageState extends State<DiscStage>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _spin = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 28),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _spin.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final size = widget.size;
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          // Orbit rings around the disc.
+          Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.35),
+                width: 2,
+              ),
+            ),
+          ),
+          Container(
+            width: size - 26,
+            height: size - 26,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.18),
+                width: 10,
+              ),
+            ),
+          ),
+          StreamBuilder<bool>(
+            stream: widget.state.player.playing,
+            builder: (_, snap) {
+              final playing = (snap.data ?? false) &&
+                  widget.state.player.current?.id == widget.song.id;
+              if (playing && !_spin.isAnimating) _spin.repeat();
+              if (!playing && _spin.isAnimating) _spin.stop();
+              return RotationTransition(
+                turns: _spin,
+                child: Artwork(
+                  song: widget.song,
+                  size: size - 44,
+                  radius: (size - 44) / 2,
+                ),
+              );
+            },
+          ),
+          // Glass centre orb: play / pause.
+          StreamBuilder<bool>(
+            stream: widget.state.player.playing,
+            builder: (_, snap) {
+              final playing = (snap.data ?? false) &&
+                  widget.state.player.current?.id == widget.song.id;
+              return GlassOrb(
+                state: widget.state,
+                icon: playing
+                    ? Icons.pause_rounded
+                    : Icons.play_arrow_rounded,
+                size: 72,
+                iconSize: 36,
+                onTap: () {
+                  HapticFeedback.mediumImpact();
+                  if (widget.state.player.current?.id == widget.song.id) {
+                    widget.state.player.toggle();
+                  } else {
+                    widget.state.player.playQueue([widget.song], 0);
+                  }
+                },
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class HomeScreen extends StatelessWidget {
@@ -269,155 +378,145 @@ class HomeScreen extends StatelessWidget {
     final recent = [...songs]
       ..sort((a, b) => b.dateAdded.compareTo(a.dateAdded));
     final albums = state.groupBy((s) => s.album);
-    final scheme = Theme.of(context).colorScheme;
     final hero =
         state.player.current ?? (recent.isNotEmpty ? recent.first : null);
-    final width = MediaQuery.sizeOf(context).width;
+    final favs = songs
+        .where((s) => state.player.favorites.contains(s.id))
+        .toList();
     return ListView(
-      padding: const EdgeInsets.only(bottom: 180),
+      padding: const EdgeInsets.only(bottom: 170),
       children: [
-        bigTitle(
-          'Offline library • ${songs.length} songs',
-          'Echo\nGlass.',
-          trailing: IconButton(
-            icon: const Icon(
-              Icons.shuffle_rounded,
-              color: Colors.white,
-              size: 28,
-            ),
-            tooltip: 'Shuffle all',
-            onPressed: songs.isEmpty
-                ? null
-                : () => state.player.playQueue([...songs]..shuffle(), 0),
-          ),
-        ),
         if (hero != null) ...[
-          const SizedBox(height: 14),
-          // Artwork-forward hero with a floating glass play bar over it.
+          const SizedBox(height: 6),
+          Center(child: DiscStage(state: state, song: hero)),
+          const SizedBox(height: 18),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Stack(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Column(
               children: [
-                Artwork(song: hero, size: width - 40, radius: 4),
-                Positioned(
-                  left: 14,
-                  right: 14,
-                  bottom: 14,
-                  child: GlassSurface(
-                    radius: 30,
-                    style: state.glass,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 10, 10, 10),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Kicker(
-                                  state.player.current != null
-                                      ? 'Now playing'
-                                      : 'Start here',
-                                ),
-                                Text(
-                                  hero.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w900,
-                                  ),
-                                ),
-                                Text(
-                                  hero.artist,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(color: Colors.white70),
-                                ),
-                              ],
-                            ),
-                          ),
-                          StreamBuilder<bool>(
-                            stream: state.player.playing,
-                            builder: (_, snap) => IconButton(
-                              iconSize: 34,
-                              icon: Icon(
-                                (snap.data ?? false) &&
-                                        state.player.current?.id == hero.id
-                                    ? Icons.pause_circle_filled_rounded
-                                    : Icons.play_circle_filled_rounded,
-                                color: Colors.white,
-                              ),
-                              onPressed: () {
-                                if (state.player.current?.id == hero.id) {
-                                  state.player.toggle();
-                                } else {
-                                  state.player.playQueue(recent, 0);
-                                }
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                Kicker(
+                  state.player.current != null ? 'Now orbiting' : 'Start here',
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  hero.title,
+                  maxLines: 2,
+                  textAlign: TextAlign.center,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 27,
+                    height: 1.1,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -0.6,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${hero.artist} • ${hero.album}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.65),
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ],
             ),
           ),
-        ],
-        // Solid colour quick-action strip.
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
-          child: Row(
+          const SizedBox(height: 18),
+          // Glass transport orbs.
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              _quick(
-                context,
-                'Shuffle',
-                Icons.shuffle_rounded,
-                scheme.primary,
-                songs.isEmpty
+              GlassOrb(
+                state: state,
+                icon: Icons.shuffle_rounded,
+                size: 54,
+                active: state.player.shuffle,
+                onTap: () => state.player.setShuffle(!state.player.shuffle),
+              ),
+              const SizedBox(width: 16),
+              GlassOrb(
+                state: state,
+                icon: Icons.skip_previous_rounded,
+                size: 62,
+                iconSize: 32,
+                onTap: state.player.previous,
+              ),
+              const SizedBox(width: 16),
+              GlassOrb(
+                state: state,
+                icon: Icons.skip_next_rounded,
+                size: 62,
+                iconSize: 32,
+                onTap: state.player.next,
+              ),
+              const SizedBox(width: 16),
+              GlassOrb(
+                state: state,
+                icon: state.player.favorites.contains(hero.id)
+                    ? Icons.favorite_rounded
+                    : Icons.favorite_border_rounded,
+                size: 54,
+                active: state.player.favorites.contains(hero.id),
+                onTap: () {
+                  state.player.toggleFavorite(hero.id);
+                  state.saveFavorites();
+                },
+              ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 22),
+        // Glass quick chips.
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              GlassChip(
+                state: state,
+                label: 'Shuffle all',
+                icon: Icons.shuffle_rounded,
+                onTap: songs.isEmpty
                     ? null
                     : () => state.player.playQueue([...songs]..shuffle(), 0),
               ),
-              const SizedBox(width: 10),
-              _quick(
-                context,
-                'Favorites',
-                Icons.favorite_rounded,
-                const Color(0xFFEC4899),
-                () {
-                  final favs = songs
-                      .where((s) => state.player.favorites.contains(s.id))
-                      .toList();
-                  if (favs.isNotEmpty) state.player.playQueue(favs, 0);
-                },
+              GlassChip(
+                state: state,
+                label: 'Favorites',
+                icon: Icons.favorite_rounded,
+                onTap: favs.isEmpty
+                    ? null
+                    : () => state.player.playQueue(favs, 0),
               ),
-              const SizedBox(width: 10),
-              _quick(
-                context,
-                'Recent',
-                Icons.history_rounded,
-                scheme.tertiary,
-                recent.isEmpty ? null : () => state.player.playQueue(recent, 0),
+              GlassChip(
+                state: state,
+                label: 'Recent',
+                icon: Icons.history_rounded,
+                onTap: recent.isEmpty
+                    ? null
+                    : () => state.player.playQueue(recent, 0),
               ),
             ],
           ),
         ),
         if (albums.isNotEmpty) ...[
-          sectionHeader('Albums', Icons.album_rounded, scheme.secondary),
+          sectionLabel('Album orbits'),
           SizedBox(
-            height: 216,
+            height: 196,
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
               itemCount: albums.length,
               itemBuilder: (_, i) {
                 final entry = albums.entries.elementAt(i);
                 final first = entry.value.first;
                 return Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 5),
                   child: GestureDetector(
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute(
@@ -429,28 +528,48 @@ class HomeScreen extends StatelessWidget {
                       ),
                     ),
                     child: SizedBox(
-                      width: 156,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      width: 150,
+                      child: Stack(
                         children: [
-                          Artwork(song: first, size: 156, radius: 4),
-                          const SizedBox(height: 8),
-                          Text(
-                            entry.key,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          Text(
-                            '${first.artist} • ${entry.value.length}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white60,
-                              fontSize: 13,
+                          Artwork(song: first, size: 150, radius: 34),
+                          Positioned(
+                            left: 8,
+                            right: 8,
+                            bottom: 8,
+                            child: GlassSurface(
+                              radius: 24,
+                              style: state.glass,
+                              shadow: false,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 8,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      entry.key,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w900,
+                                        fontSize: 14,
+                                      ),
+                                    ),
+                                    Text(
+                                      '${entry.value.length} songs',
+                                      style: TextStyle(
+                                        color: Colors.white.withValues(
+                                          alpha: 0.7,
+                                        ),
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
                           ),
                         ],
@@ -462,51 +581,16 @@ class HomeScreen extends StatelessWidget {
             ),
           ),
         ],
-        sectionHeader('The chart', Icons.bolt_rounded, scheme.tertiary),
+        sectionLabel('Up next'),
         for (var i = 0; i < math.min(songs.length, 10); i++)
-          SongRow(
+          GlassSongRow(
+            state: state,
             song: songs[i],
-            index: i,
             playing: state.player.current?.id == songs[i].id,
             onTap: () => state.player.playQueue(songs, i),
             onMore: () => songMenu(context, state, songs[i]),
           ),
       ],
-    );
-  }
-
-  Widget _quick(
-    BuildContext context,
-    String label,
-    IconData icon,
-    Color color,
-    VoidCallback? onTap,
-  ) {
-    return Expanded(
-      child: Material(
-        color: color,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            child: Column(
-              children: [
-                Icon(icon, color: Colors.white),
-                const SizedBox(height: 4),
-                Text(
-                  label,
-                  maxLines: 1,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }
@@ -521,6 +605,7 @@ class MusicScreen extends StatefulWidget {
 
 class _MusicScreenState extends State<MusicScreen> {
   String sort = 'Title';
+  static const sorts = ['Title', 'Artist', 'Album', 'Duration', 'Recent'];
 
   @override
   Widget build(BuildContext context) {
@@ -531,18 +616,20 @@ class _MusicScreenState extends State<MusicScreen> {
           'Artist' => a.artist.compareTo(b.artist),
           'Album' => a.album.compareTo(b.album),
           'Duration' => b.durationMs.compareTo(a.durationMs),
-          'Recently added' => b.dateAdded.compareTo(a.dateAdded),
+          'Recent' => b.dateAdded.compareTo(a.dateAdded),
           _ => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
         },
       );
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        bigTitle('${songs.length} tracks • swipe right to favorite', 'Songs'),
+        orbitTitle('${songs.length} tracks • swipe right to favorite', 'Songs'),
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
           child: GlassSurface(
-            radius: 30,
+            radius: 32,
             style: state.glass,
+            shadow: false,
             child: TextField(
               style: const TextStyle(color: Colors.white, fontSize: 16),
               decoration: const InputDecoration(
@@ -550,53 +637,35 @@ class _MusicScreenState extends State<MusicScreen> {
                 hintStyle: TextStyle(color: Colors.white54),
                 prefixIcon: Icon(Icons.search_rounded, color: Colors.white70),
                 border: InputBorder.none,
-                contentPadding: EdgeInsets.symmetric(vertical: 16),
+                contentPadding: EdgeInsets.symmetric(vertical: 17),
               ),
               onChanged: (v) => setState(() => state.query = v),
             ),
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Row(
+        // Glass sort chips.
+        SizedBox(
+          height: 64,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
             children: [
-              const Kicker('Sort'),
-              const Spacer(),
-              PopupMenuButton<String>(
-                initialValue: sort,
-                onSelected: (v) => setState(() => sort = v),
-                itemBuilder: (_) => [
-                  for (final s in [
-                    'Title',
-                    'Artist',
-                    'Album',
-                    'Duration',
-                    'Recently added',
-                  ])
-                    PopupMenuItem(value: s, child: Text(s)),
-                ],
-                child: Row(
-                  children: [
-                    Text(
-                      sort,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const Icon(
-                      Icons.arrow_drop_down_rounded,
-                      color: Colors.white70,
-                    ),
-                  ],
+              for (final s in sorts)
+                Padding(
+                  padding: const EdgeInsets.only(right: 10),
+                  child: GlassChip(
+                    state: state,
+                    label: s,
+                    active: sort == s,
+                    onTap: () => setState(() => sort = s),
+                  ),
                 ),
-              ),
             ],
           ),
         ),
         Expanded(
           child: ListView.builder(
-            padding: const EdgeInsets.only(bottom: 180, top: 6),
+            padding: const EdgeInsets.only(bottom: 170, top: 4),
             itemCount: songs.length,
             itemBuilder: (_, i) {
               final song = songs[i];
@@ -605,9 +674,15 @@ class _MusicScreenState extends State<MusicScreen> {
                 key: ValueKey('song-${song.id}'),
                 direction: DismissDirection.startToEnd,
                 background: Container(
-                  color: const Color(0xFFEC4899),
+                  margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                  decoration: ShapeDecoration(
+                    color: const Color(0xFFEC4899),
+                    shape: ContinuousRectangleBorder(
+                      borderRadius: BorderRadius.circular(64),
+                    ),
+                  ),
                   alignment: Alignment.centerLeft,
-                  padding: const EdgeInsets.only(left: 24),
+                  padding: const EdgeInsets.only(left: 26),
                   child: Icon(
                     fav
                         ? Icons.favorite_rounded
@@ -621,9 +696,9 @@ class _MusicScreenState extends State<MusicScreen> {
                   state.saveFavorites();
                   return false;
                 },
-                child: SongRow(
+                child: GlassSongRow(
+                  state: state,
                   song: song,
-                  index: i,
                   playing: state.player.current?.id == song.id,
                   onTap: () => state.player.playQueue(songs, i),
                   onMore: () => songMenu(context, state, song),
@@ -647,29 +722,30 @@ class GroupScreen extends StatelessWidget {
     final groups =
         state.groupBy((s) => byAlbum ? s.album : s.artist).entries.toList()
           ..sort((a, b) => a.key.toLowerCase().compareTo(b.key.toLowerCase()));
-    final width = MediaQuery.sizeOf(context).width;
-    final tile = (width - 52) / 2;
+    final width = MediaQuery.sizeOf(context).width - 78;
+    final tile = (width - 44) / 2;
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
-          child: bigTitle(
+          child: orbitTitle(
             '${groups.length} ${byAlbum ? 'albums' : 'artists'}',
             byAlbum ? 'Albums' : 'Artists',
           ),
         ),
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 180),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 170),
           sliver: SliverGrid.builder(
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 2,
-              mainAxisSpacing: 22,
+              mainAxisSpacing: 14,
               crossAxisSpacing: 12,
-              mainAxisExtent: tile + 52,
+              mainAxisExtent: tile + 8,
             ),
             itemCount: groups.length,
             itemBuilder: (_, i) {
               final entry = groups[i];
               final first = entry.value.first;
+              // Squircle tile, glass label bar, glass count badge.
               return GestureDetector(
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(
@@ -680,50 +756,72 @@ class GroupScreen extends StatelessWidget {
                     ),
                   ),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                child: Stack(
                   children: [
-                    Stack(
-                      children: [
-                        Artwork(song: first, size: tile, radius: 4),
-                        Positioned(
-                          right: 8,
-                          bottom: 8,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            color: Colors.black.withValues(alpha: 0.65),
-                            child: Text(
-                              '${entry.value.length}',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w900,
-                              ),
+                    Artwork(song: first, size: tile, radius: 38),
+                    Positioned(
+                      top: 10,
+                      right: 10,
+                      child: GlassSurface(
+                        radius: 20,
+                        style: state.glass,
+                        shadow: false,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 11,
+                            vertical: 5,
+                          ),
+                          child: Text(
+                            '${entry.value.length}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w900,
+                              fontSize: 13,
                             ),
                           ),
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      entry.key,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
                       ),
                     ),
-                    Text(
-                      byAlbum ? first.artist : '${entry.value.length} songs',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white60,
-                        fontSize: 13,
+                    Positioned(
+                      left: 9,
+                      right: 9,
+                      bottom: 9,
+                      child: GlassSurface(
+                        radius: 26,
+                        style: state.glass,
+                        shadow: false,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 9,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                entry.key,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                              Text(
+                                byAlbum
+                                    ? first.artist
+                                    : '${entry.value.length} songs',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.7),
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ],
@@ -750,130 +848,122 @@ class SongListScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: Stack(
-        children: [
-          Positioned.fill(child: ColourBackdrop(seed: state.player.seed)),
-          GlassBackdrop(
-            child: SafeArea(
-              child: CustomScrollView(
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            IconButton(
-                              icon: const Icon(
-                                Icons.arrow_back_rounded,
-                                color: Colors.white,
-                              ),
-                              onPressed: () => Navigator.pop(context),
-                            ),
-                            const Kicker('Collection'),
-                          ],
-                        ),
-                        if (songs.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 20),
-                            child: Stack(
+      body: GlassBackdrop(
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: GlassCaptureArea(
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: OrbitalBackdrop(
+                        seed: state.player.seed,
+                        word: title,
+                      ),
+                    ),
+                    SafeArea(
+                      child: CustomScrollView(
+                        slivers: [
+                          SliverToBoxAdapter(
+                            child: Column(
                               children: [
-                                Artwork(
-                                  song: songs.first,
-                                  size: width - 40,
-                                  radius: 4,
-                                ),
-                                Positioned(
-                                  left: 14,
-                                  right: 14,
-                                  bottom: 14,
-                                  child: GlassSurface(
-                                    radius: 30,
-                                    style: state.glass,
-                                    child: Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceEvenly,
-                                      children: [
-                                        TextButton.icon(
-                                          onPressed: () =>
-                                              state.player.playQueue(songs, 0),
-                                          icon: const Icon(
-                                            Icons.play_arrow_rounded,
-                                            color: Colors.white,
-                                          ),
-                                          label: const Text(
-                                            'Play all',
-                                            style: TextStyle(
-                                              color: Colors.white,
-                                              fontWeight: FontWeight.w800,
-                                            ),
-                                          ),
-                                        ),
-                                        TextButton.icon(
-                                          onPressed: () =>
-                                              state.player.playQueue(
-                                                [...songs]..shuffle(),
-                                                0,
-                                              ),
-                                          icon: const Icon(
-                                            Icons.shuffle_rounded,
-                                            color: Colors.white,
-                                          ),
-                                          label: const Text(
-                                            'Shuffle',
-                                            style: TextStyle(
-                                              color: Colors.white,
-                                              fontWeight: FontWeight.w800,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
+                                const SizedBox(height: 8),
+                                if (songs.isNotEmpty)
+                                  DiscStage(
+                                    state: state,
+                                    song: songs.first,
+                                    size: 220,
+                                  ),
+                                const SizedBox(height: 16),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 24,
+                                  ),
+                                  child: Text(
+                                    title,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 34,
+                                      height: 1.05,
+                                      fontWeight: FontWeight.w900,
+                                      letterSpacing: -0.8,
                                     ),
                                   ),
                                 ),
+                                const SizedBox(height: 6),
+                                Kicker('${songs.length} songs'),
+                                const SizedBox(height: 18),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    GlassChip(
+                                      state: state,
+                                      label: 'Play all',
+                                      icon: Icons.play_arrow_rounded,
+                                      onTap: songs.isEmpty
+                                          ? null
+                                          : () =>
+                                                state.player.playQueue(songs, 0),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    GlassChip(
+                                      state: state,
+                                      label: 'Shuffle',
+                                      icon: Icons.shuffle_rounded,
+                                      onTap: songs.isEmpty
+                                          ? null
+                                          : () => state.player.playQueue(
+                                              [...songs]..shuffle(),
+                                              0,
+                                            ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 20),
                               ],
                             ),
                           ),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 18, 20, 4),
-                          child: Text(
-                            title,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 38,
-                              height: 1.05,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: -0.8,
+                          SliverList.builder(
+                            itemCount: songs.length,
+                            itemBuilder: (_, i) => GlassSongRow(
+                              state: state,
+                              song: songs[i],
+                              playing: state.player.current?.id == songs[i].id,
+                              onTap: () => state.player.playQueue(songs, i),
+                              onMore: () => songMenu(context, state, songs[i]),
                             ),
                           ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 20),
-                          child: Kicker('${songs.length} songs'),
-                        ),
-                        const SizedBox(height: 12),
-                      ],
+                          const SliverToBoxAdapter(
+                            child: SizedBox(height: 70),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  SliverList.builder(
-                    itemCount: songs.length,
-                    itemBuilder: (_, i) => SongRow(
-                      song: songs[i],
-                      index: i,
-                      playing: state.player.current?.id == songs[i].id,
-                      onTap: () => state.player.playQueue(songs, i),
-                      onMore: () => songMenu(context, state, songs[i]),
-                    ),
-                  ),
-                  const SliverToBoxAdapter(child: SizedBox(height: 60)),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
+            // Glass back orb.
+            Positioned(
+              top: 0,
+              left: 16,
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: GlassOrb(
+                    state: state,
+                    icon: Icons.arrow_back_rounded,
+                    size: 52,
+                    onTap: () => Navigator.pop(context),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -895,63 +985,74 @@ class PlaylistsScreen extends StatelessWidget {
             SongListScreen(state: state, title: title, songs: songs),
       ),
     );
-    Widget row(
-      String title,
-      int count,
-      Color color,
-      IconData icon,
-      VoidCallback? onTap, {
+
+    Widget glassCard({
+      required String title,
+      required int count,
+      required Color color,
+      required IconData icon,
+      required VoidCallback? onTap,
       VoidCallback? onDelete,
     }) {
-      return Material(
-        color: Colors.transparent,
-        child: InkWell(
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        child: GestureDetector(
           onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-            decoration: BoxDecoration(
-              border: Border(
-                bottom: BorderSide(color: Colors.white.withValues(alpha: 0.09)),
-              ),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 56,
-                  height: 56,
-                  color: color,
-                  child: Icon(icon, color: Colors.white, size: 28),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w900,
-                        ),
+          child: GlassSurface(
+            radius: 34,
+            style: state.glass,
+            shadow: false,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  Container(
+                    width: 60,
+                    height: 60,
+                    decoration: ShapeDecoration(
+                      color: color,
+                      shape: ContinuousRectangleBorder(
+                        borderRadius: BorderRadius.circular(48),
                       ),
-                      Text(
-                        '$count songs',
-                        style: const TextStyle(color: Colors.white60),
-                      ),
-                    ],
-                  ),
-                ),
-                if (onDelete != null)
-                  IconButton(
-                    icon: const Icon(
-                      Icons.delete_outline_rounded,
-                      color: Colors.white60,
                     ),
-                    onPressed: onDelete,
+                    child: Icon(icon, color: Colors.white, size: 30),
                   ),
-                const Icon(Icons.arrow_forward_rounded, color: Colors.white54),
-              ],
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 19,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        Text(
+                          '$count songs',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.65),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (onDelete != null)
+                    IconButton(
+                      icon: const Icon(
+                        Icons.delete_outline_rounded,
+                        color: Colors.white60,
+                      ),
+                      onPressed: onDelete,
+                    ),
+                  const Icon(
+                    Icons.arrow_forward_rounded,
+                    color: Colors.white70,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -959,24 +1060,24 @@ class PlaylistsScreen extends StatelessWidget {
     }
 
     return ListView(
-      padding: const EdgeInsets.only(bottom: 180),
+      padding: const EdgeInsets.only(bottom: 170),
       children: [
-        bigTitle('Your collections', 'Playlists'),
-        const SizedBox(height: 16),
-        row(
-          'Favorites',
-          favorites.length,
-          const Color(0xFFEC4899),
-          Icons.favorite_rounded,
-          favorites.isEmpty ? null : () => open('Favorites', favorites),
+        orbitTitle('Your collections', 'Lists'),
+        const SizedBox(height: 18),
+        glassCard(
+          title: 'Favorites',
+          count: favorites.length,
+          color: const Color(0xFFEC4899),
+          icon: Icons.favorite_rounded,
+          onTap: favorites.isEmpty ? null : () => open('Favorites', favorites),
         ),
         for (final p in state.playlists)
-          row(
-            p.name,
-            p.songIds.length,
-            Theme.of(context).colorScheme.primary,
-            Icons.queue_music_rounded,
-            () => open(
+          glassCard(
+            title: p.name,
+            count: p.songIds.length,
+            color: Theme.of(context).colorScheme.primary,
+            icon: Icons.layers_rounded,
+            onTap: () => open(
               p.name,
               p.songIds.map((id) => byId[id]).whereType<Song>().toList(),
             ),
@@ -986,11 +1087,14 @@ class PlaylistsScreen extends StatelessWidget {
             },
           ),
         if (state.playlists.isEmpty)
-          const Padding(
-            padding: EdgeInsets.fromLTRB(20, 28, 20, 0),
-            child: Text(
-              'No playlists yet. Use a song\'s menu → Add to playlist.',
-              style: TextStyle(color: Colors.white60),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+            child: GlassPanel(
+              state: state,
+              child: const Text(
+                'No playlists yet. Long-press a song → Add to playlist.',
+                style: TextStyle(color: Colors.white70),
+              ),
             ),
           ),
       ],
@@ -1004,30 +1108,48 @@ class SettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget block(String kicker, Widget child) => Padding(
-      padding: const EdgeInsets.fromLTRB(20, 26, 20, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [Kicker(kicker), const SizedBox(height: 10), child],
+    Widget panel(String kicker, Widget child) => Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+      child: GlassPanel(
+        state: state,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [Kicker(kicker), const SizedBox(height: 12), child],
+        ),
       ),
     );
     return ListView(
-      padding: const EdgeInsets.only(bottom: 180),
+      padding: const EdgeInsets.only(bottom: 170),
       children: [
-        bigTitle('EchoGlass v2.0.0', 'Settings'),
-        block(
+        orbitTitle('EchoGlass v2.1.0', 'Studio'),
+        const SizedBox(height: 18),
+        panel(
           'Liquid glass',
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                '${(state.glassIntensity * 100).round()}% — '
-                '${state.glassIntensity < 0.35 ? 'clear liquid' : 'frosted'}',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 22,
-                  fontWeight: FontWeight.w900,
-                ),
+              Row(
+                children: [
+                  GlassOrb(
+                    state: state,
+                    icon: Icons.blur_circular_rounded,
+                    size: 58,
+                    iconSize: 30,
+                    onTap: () {},
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Text(
+                      '${(state.glassIntensity * 100).round()}% — '
+                      '${state.glassIntensity < 0.35 ? 'clear liquid' : 'frosted'}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ],
               ),
               Slider(
                 value: state.glassIntensity,
@@ -1042,8 +1164,8 @@ class SettingsScreen extends StatelessWidget {
             ],
           ),
         ),
-        block(
-          'Navigation pill — choose 2–5, long-press pill anytime',
+        panel(
+          'Glass rail — choose 2–5, long-press rail anytime',
           Column(
             children: [
               for (final s in Section.values)
@@ -1073,7 +1195,7 @@ class SettingsScreen extends StatelessWidget {
             ],
           ),
         ),
-        block(
+        panel(
           'Library',
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1082,21 +1204,23 @@ class SettingsScreen extends StatelessWidget {
                 '${state.songs.length} songs • 100% offline',
                 style: const TextStyle(color: Colors.white70),
               ),
-              const SizedBox(height: 12),
-              FilledButton.icon(
-                onPressed: state.rescan,
-                icon: const Icon(Icons.refresh_rounded),
-                label: const Text('Rescan library'),
+              const SizedBox(height: 14),
+              GlassChip(
+                state: state,
+                label: 'Rescan library',
+                icon: Icons.refresh_rounded,
+                onTap: state.rescan,
               ),
             ],
           ),
         ),
-        block(
+        panel(
           'About',
           const Text(
-            'Rebuilt from scratch. Liquid glass optics translated from '
-            'Morphe (GPL-3.0): Snell refraction, Cauchy dispersion, '
-            'Schlick Fresnel over a captured backdrop.',
+            'Liquid glass optics translated from Morphe (GPL-3.0): '
+            'Snell refraction, Cauchy dispersion, Schlick Fresnel over '
+            'a captured backdrop. Squircle and circle shape language, '
+            'per-song orbital theming.',
             style: TextStyle(color: Colors.white60),
           ),
         ),

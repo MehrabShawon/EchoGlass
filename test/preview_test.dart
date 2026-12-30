@@ -89,6 +89,7 @@ void main() {
     ('home', Section.home),
     ('music', Section.music),
     ('albums', Section.albums),
+    ('settings', Section.settings),
   ]) {
     testWidgets('preview $name', (tester) async {
       final state = await setup(tester);
