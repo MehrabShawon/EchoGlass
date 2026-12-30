@@ -1,25 +1,10 @@
 # Orbital
 
-Offline music player (formerly EchoGlass, renamed Orbital
-2026-12-30) rebuilt from scratch around one thing: **proper
+Offline music player — built around one thing: **proper
 liquid glass**.
 
 ## Liquid glass
 
-The glass optics are a faithful translation of the Morphe liquid-glass
-shader (MorpheApp/morphe-patches, GPL-3.0) from Android AGSL to
-Flutter GLSL — same SDF geometry, Snell refraction (IOR ~1.5),
-Cauchy per-channel dispersion, Schlick Fresnel, gloss, adaptive dark
-tint, selected-tab white zoom lens, and parameter values (blur 0,
-refraction shift ~19dp, bevel band min(44% height, 30.8dp),
-dispersion, vibrance 124%).
-
-Like Morphe, the shader samples a recorded backdrop: we capture the
-content behind each glass surface (region + margin) and refract that
-image in a regular fragment shader. This runs on every Android
-GPU/renderer — unlike `ImageFilter.shader` backdrop filters, which
-silently did not run on the target device in v1.x and left a
-transparent pill.
 
 Glass proof: `test/glass_proof_test.dart` renders the real shader
 over marker bars and measures rim displacement in pixels
