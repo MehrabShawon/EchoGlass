@@ -57,7 +57,14 @@ class GlassSettings extends ChangeNotifier {
   /// at the rim. 1.6px at 5% (Maximoff 2026-12-29, Instagram glass
   /// recording: photos/text recognisable through the pill, only slight
   /// softening; bending lives at the rim); frost returns toward 100%.
-  double get shaderFrostRadius => enabled ? 0.7 + 21.3 * t * t : 0.0;
+  double get shaderFrostRadius {
+    if (!enabled) return 0.0;
+    // Morphe (build 10 research): DEFAULT_BLUR_DP = 0 — the interior
+    // is SHARP, clarity comes from zero blur + tint, not frost.
+    // Frost only returns toward the 100% frosted end.
+    final u = ((t - 0.35) / 0.65).clamp(0.0, 1.0);
+    return 22.0 * u * u;
+  }
 
   /// Frosted style: soft matte diffusion regardless of percentage.
   double get frostedBlurSigma => enabled ? 18.0 + 10.0 * t : 0.0;
@@ -131,13 +138,15 @@ class GlassScope extends InheritedNotifier<GlassSettings> {
       context.dependOnInheritedWidgetOfExactType<GlassScope>()!.notifier!;
 }
 
-/// Saturation matrix s = 1.6 (Eclipse 2's exact backdrop saturation),
+/// Saturation matrix s = 1.24 (Morphe vibrance, build 10),
 /// applied before blur so colour behind the glass stays vivid through
 /// the chrome veil instead of washing out.
+// Morphe vibrance 124% (build 10 research), not Eclipse 2's 1.6:
+// colours stay vivid without neon push fighting text clarity.
 const _saturationMatrix = <double>[
-  1.472, -0.429, -0.043, 0, 0, //
-  -0.128, 1.171, -0.043, 0, 0,
-  -0.128, -0.429, 1.557, 0, 0,
+  1.189, -0.172, -0.017, 0, 0, //
+  -0.051, 1.068, -0.017, 0, 0,
+  -0.051, -0.172, 1.223, 0, 0,
   0, 0, 0, 1, 0,
 ];
 
@@ -301,7 +310,7 @@ class Glass extends StatelessWidget {
         : frosted
         ? 0.52
         : lens
-        ? g.lensFillAlpha
+        ? 0.0 // Morphe: tint lives in shader; no fill painted over text
         : solidTint
         ? 0.62
         : 0.46;
@@ -320,7 +329,7 @@ class Glass extends StatelessWidget {
             ),
           ),
         ),
-        if (g.enabled && !small) ...[
+        if (g.enabled && !small && !lens) ...[
           // Narrow diagonal reflection: one bright band raking across
           // the surface plus a fainter companion — the polished-glass
           // streak. Narrow stops only; the rest of the surface stays

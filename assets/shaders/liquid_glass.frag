@@ -91,7 +91,7 @@ void main() {
 
   // Bevel band: wider than v1.1.3 (0.62 -> 0.85 of half-height) so
   // the bending zone is a large, unmistakable part of the pill.
-  float bevel = clamp(min(center.x, center.y) * 0.70, 10.0, 30.0);
+  float bevel = clamp(min(center.x, center.y) * 0.88, 10.0, 34.0); // Morphe BAR band = 44% of height
   float e = clamp(inside / bevel, 0.0, 1.0); // 0 rim, 1 flat interior
 
   float eps = clamp(bevel * 0.3, 1.0, 8.0);
@@ -153,14 +153,23 @@ void main() {
   vec2 selDisp = selN * selBend * selBevel * 0.80 * selMask;
   vec2 selDispR = selN * selBendR * selBevel * 0.80 * selMask;
   vec2 selDispB = selN * selBendB * selBevel * 0.80 * selMask;
-  vec2 sampleP = p + n * dispPx - minify + selDisp;
+  // Morphe droplet pull: interior samples slightly toward centre
+  // (lens magnification), isotropic-capped on wide capsules.
+  float pullY = 0.055 * u_strength;
+  float pullX = pullY * min(1.0, (center.y * 1.45) / max(center.x, 1.0));
+  vec2 pull = (p - center) * vec2(pullX, pullY);
+  vec2 sampleP = p + n * dispPx - minify - pull + selDisp;
+  // Selected bubble zoom (Morphe indZoom 7.2%): content inside the
+  // oval is magnified like a droplet lens, still sharp.
+  vec2 zoomP = u_sel_center + (sampleP - u_sel_center) * 0.928;
+  sampleP = mix(sampleP, zoomP, selMask);
   vec2 sampleUv = uv + (sampleP - p) / u_widget;
-  vec2 sampleUvR =
-      uv + (n * bendR * bevel * 1.45 * u_strength - minify + selDispR) /
-          u_widget;
-  vec2 sampleUvB =
-      uv + (n * bendB * bevel * 1.45 * u_strength - minify + selDispB) /
-          u_widget;
+  vec2 sampleUvR = uv + (sampleP - p +
+      n * (bendR - bend) * bevel * 1.45 * u_strength +
+      (selDispR - selDisp)) / u_widget;
+  vec2 sampleUvB = uv + (sampleP - p +
+      n * (bendB - bend) * bevel * 1.45 * u_strength +
+      (selDispB - selDisp)) / u_widget;
 
   // Position-dependent frost: full radius in the interior, tapering
   // to near-sharp at the rim so the bent edge stays crisp against
@@ -169,7 +178,7 @@ void main() {
   // clear pill interior (+5.5px, tapering to its own sharp rim), so
   // background shapes stay visible through it but softened.
   float frostPx =
-      u_frost * pow(e, 0.8) + selMask * 2.5 * pow(selE, 0.8);
+      u_frost * pow(e, 0.8); // Morphe bubble: zero extra frost, sharp zoom
   vec2 frostUv = vec2(frostPx) / u_widget;
 
   // 13-tap frost: centre + 6 @ 0.55r + 6 @ r (rotated 30 degrees).
@@ -204,17 +213,21 @@ void main() {
   // Dart already applied Eclipse's 1.6 saturation matrix to the
   // backdrop; only a whisper more here (was 1.16 — double saturation
   // pushed colours neon and fought the clear Instagram interior).
-  col = mix(vec3(lum), col, 1.05);
-  float bright = smoothstep(0.55, 0.95, lum);
-  col *= 1.0 - 0.12 * bright; // Instagram ref: barely dampened
-  float dark = 1.0 - smoothstep(0.0, 0.16, lum);
-  col += dark * 0.035;
-  col *= 0.98 - 0.04 * e; // Instagram ref: interior 0.94, near-clear
-  // Selected oval body: slightly desaturated + deepened frost tint —
-  // translucent, background clearly visible through it, white icon
-  // and label stay readable. Never the old solid black.
-  vec3 selBody = mix(vec3(lum), col, 0.78) * 0.84 + vec3(0.02);
-  col = mix(col, selBody, selMask * 0.80);
+  col = mix(vec3(lum), col, 1.0); // vibrance 1.24 already in Dart matrix
+  // Morphe tint: dark tintColor at ~0.16 alpha, rising toward 0.42
+  // only where backdrop is as bright as the white text on the glass
+  // (contrastTint). Sharp text, readable icons, no frost needed.
+  float adaptiveTint =
+      max(0.16, mix(0.16, 0.42, smoothstep(0.35, 0.90, lum)));
+  col = mix(col, vec3(0.102, 0.110, 0.133), adaptiveTint);
+  // Selected bubble (Morphe): crystal-clear white translucent fill
+  // 0.07 over the zoomed sharp backdrop — NOT frosted, NOT darkened,
+  // NOT desaturated. Top dome gloss sells the droplet.
+  col = mix(col, vec3(0.96, 0.97, 0.99), selMask * 0.07);
+  float selRelY = clamp((p.y - (u_sel_center.y - selHalf.y)) /
+                            max(u_sel_size.y, 1.0), 0.0, 1.0);
+  float selDome = 1.0 - smoothstep(0.0, 0.38, selRelY);
+  col = mix(col, vec3(1.0), selMask * selDome * selDome * 0.14 * u_reflect);
 
   // Fresnel reflection, Schlick: F = F0 + (1-F0)(1-cosI)^5 with
   // F0 = ((1.5-1)/(1.5+1))^2 = 0.04. Near-normal interior reflects
@@ -244,6 +257,14 @@ void main() {
       clamp(dot(selN, normalize(vec2(-0.7, -0.7))), 0.0, 1.0);
   float selRim = (1.0 - smoothstep(0.3, 2.2, abs(selD + 0.5))) * u_sel_strength;
   col += selRim * (0.10 + 0.28 * selFacing) * u_reflect;
+
+  // Morphe unified gloss: soft top dome reflection + bottom bounce,
+  // in-shader (Dart no longer paints a streak over lens surfaces).
+  float relY = clamp(p.y / max(u_widget.y, 1.0), 0.0, 1.0);
+  float topDome = 1.0 - smoothstep(0.0, 0.40, relY);
+  col = mix(col, vec3(1.0), topDome * topDome * 0.13 * u_reflect);
+  float botT = smoothstep(0.70, 1.0, relY);
+  col += vec3(0.92, 0.94, 0.98) * botT * botT * 0.07 * u_reflect;
 
   // Warm caustic where light exits the far side.
   col += band * pow(facing2, 3.0) * vec3(0.16, 0.11, 0.04) * u_reflect;

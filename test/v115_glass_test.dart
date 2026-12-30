@@ -9,7 +9,7 @@ void main() {
     // The v1.1.3 bug: full blur BEFORE the shader displaced it.
     expect(g.lensInnerBlurSigma, lessThan(2.0));
     // Interior frost is the shader's job now, and it must melt text.
-    expect(g.shaderFrostRadius, inInclusiveRange(0.6, 1.6)); // clear interior
+    expect(g.shaderFrostRadius, 0.0); // Morphe v1.1.9: zero blur, sharp
     // Veil no longer flattens rim contrast.
     expect(g.tintAlpha, lessThanOrEqualTo(0.10));
     g.setPercent(100);
@@ -42,7 +42,7 @@ void main() {
   test('v1.1.5 selected oval: frosted glass in shader, never solid black', () {
     final frag = File('assets/shaders/liquid_glass.frag').readAsStringSync();
     expect(frag, contains('u_sel_center'));
-    expect(frag, contains('selMask * 2.5')); // extra frost in oval
+    expect(frag, contains('selMask * 0.07')); // Morphe white bubble (v1.1.9)
     expect(frag, contains('selDisp')); // oval refracts/disperses at edge
     final nav = File('lib/nav_pill.dart').readAsStringSync();
     expect(nav, contains('selectedOvalCenter'));
