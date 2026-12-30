@@ -15,6 +15,13 @@ Future<bool> hasAudioPermission() async =>
 Future<bool> requestAudioPermission() async =>
     await _channel.invokeMethod<bool>('requestPermission') ?? false;
 
+/// Open a web link in the browser (Studio About → GitHub).
+Future<void> openExternalUrl(String url) async {
+  try {
+    await _channel.invokeMethod<void>('openUrl', {'url': url});
+  } catch (_) {}
+}
+
 Future<List<Song>> queryLibrary() async {
   final raw = await _channel.invokeMethod<List<dynamic>>('querySongs');
   return (raw ?? [])

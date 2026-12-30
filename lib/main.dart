@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -93,6 +95,39 @@ class Shell extends StatefulWidget {
 class _ShellState extends State<Shell> {
   late Section section = widget.initialSection;
 
+  // Double-back-to-exit on home (1.0.5): first press shows a
+  // glass toast, second within 2s exits.
+  DateTime? _lastBackAt;
+  bool _exitHint = false;
+  Timer? _exitHintTimer;
+
+  @override
+  void dispose() {
+    _exitHintTimer?.cancel();
+    super.dispose();
+  }
+
+  void _onBack() {
+    if (section != Section.home) {
+      _exitHintTimer?.cancel();
+      setState(() => _exitHint = false);
+      _select(Section.home);
+      return;
+    }
+    final now = DateTime.now();
+    if (_lastBackAt != null &&
+        now.difference(_lastBackAt!) <= const Duration(seconds: 2)) {
+      SystemNavigator.pop();
+      return;
+    }
+    _lastBackAt = now;
+    setState(() => _exitHint = true);
+    _exitHintTimer?.cancel();
+    _exitHintTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _exitHint = false);
+    });
+  }
+
   // Rail (Maximoff 1.0.3): NOT adaptive. It always floats on the
   // right edge overlaying the content; everything underneath is
   // positioned full width, no reserved rail padding, no collapse
@@ -120,148 +155,186 @@ class _ShellState extends State<Shell> {
   Widget build(BuildContext context) {
     // Studio is ALWAYS reachable (header orb + rail long-press),
     // even when nav customization removed it from the rail —
-    // hiding it must never lock the user out of settings.
-    if (section != Section.settings && !state.pill.contains(section)) {
+    // hiding it must never lock the user out of settings. Home
+    // gets the same guarantee: Android back always lands there
+    // (1.0.5), even if Orbit was removed from the rail.
+    if (section != Section.settings &&
+        section != Section.home &&
+        !state.pill.contains(section)) {
       section = state.pill.first;
     }
     final current = state.player.current;
-    return Scaffold(
-      body: GlassBackdrop(
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: GlassCaptureArea(
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: OrbitalBackdrop(
-                        seed: state.player.seed,
-                        word: current?.artist ?? 'Orbital',
-                      ),
-                    ),
-                    SafeArea(
-                      bottom: false,
-                      child: Padding(
-                        // Full width underneath the floating rail:
-                        // no right-side reserve at all (1.0.3).
-                        padding: const EdgeInsets.only(top: 74),
-                        child: state.loading
-                            ? const Center(child: CircularProgressIndicator())
-                            : !state.permission
-                            ? _permission()
-                            : AnimatedSwitcher(
-                                duration: const Duration(milliseconds: 420),
-                                switchInCurve: Curves.easeOutCubic,
-                                switchOutCurve: Curves.easeInCubic,
-                                transitionBuilder: (child, anim) =>
-                                    FadeTransition(
-                                      opacity: anim,
-                                      child: SlideTransition(
-                                        position: Tween(
-                                          begin: const Offset(0, 0.04),
-                                          end: Offset.zero,
-                                        ).animate(anim),
-                                        child: child,
-                                      ),
-                                    ),
-                                child: KeyedSubtree(
-                                  key: ValueKey(section),
-                                  child: _screen(section),
-                                ),
-                              ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            // Floating glass header: wordmark capsule + action orbs.
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: SafeArea(
-                bottom: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-                  child: Row(
+    // Back handling (1.0.5): sections are state, not routes, so
+    // without this Android back at the root exited the app from
+    // any tab. Player/sheets/dialogs/detail pages are real
+    // routes above this one and pop first as usual; only when
+    // nothing is above the shell does this run — non-home goes
+    // home, home needs a second press within 2s to exit.
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _onBack();
+      },
+      child: Scaffold(
+        body: GlassBackdrop(
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: GlassCaptureArea(
+                  child: Stack(
                     children: [
-                      GlassSurface(
-                        radius: 30,
-                        style: state.glass,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                            vertical: 13,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.blur_circular_rounded,
-                                color: Theme.of(context).colorScheme.primary,
-                                size: 22,
-                              ),
-                              const SizedBox(width: 10),
-                              const Text(
-                                'Orbital',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: -0.4,
-                                ),
-                              ),
-                            ],
-                          ),
+                      Positioned.fill(
+                        child: OrbitalBackdrop(
+                          seed: state.player.seed,
+                          word: current?.artist ?? 'Orbital',
                         ),
                       ),
-                      const Spacer(),
-                      GlassOrb(
-                        state: state,
-                        icon: Icons.tune_rounded,
-                        size: 52,
-                        tooltip: 'Studio',
-                        active: section == Section.settings,
-                        onTap: () => _select(Section.settings),
-                      ),
-                      const SizedBox(width: 10),
-                      GlassOrb(
-                        state: state,
-                        icon: Icons.search_rounded,
-                        size: 52,
-                        tooltip: 'Search songs',
-                        onTap: () => _select(Section.music),
+                      SafeArea(
+                        bottom: false,
+                        child: Padding(
+                          // Full width underneath the floating rail:
+                          // no right-side reserve at all (1.0.3).
+                          padding: const EdgeInsets.only(top: 74),
+                          child: state.loading
+                              ? const Center(child: CircularProgressIndicator())
+                              : !state.permission
+                              ? _permission()
+                              : AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 420),
+                                  switchInCurve: Curves.easeOutCubic,
+                                  switchOutCurve: Curves.easeInCubic,
+                                  transitionBuilder: (child, anim) =>
+                                      FadeTransition(
+                                        opacity: anim,
+                                        child: SlideTransition(
+                                          position: Tween(
+                                            begin: const Offset(0, 0.04),
+                                            end: Offset.zero,
+                                          ).animate(anim),
+                                          child: child,
+                                        ),
+                                      ),
+                                  child: KeyedSubtree(
+                                    key: ValueKey(section),
+                                    child: _screen(section),
+                                  ),
+                                ),
+                        ),
                       ),
                     ],
                   ),
                 ),
               ),
-            ),
-            // Vertical glass navigation rail, right edge, drag to scrub.
-            Positioned(
-              right: 12,
-              top: 0,
-              bottom: 0,
-              child: Center(
-                child: _GlassRail(
-                  state: state,
-                  section: section,
-                  onSelect: _select,
+              // Floating glass header: wordmark capsule + action orbs.
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                    child: Row(
+                      children: [
+                        GlassSurface(
+                          radius: 30,
+                          style: state.glass,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 20,
+                              vertical: 13,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.blur_circular_rounded,
+                                  color: Theme.of(context).colorScheme.primary,
+                                  size: 22,
+                                ),
+                                const SizedBox(width: 10),
+                                const Text(
+                                  'Orbital',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: -0.4,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const Spacer(),
+                        // Studio orb only (1.0.5): the old search orb
+                        // just jumped to Songs, where the search
+                        // field already lives — a duplicate.
+                        GlassOrb(
+                          state: state,
+                          icon: Icons.tune_rounded,
+                          size: 52,
+                          tooltip: 'Studio',
+                          active: section == Section.settings,
+                          onTap: () => _select(Section.settings),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
-            ),
-            // Wide glass wave-capsule player along the bottom, centred
-            // with equal margins on both sides (Maximoff 1.0.1: it sat
-            // left at ~half width, off-middle).
-            if (current != null)
+              // Vertical glass navigation rail, right edge, drag to scrub.
               Positioned(
-                left: 16,
-                right: 16,
-                bottom: 18,
-                child: _WaveCapsule(state: state),
+                right: 12,
+                top: 0,
+                bottom: 0,
+                child: Center(
+                  child: _GlassRail(
+                    state: state,
+                    section: section,
+                    onSelect: _select,
+                  ),
+                ),
               ),
-          ],
+              // Wide glass wave-capsule player along the bottom, centred
+              // with equal margins on both sides (Maximoff 1.0.1: it sat
+              // left at ~half width, off-middle).
+              if (current != null)
+                Positioned(
+                  left: 16,
+                  right: 16,
+                  bottom: 18,
+                  child: _WaveCapsule(state: state),
+                ),
+              // Glass toast: first back press on home.
+              if (_exitHint)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: current != null ? 118 : 28,
+                  child: Center(
+                    child: GlassSurface(
+                      radius: 24,
+                      style: state.glass,
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 12,
+                        ),
+                        child: Text(
+                          'Press back again to close',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -331,9 +404,15 @@ class _GlassRail extends StatelessWidget {
     final index = items.indexOf(section);
     const itemH = 62.0;
     const railW = 64.0;
-    final fullHeight = itemH * items.length + 16;
+    // Lens symmetry (1.0.5): the 52px lens circle sits 6px from
+    // every pill edge at the end items, concentric with the pill
+    // ends (arc centre 32px from each end). That fixes the end
+    // padding at 32 - itemH/2 = 1px; the old 8px padding put the
+    // lens 13px from the end but 6px from the sides.
+    const pad = railW / 2 - itemH / 2;
+    final fullHeight = itemH * items.length + pad * 2;
     void scrub(double dy) {
-      final i = ((dy - 8) / itemH).floor().clamp(0, items.length - 1);
+      final i = ((dy - pad) / itemH).floor().clamp(0, items.length - 1);
       onSelect(items[i]);
     }
 
@@ -351,14 +430,14 @@ class _GlassRail extends StatelessWidget {
           return GlassSurface(
             radius: railW / 2,
             style: state.glass,
-            selectedCenter: Offset(railW / 2, 8 + itemH * pos + itemH / 2),
-            selectedSize: const Size(railW - 12, itemH - 10),
+            selectedCenter: Offset(railW / 2, pad + itemH * pos + itemH / 2),
+            selectedSize: const Size(railW - 12, railW - 12),
             child: SizedBox(
               width: railW,
               height: fullHeight,
               child: Column(
                 children: [
-                  const SizedBox(height: 8),
+                  const SizedBox(height: pad),
                   for (final s in items)
                     SizedBox(
                       height: itemH,
@@ -392,7 +471,7 @@ class _GlassRail extends StatelessWidget {
                         ),
                       ),
                     ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: pad),
                 ],
               ),
             ),

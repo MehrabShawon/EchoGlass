@@ -86,6 +86,17 @@ class MainActivity : AudioServiceActivity() {
                             )
                         }
                     }
+                    "openUrl" -> {
+                        val url = call.argument<String>("url") ?: ""
+                        try {
+                            startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                            )
+                            result.success(true)
+                        } catch (_: Exception) {
+                            result.success(false)
+                        }
+                    }
                     "querySongs" -> Thread {
                         try {
                             val songs = querySongs()

@@ -1215,7 +1215,7 @@ class SettingsScreen extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.only(bottom: 170),
       children: [
-        orbitTitle('Orbital v1.0.4', 'Studio'),
+        orbitTitle('Orbital v1.0.5', 'Studio'),
         const SizedBox(height: 18),
         panel(
           'Liquid glass',
@@ -1363,12 +1363,42 @@ class SettingsScreen extends StatelessWidget {
         ),
         panel(
           'About',
-          const Text(
-            'Liquid glass optics translated from Morphe (GPL-3.0): '
-            'Snell refraction, Cauchy dispersion, Schlick Fresnel over '
-            'a captured backdrop. Squircle and circle shape language, '
-            'per-song orbital theming.',
-            style: TextStyle(color: Colors.white60),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Orbital — liquid glass, letter-synced lyrics, '
+                '100% offline.',
+                style: TextStyle(color: Colors.white60, height: 1.4),
+              ),
+              const SizedBox(height: 12),
+              InkWell(
+                onTap: () =>
+                    openExternalUrl('https://github.com/MehrabShawon/Orbital'),
+                borderRadius: BorderRadius.circular(12),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.open_in_new_rounded,
+                        size: 18,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'github.com/MehrabShawon/Orbital',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.primary,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ],
