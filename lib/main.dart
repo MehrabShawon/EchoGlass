@@ -94,6 +94,7 @@ class Shell extends StatefulWidget {
 
 class _ShellState extends State<Shell> {
   late Section section = widget.initialSection;
+  Section _previous = Section.home;
 
   // Double-back-to-exit on home (1.0.5): first press shows a
   // glass toast, second within 2s exits.
@@ -148,7 +149,20 @@ class _ShellState extends State<Shell> {
   void _select(Section s) {
     if (s == section) return;
     HapticFeedback.selectionClick();
-    setState(() => section = s);
+    setState(() {
+      if (section != Section.settings) _previous = section;
+      section = s;
+    });
+  }
+
+  // Studio orb toggles (1.0.6): in Studio it returns to the
+  // previous section (home if none), elsewhere it opens Studio.
+  void _toggleStudio() {
+    if (section == Section.settings) {
+      _select(_previous == Section.settings ? Section.home : _previous);
+    } else {
+      _select(Section.settings);
+    }
   }
 
   @override
@@ -177,51 +191,50 @@ class _ShellState extends State<Shell> {
       },
       child: Scaffold(
         body: GlassBackdrop(
+          captureKey: Object.hash(state.player.seed, current?.artist),
           child: Stack(
             children: [
+              // Capture ONLY the backdrop shapes (1.0.6): content
+              // moves, shapes don't — glass can never show a stale
+              // slice of scrolled/animated content again.
               Positioned.fill(
                 child: GlassCaptureArea(
-                  child: Stack(
-                    children: [
-                      Positioned.fill(
-                        child: OrbitalBackdrop(
-                          seed: state.player.seed,
-                          word: current?.artist ?? 'Orbital',
-                        ),
-                      ),
-                      SafeArea(
-                        bottom: false,
-                        child: Padding(
-                          // Full width underneath the floating rail:
-                          // no right-side reserve at all (1.0.3).
-                          padding: const EdgeInsets.only(top: 74),
-                          child: state.loading
-                              ? const Center(child: CircularProgressIndicator())
-                              : !state.permission
-                              ? _permission()
-                              : AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 420),
-                                  switchInCurve: Curves.easeOutCubic,
-                                  switchOutCurve: Curves.easeInCubic,
-                                  transitionBuilder: (child, anim) =>
-                                      FadeTransition(
-                                        opacity: anim,
-                                        child: SlideTransition(
-                                          position: Tween(
-                                            begin: const Offset(0, 0.04),
-                                            end: Offset.zero,
-                                          ).animate(anim),
-                                          child: child,
-                                        ),
-                                      ),
-                                  child: KeyedSubtree(
-                                    key: ValueKey(section),
-                                    child: _screen(section),
-                                  ),
-                                ),
-                        ),
-                      ),
-                    ],
+                  child: OrbitalBackdrop(
+                    seed: state.player.seed,
+                    word: current?.artist ?? 'Orbital',
+                  ),
+                ),
+              ),
+              Positioned.fill(
+                child: SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    // Full width underneath the floating rail:
+                    // no right-side reserve at all (1.0.3).
+                    padding: const EdgeInsets.only(top: 74),
+                    child: state.loading
+                        ? const Center(child: CircularProgressIndicator())
+                        : !state.permission
+                        ? _permission()
+                        : AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 420),
+                            switchInCurve: Curves.easeOutCubic,
+                            switchOutCurve: Curves.easeInCubic,
+                            transitionBuilder: (child, anim) => FadeTransition(
+                              opacity: anim,
+                              child: SlideTransition(
+                                position: Tween(
+                                  begin: const Offset(0, 0.04),
+                                  end: Offset.zero,
+                                ).animate(anim),
+                                child: child,
+                              ),
+                            ),
+                            child: KeyedSubtree(
+                              key: ValueKey(section),
+                              child: _screen(section),
+                            ),
+                          ),
                   ),
                 ),
               ),
@@ -276,7 +289,7 @@ class _ShellState extends State<Shell> {
                           size: 52,
                           tooltip: 'Studio',
                           active: section == Section.settings,
-                          onTap: () => _select(Section.settings),
+                          onTap: _toggleStudio,
                         ),
                       ],
                     ),
@@ -504,8 +517,11 @@ class _WaveCapsule extends StatelessWidget {
         if (v > 300) state.player.previous();
       },
       child: GlassSurface(
-        radius: 38,
-        style: state.glass,
+        // More rounded (full pill) + deep navy tint (1.0.6):
+        // the capsule's blue was reading bright royal, Maximoff
+        // wants dark blue.
+        radius: 44,
+        style: state.navyGlass,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [

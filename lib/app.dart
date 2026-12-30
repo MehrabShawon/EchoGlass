@@ -74,6 +74,15 @@ class AppState extends ChangeNotifier {
     tintAmount: 0.35,
   );
 
+  /// Deep navy glass (1.0.6): bottom player capsule + player
+  /// play/pause button — dark blue, not bright royal.
+  GlassStyle get navyGlass => GlassStyle(
+    intensity: glassIntensity,
+    tint: const Color(0xFF0A1E4A),
+    tintAmount: 1.0,
+    tintStrength: 0.8,
+  );
+
   Future<void> init({List<Song>? demoSongs}) async {
     _prefs = await SharedPreferences.getInstance();
     glassIntensity = _prefs!.getDouble('glass') ?? 0.05;
@@ -486,6 +495,7 @@ class GlassOrb extends StatelessWidget {
     this.iconSize = 26,
     this.active = false,
     this.tooltip,
+    this.style,
   });
   final AppState state;
   final IconData icon;
@@ -494,6 +504,7 @@ class GlassOrb extends StatelessWidget {
   final double iconSize;
   final bool active;
   final String? tooltip;
+  final GlassStyle? style;
 
   @override
   Widget build(BuildContext context) {
@@ -502,7 +513,7 @@ class GlassOrb extends StatelessWidget {
       onTap: onTap,
       child: GlassSurface(
         radius: size / 2,
-        style: state.glass,
+        style: style ?? state.glass,
         child: SizedBox(
           width: size,
           height: size,
@@ -711,7 +722,7 @@ class GlassSongRow extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final fav = state.player.favorites.contains(song.id);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      padding: const EdgeInsets.fromLTRB(16, 0, 84, 10), // clear of rail
       child: GestureDetector(
         onTap: onTap,
         onLongPress: onMore,

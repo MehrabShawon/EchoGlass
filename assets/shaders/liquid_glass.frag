@@ -40,6 +40,7 @@ uniform vec2 u_sel_size;
 uniform float u_sel_on;
 uniform float u_tint;
 uniform vec3 u_tint_rgb;
+uniform float u_tint_strength;
 uniform sampler2D u_texture;
 
 out vec4 frag_color;
@@ -168,6 +169,9 @@ void main() {
   // Dark tint #1A1C22 at 20%, contrast rise where backdrop is bright
   // (Morphe contrastTint 0.55), blended toward the song-theme tint.
   float tintA = mix(0.20, 0.38, smoothstep(0.35, 0.9, lum));
+  // Surfaces that must hold a colour (deep-navy capsule/play,
+  // 1.0.6) raise the tint floor; 0 = Morphe recipe unchanged.
+  tintA = max(tintA, u_tint_strength);
   vec3 tintCol = mix(vec3(0.102, 0.110, 0.133), u_tint_rgb, u_tint);
   col = mix(col, tintCol, tintA);
 

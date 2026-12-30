@@ -47,7 +47,7 @@ void main() {
     f(pillW / 2); f(pillH / 2);
     f(96); f(52);
     f(1); // selected lens on
-    f(0); f(0.1); f(0.11); f(0.13);
+    f(0); f(0.1); f(0.11); f(0.13); f(0); // tint_strength
     shader.setImageSampler(0, bg);
 
     // Scene: backdrop, then pill clipped rounded with shader.

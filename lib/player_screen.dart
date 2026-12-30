@@ -419,312 +419,301 @@ class _PlayerScreenState extends State<PlayerScreen>
         return Scaffold(
           backgroundColor: Colors.transparent,
           body: GlassBackdrop(
+            captureKey: Object.hash(state.player.seed, song.artist),
             child: Stack(
               children: [
+                // Capture ONLY backdrop shapes (1.0.6) — see glass.dart.
                 Positioned.fill(
                   child: GlassCaptureArea(
-                    child: Stack(
-                      children: [
-                        Positioned.fill(
-                          child: OrbitalBackdrop(
-                            seed: state.player.seed,
-                            word: song.artist,
-                          ),
-                        ),
-                        SafeArea(
-                          child: GestureDetector(
-                            onVerticalDragEnd: (d) {
-                              if ((d.primaryVelocity ?? 0) > 300) {
-                                Navigator.pop(context);
-                              }
-                            },
-                            onHorizontalDragEnd: (d) {
-                              final v = d.primaryVelocity ?? 0;
-                              if (v < -300) state.player.next();
-                              if (v > 300) state.player.previous();
-                            },
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Row(
-                                    children: [
-                                      GlassOrb(
-                                        state: state,
-                                        icon: Icons.keyboard_arrow_down_rounded,
-                                        size: 52,
-                                        iconSize: 30,
-                                        onTap: () => Navigator.pop(context),
+                    child: OrbitalBackdrop(
+                      seed: state.player.seed,
+                      word: song.artist,
+                    ),
+                  ),
+                ),
+                Positioned.fill(
+                  child: SafeArea(
+                    child: GestureDetector(
+                      onVerticalDragEnd: (d) {
+                        if ((d.primaryVelocity ?? 0) > 300) {
+                          Navigator.pop(context);
+                        }
+                      },
+                      onHorizontalDragEnd: (d) {
+                        final v = d.primaryVelocity ?? 0;
+                        if (v < -300) state.player.next();
+                        if (v > 300) state.player.previous();
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                GlassOrb(
+                                  state: state,
+                                  icon: Icons.keyboard_arrow_down_rounded,
+                                  size: 52,
+                                  iconSize: 30,
+                                  onTap: () => Navigator.pop(context),
+                                ),
+                                Expanded(
+                                  child: Center(
+                                    child: Kicker('Playing from ${song.album}'),
+                                  ),
+                                ),
+                                GlassOrb(
+                                  state: state,
+                                  icon: state.player.favorites.contains(song.id)
+                                      ? Icons.favorite_rounded
+                                      : Icons.favorite_border_rounded,
+                                  size: 52,
+                                  active: state.player.favorites.contains(
+                                    song.id,
+                                  ),
+                                  onTap: () {
+                                    state.player.toggleFavorite(song.id);
+                                    state.saveFavorites();
+                                  },
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            // Disc <-> lyrics morph (1.0.3): eased
+                            // fade + scale + rise, never a hard cut.
+                            Expanded(
+                              child: AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 560),
+                                switchInCurve: Curves.easeOutCubic,
+                                switchOutCurve: Curves.easeInCubic,
+                                layoutBuilder: (current, previous) => Stack(
+                                  fit: StackFit.expand,
+                                  alignment: Alignment.center,
+                                  children: [...previous, ?current],
+                                ),
+                                transitionBuilder: (child, anim) {
+                                  final scale = Tween<double>(
+                                    begin: 0.93,
+                                    end: 1.0,
+                                  ).animate(anim);
+                                  final slide = Tween<Offset>(
+                                    begin: const Offset(0, 0.035),
+                                    end: Offset.zero,
+                                  ).animate(anim);
+                                  return FadeTransition(
+                                    opacity: anim,
+                                    child: SlideTransition(
+                                      position: slide,
+                                      child: ScaleTransition(
+                                        scale: scale,
+                                        child: child,
                                       ),
-                                      Expanded(
+                                    ),
+                                  );
+                                },
+                                child: !showLyrics
+                                    ? KeyedSubtree(
+                                        key: const ValueKey('disc'),
                                         child: Center(
-                                          child: Kicker(
-                                            'Playing from ${song.album}',
-                                          ),
-                                        ),
-                                      ),
-                                      GlassOrb(
-                                        state: state,
-                                        icon:
-                                            state.player.favorites.contains(
-                                              song.id,
-                                            )
-                                            ? Icons.favorite_rounded
-                                            : Icons.favorite_border_rounded,
-                                        size: 52,
-                                        active: state.player.favorites.contains(
-                                          song.id,
-                                        ),
-                                        onTap: () {
-                                          state.player.toggleFavorite(song.id);
-                                          state.saveFavorites();
-                                        },
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 10),
-                                  // Disc <-> lyrics morph (1.0.3): eased
-                                  // fade + scale + rise, never a hard cut.
-                                  Expanded(
-                                    child: AnimatedSwitcher(
-                                      duration: const Duration(
-                                        milliseconds: 560,
-                                      ),
-                                      switchInCurve: Curves.easeOutCubic,
-                                      switchOutCurve: Curves.easeInCubic,
-                                      layoutBuilder: (current, previous) =>
-                                          Stack(
-                                            fit: StackFit.expand,
-                                            alignment: Alignment.center,
-                                            children: [...previous, ?current],
-                                          ),
-                                      transitionBuilder: (child, anim) {
-                                        final scale = Tween<double>(
-                                          begin: 0.93,
-                                          end: 1.0,
-                                        ).animate(anim);
-                                        final slide = Tween<Offset>(
-                                          begin: const Offset(0, 0.035),
-                                          end: Offset.zero,
-                                        ).animate(anim);
-                                        return FadeTransition(
-                                          opacity: anim,
-                                          child: SlideTransition(
-                                            position: slide,
-                                            child: ScaleTransition(
-                                              scale: scale,
-                                              child: child,
+                                          child: DiscStage(
+                                            state: state,
+                                            song: song,
+                                            size: (width - 90).clamp(
+                                              240.0,
+                                              330.0,
                                             ),
                                           ),
-                                        );
-                                      },
-                                      child: !showLyrics
-                                          ? KeyedSubtree(
-                                              key: const ValueKey('disc'),
-                                              child: Center(
-                                                child: DiscStage(
-                                                  state: state,
-                                                  song: song,
-                                                  size: (width - 90).clamp(
-                                                    240.0,
-                                                    330.0,
-                                                  ),
-                                                ),
-                                              ),
-                                            )
-                                          : KeyedSubtree(
-                                              key: const ValueKey('lyrics'),
-                                              child: GlassPanel(
-                                                state: state,
-                                                radius: 40,
-                                                padding:
-                                                    const EdgeInsets.fromLTRB(
-                                                      18,
-                                                      16,
-                                                      18,
-                                                      12,
-                                                    ),
-                                                child: Column(
-                                                  children: [
-                                                    Row(
-                                                      children: [
-                                                        Expanded(
-                                                          child: Text(
-                                                            lyrics?.source ??
-                                                                'Lyrics',
-                                                            maxLines: 1,
-                                                            overflow:
-                                                                TextOverflow
-                                                                    .ellipsis,
-                                                            style: TextStyle(
-                                                              color: Colors
-                                                                  .white
-                                                                  .withValues(
-                                                                    alpha: 0.65,
-                                                                  ),
-                                                              fontSize: 12,
-                                                              fontWeight:
-                                                                  FontWeight
-                                                                      .w700,
-                                                            ),
-                                                          ),
-                                                        ),
-                                                        GlassOrb(
-                                                          state: state,
-                                                          icon: Icons
-                                                              .tune_rounded,
-                                                          size: 40,
-                                                          iconSize: 20,
-                                                          tooltip: 'Lyrics timing & editor',
-                                                          onTap: () =>
-                                                              _showLyricsTools(
-                                                                song,
-                                                              ),
-                                                        ),
-                                                        const SizedBox(
-                                                          width: 8,
-                                                        ),
-                                                        GlassOrb(
-                                                          state: state,
-                                                          icon: Icons
-                                                              .folder_open_rounded,
-                                                          size: 40,
-                                                          iconSize: 20,
-                                                          tooltip:
-                                                              'Open .lrc file',
-                                                          onTap: () =>
-                                                              _pickLrc(song),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                    // Breathing gap so
-                                                    // lyrics never crowd
-                                                    // the edit/add orbs
-                                                    // (Maximoff 1.0.4).
-                                                    const SizedBox(height: 16),
-                                                    Expanded(
-                                                      child: _lyricsView(song),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                            ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 14),
-                                  // Glass title panel.
-                                  GlassPanel(
-                                    state: state,
-                                    radius: 34,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 22,
-                                      vertical: 14,
-                                    ),
-                                    child: Column(
-                                      children: [
-                                        Text(
-                                          song.title,
-                                          maxLines: 2,
-                                          textAlign: TextAlign.center,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 26,
-                                            height: 1.1,
-                                            fontWeight: FontWeight.w900,
-                                            letterSpacing: -0.6,
-                                          ),
                                         ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          song.artist,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            color: scheme.primary,
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.w800,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(height: 14),
-                                  _waveSeek(song),
-                                  const SizedBox(height: 18),
-                                  // Transport hierarchy (1.0.3): play is
-                                  // the hero, prev/next medium, shuffle/
-                                  // repeat small and quiet at the edges.
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      GlassOrb(
-                                        state: state,
-                                        icon: Icons.shuffle_rounded,
-                                        size: 44,
-                                        iconSize: 20,
-                                        active: state.player.shuffle,
-                                        tooltip: 'Shuffle',
-                                        onTap: () => state.player.setShuffle(
-                                          !state.player.shuffle,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 16),
-                                      GlassOrb(
-                                        state: state,
-                                        icon: Icons.skip_previous_rounded,
-                                        size: 58,
-                                        iconSize: 32,
-                                        onTap: state.player.previous,
-                                      ),
-                                      const SizedBox(width: 16),
-                                      StreamBuilder<bool>(
-                                        stream: state.player.playing,
-                                        builder: (_, snap) => GlassOrb(
+                                      )
+                                    : KeyedSubtree(
+                                        key: const ValueKey('lyrics'),
+                                        child: GlassPanel(
                                           state: state,
-                                          icon: (snap.data ?? false)
-                                              ? Icons.pause_rounded
-                                              : Icons.play_arrow_rounded,
-                                          size: 88,
-                                          iconSize: 44,
-                                          onTap: state.player.toggle,
+                                          radius: 40,
+                                          padding: const EdgeInsets.fromLTRB(
+                                            18,
+                                            16,
+                                            18,
+                                            12,
+                                          ),
+                                          child: Column(
+                                            children: [
+                                              Row(
+                                                children: [
+                                                  Expanded(
+                                                    child: Text(
+                                                      lyrics?.source ??
+                                                          'Lyrics',
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: TextStyle(
+                                                        color: Colors.white
+                                                            .withValues(
+                                                              alpha: 0.65,
+                                                            ),
+                                                        fontSize: 12,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  GlassOrb(
+                                                    state: state,
+                                                    icon: Icons.tune_rounded,
+                                                    size: 40,
+                                                    iconSize: 20,
+                                                    tooltip: 'Lyrics timing & editor',
+                                                    onTap: () =>
+                                                        _showLyricsTools(song),
+                                                  ),
+                                                  const SizedBox(width: 8),
+                                                  GlassOrb(
+                                                    state: state,
+                                                    icon: Icons
+                                                        .folder_open_rounded,
+                                                    size: 40,
+                                                    iconSize: 20,
+                                                    tooltip: 'Open .lrc file',
+                                                    onTap: () => _pickLrc(song),
+                                                  ),
+                                                ],
+                                              ),
+                                              // Breathing gap so
+                                              // lyrics never crowd
+                                              // the edit/add orbs
+                                              // (Maximoff 1.0.4).
+                                              const SizedBox(height: 16),
+                                              Expanded(
+                                                child: _lyricsView(song),
+                                              ),
+                                            ],
+                                          ),
                                         ),
                                       ),
-                                      const SizedBox(width: 16),
-                                      GlassOrb(
-                                        state: state,
-                                        icon: Icons.skip_next_rounded,
-                                        size: 58,
-                                        iconSize: 32,
-                                        onTap: state.player.next,
-                                      ),
-                                      const SizedBox(width: 16),
-                                      GlassOrb(
-                                        state: state,
-                                        icon: state.player.loop == LoopMode.one
-                                            ? Icons.repeat_one_rounded
-                                            : Icons.repeat_rounded,
-                                        size: 44,
-                                        iconSize: 20,
-                                        active:
-                                            state.player.loop != LoopMode.off,
-                                        tooltip: 'Repeat',
-                                        onTap: state.player.cycleLoop,
-                                      ),
-                                    ],
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            // Glass title panel.
+                            GlassPanel(
+                              state: state,
+                              radius: 34,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 22,
+                                vertical: 14,
+                              ),
+                              child: Column(
+                                children: [
+                                  Text(
+                                    song.title,
+                                    maxLines: 2,
+                                    textAlign: TextAlign.center,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 26,
+                                      height: 1.1,
+                                      fontWeight: FontWeight.w900,
+                                      letterSpacing: -0.6,
+                                    ),
                                   ),
-                                  const SizedBox(height: 18),
-                                  // Secondary actions: ONE slim glass
-                                  // dock, four quiet icon actions with
-                                  // hairline dividers — not four tiles.
-                                  GlassSurface(
-                                    radius: 29,
-                                    style: state.glass,
-                                    shadow: false,
-                                    child: SizedBox(
-                                      height: 58,
-                                      child: Row(
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    song.artist,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: scheme.primary,
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            _waveSeek(song),
+                            const SizedBox(height: 18),
+                            // Transport hierarchy (1.0.3): play is
+                            // the hero, prev/next medium, shuffle/
+                            // repeat small and quiet at the edges.
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                GlassOrb(
+                                  state: state,
+                                  icon: Icons.shuffle_rounded,
+                                  size: 44,
+                                  iconSize: 20,
+                                  active: state.player.shuffle,
+                                  tooltip: 'Shuffle',
+                                  onTap: () => state.player.setShuffle(
+                                    !state.player.shuffle,
+                                  ),
+                                ),
+                                const SizedBox(width: 16),
+                                GlassOrb(
+                                  state: state,
+                                  icon: Icons.skip_previous_rounded,
+                                  size: 58,
+                                  iconSize: 32,
+                                  onTap: state.player.previous,
+                                ),
+                                const SizedBox(width: 16),
+                                StreamBuilder<bool>(
+                                  stream: state.player.playing,
+                                  builder: (_, snap) => GlassOrb(
+                                    state: state,
+                                    style: state.navyGlass,
+                                    icon: (snap.data ?? false)
+                                        ? Icons.pause_rounded
+                                        : Icons.play_arrow_rounded,
+                                    size: 88,
+                                    iconSize: 44,
+                                    onTap: state.player.toggle,
+                                  ),
+                                ),
+                                const SizedBox(width: 16),
+                                GlassOrb(
+                                  state: state,
+                                  icon: Icons.skip_next_rounded,
+                                  size: 58,
+                                  iconSize: 32,
+                                  onTap: state.player.next,
+                                ),
+                                const SizedBox(width: 16),
+                                GlassOrb(
+                                  state: state,
+                                  icon: state.player.loop == LoopMode.one
+                                      ? Icons.repeat_one_rounded
+                                      : Icons.repeat_rounded,
+                                  size: 44,
+                                  iconSize: 20,
+                                  active: state.player.loop != LoopMode.off,
+                                  tooltip: 'Repeat',
+                                  onTap: state.player.cycleLoop,
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 18),
+                            // Secondary actions: ONE slim glass
+                            // dock, four quiet icon actions with
+                            // hairline dividers — not four tiles.
+                            GlassSurface(
+                              radius: 29,
+                              style: state.glass,
+                              shadow: false,
+                              child: SizedBox(
+                                height: 58,
+                                // Exact quarters (1.0.6): dividers
+                                // overlay at 1/4, 1/2, 3/4 instead of
+                                // sitting in the Row, where their
+                                // width shifted every centre.
+                                child: LayoutBuilder(
+                                  builder: (context, c) => Stack(
+                                    children: [
+                                      Row(
                                         children: [
                                           _dockAction(
                                             icon: Icons.lyrics_rounded,
@@ -738,13 +727,11 @@ class _PlayerScreenState extends State<PlayerScreen>
                                               _checkLineChange();
                                             },
                                           ),
-                                          _dockDivider(),
                                           _dockAction(
                                             icon: Icons.layers_rounded,
                                             label: 'Queue',
                                             onTap: () => _queueSheet(context),
                                           ),
-                                          _dockDivider(),
                                           _dockAction(
                                             icon: Icons.bedtime_rounded,
                                             label:
@@ -756,7 +743,6 @@ class _PlayerScreenState extends State<PlayerScreen>
                                                 null,
                                             onTap: () => _sleepSheet(context),
                                           ),
-                                          _dockDivider(),
                                           _dockAction(
                                             icon: Icons.speed_rounded,
                                             label:
@@ -766,14 +752,26 @@ class _PlayerScreenState extends State<PlayerScreen>
                                           ),
                                         ],
                                       ),
-                                    ),
+                                      for (final f in [0.25, 0.5, 0.75])
+                                        Positioned(
+                                          left: c.maxWidth * f - 0.5,
+                                          top: 16,
+                                          bottom: 16,
+                                          child: Container(
+                                            width: 1,
+                                            color: Colors.white.withValues(
+                                              alpha: 0.14,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
                                   ),
-                                ],
+                                ),
                               ),
                             ),
-                          ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -784,12 +782,6 @@ class _PlayerScreenState extends State<PlayerScreen>
       },
     );
   }
-
-  Widget _dockDivider() => Container(
-    width: 1,
-    height: 26,
-    color: Colors.white.withValues(alpha: 0.14),
-  );
 
   /// One quiet action inside the slim secondary dock: icon over a
   /// small label, accent + dot when active. Equal quarters.
@@ -857,10 +849,10 @@ class _PlayerScreenState extends State<PlayerScreen>
   Widget _waveSeek(Song song) {
     Widget timeBox(String text, {bool bright = false}) {
       return SizedBox(
-        width: 66,
-        height: 66,
+        width: 52,
+        height: 52,
         child: GlassSurface(
-          radius: 24,
+          radius: 20,
           style: state.glass,
           shadow: false,
           child: Center(
@@ -870,7 +862,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                 color: bright
                     ? Colors.white
                     : Colors.white.withValues(alpha: 0.72),
-                fontSize: 14.5,
+                fontSize: 13,
                 fontWeight: FontWeight.w900,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
@@ -902,12 +894,12 @@ class _PlayerScreenState extends State<PlayerScreen>
         return Row(
           children: [
             timeBox(fmtDuration(pos), bright: true),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             Expanded(
               child: SizedBox(
-                height: 66,
+                height: 78,
                 child: GlassSurface(
-                  radius: 33,
+                  radius: 39,
                   style: state.glass,
                   shadow: false,
                   child: Padding(
@@ -919,7 +911,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                         onHorizontalDragUpdate: (d) =>
                             seekAt(d.localPosition.dx, c.maxWidth),
                         child: SizedBox(
-                          height: 66,
+                          height: 78,
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
@@ -927,8 +919,8 @@ class _PlayerScreenState extends State<PlayerScreen>
                                 Expanded(
                                   child: Container(
                                     height:
-                                        8 +
-                                        34 *
+                                        10 +
+                                        46 *
                                             ((song.id.hashCode + i * 37) %
                                                 100) /
                                             100,
@@ -953,7 +945,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                 ),
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             timeBox(fmtDuration(total)),
           ],
         );
@@ -1120,33 +1112,44 @@ class _PlayerScreenState extends State<PlayerScreen>
             child: ClipRRect(
               borderRadius: BorderRadius.circular(36),
               child: GlassBackdrop(
-                child: GlassCaptureArea(
-                  child: Stack(
-                    children: [
-                      Positioned.fill(
-                        child: OrbitalBackdrop(
-                          seed: state.player.seed,
-                          word: state.player.current?.artist ?? '',
+                captureKey: Object.hash(
+                  state.player.seed,
+                  state.player.current?.artist,
+                ),
+                child: Stack(
+                  children: [
+                    // Capture ONLY backdrop shapes + dim (1.0.6).
+                    Positioned.fill(
+                      child: GlassCaptureArea(
+                        child: Stack(
+                          children: [
+                            Positioned.fill(
+                              child: OrbitalBackdrop(
+                                seed: state.player.seed,
+                                word: state.player.current?.artist ?? '',
+                              ),
+                            ),
+                            // Dim the themed backdrop so frosted
+                            // glass stays readable over any colours.
+                            Positioned.fill(
+                              child: ColoredBox(
+                                color: Colors.black.withValues(alpha: 0.48),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      // Dim the themed backdrop so frosted glass
-                      // stays readable over any song colours.
-                      Positioned.fill(
-                        child: ColoredBox(
-                          color: Colors.black.withValues(alpha: 0.48),
-                        ),
+                    ),
+                    GlassSurface(
+                      radius: 36,
+                      style: _sheetGlass,
+                      shadow: false,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+                        child: child,
                       ),
-                      GlassSurface(
-                        radius: 36,
-                        style: _sheetGlass,
-                        shadow: false,
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
-                          child: child,
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ),

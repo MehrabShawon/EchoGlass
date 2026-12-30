@@ -431,72 +431,81 @@ class HomeScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 18),
-          // Glass transport orbs.
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              GlassOrb(
-                state: state,
-                icon: Icons.shuffle_rounded,
-                size: 54,
-                active: state.player.shuffle,
-                onTap: () => state.player.setShuffle(!state.player.shuffle),
-              ),
-              const SizedBox(width: 16),
-              GlassOrb(
-                state: state,
-                icon: Icons.skip_previous_rounded,
-                size: 62,
-                iconSize: 32,
-                onTap: state.player.previous,
-              ),
-              const SizedBox(width: 16),
-              GlassOrb(
-                state: state,
-                icon: Icons.skip_next_rounded,
-                size: 62,
-                iconSize: 32,
-                onTap: state.player.next,
-              ),
-              const SizedBox(width: 16),
-              GlassOrb(
-                state: state,
-                icon: state.player.favorites.contains(hero.id)
-                    ? Icons.favorite_rounded
-                    : Icons.favorite_border_rounded,
-                size: 54,
-                active: state.player.favorites.contains(hero.id),
-                onTap: () {
-                  state.player.toggleFavorite(hero.id);
-                  state.saveFavorites();
-                },
-              ),
-            ],
+          // Glass transport orbs. Shifted left clear of the
+          // floating rail (64 wide + 12 margin) and spanning the
+          // exact same left/right extent as the Favorites/Recent
+          // row below (1.0.6).
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 84, 0),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                GlassOrb(
+                  state: state,
+                  icon: Icons.shuffle_rounded,
+                  size: 54,
+                  active: state.player.shuffle,
+                  onTap: () => state.player.setShuffle(!state.player.shuffle),
+                ),
+                GlassOrb(
+                  state: state,
+                  icon: Icons.skip_previous_rounded,
+                  size: 62,
+                  iconSize: 32,
+                  onTap: state.player.previous,
+                ),
+                GlassOrb(
+                  state: state,
+                  icon: Icons.skip_next_rounded,
+                  size: 62,
+                  iconSize: 32,
+                  onTap: state.player.next,
+                ),
+                GlassOrb(
+                  state: state,
+                  icon: state.player.favorites.contains(hero.id)
+                      ? Icons.favorite_rounded
+                      : Icons.favorite_border_rounded,
+                  size: 54,
+                  active: state.player.favorites.contains(hero.id),
+                  onTap: () {
+                    state.player.toggleFavorite(hero.id);
+                    state.saveFavorites();
+                  },
+                ),
+              ],
+            ),
           ),
         ],
         const SizedBox(height: 22),
-        // Glass quick chips.
+        // Glass quick chips: same left/right extent as the
+        // transport row above, clear of the rail (1.0.6).
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Wrap(
-            spacing: 10,
-            runSpacing: 10,
+          padding: const EdgeInsets.fromLTRB(16, 0, 84, 0),
+          child: Row(
             children: [
-              GlassChip(
-                state: state,
-                label: 'Favorites',
-                icon: Icons.favorite_rounded,
-                onTap: favs.isEmpty
-                    ? null
-                    : () => state.player.playQueue(favs, 0),
+              Expanded(
+                child: GlassChip(
+                  state: state,
+                  label: 'Favorites',
+                  icon: Icons.favorite_rounded,
+                  expand: true,
+                  onTap: favs.isEmpty
+                      ? null
+                      : () => state.player.playQueue(favs, 0),
+                ),
               ),
-              GlassChip(
-                state: state,
-                label: 'Recent',
-                icon: Icons.history_rounded,
-                onTap: recent.isEmpty
-                    ? null
-                    : () => state.player.playQueue(recent, 0),
+              const SizedBox(width: 10),
+              Expanded(
+                child: GlassChip(
+                  state: state,
+                  label: 'Recent',
+                  icon: Icons.history_rounded,
+                  expand: true,
+                  onTap: recent.isEmpty
+                      ? null
+                      : () => state.player.playQueue(recent, 0),
+                ),
               ),
             ],
           ),
@@ -746,7 +755,7 @@ class GroupScreen extends StatelessWidget {
           child: orbitTitle('${groups.length} ${_title.toLowerCase()}', _title),
         ),
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 170),
+          padding: const EdgeInsets.fromLTRB(16, 16, 84, 170),
           sliver: SliverGrid.builder(
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 2,
@@ -864,97 +873,87 @@ class SongListScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: GlassBackdrop(
+        captureKey: Object.hash(state.player.seed, title),
         child: Stack(
           children: [
+            // Capture ONLY backdrop shapes (1.0.6) — see glass.dart.
             Positioned.fill(
               child: GlassCaptureArea(
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: OrbitalBackdrop(
-                        seed: state.player.seed,
-                        word: title,
-                      ),
-                    ),
-                    SafeArea(
-                      child: CustomScrollView(
-                        slivers: [
-                          SliverToBoxAdapter(
-                            child: Column(
-                              children: [
-                                const SizedBox(height: 8),
-                                if (songs.isNotEmpty)
-                                  DiscStage(
-                                    state: state,
-                                    song: songs.first,
-                                    size: 220,
-                                  ),
-                                const SizedBox(height: 16),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 24,
-                                  ),
-                                  child: Text(
-                                    title,
-                                    textAlign: TextAlign.center,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 34,
-                                      height: 1.05,
-                                      fontWeight: FontWeight.w900,
-                                      letterSpacing: -0.8,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Kicker('${songs.length} songs'),
-                                const SizedBox(height: 18),
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    GlassChip(
-                                      state: state,
-                                      label: 'Play all',
-                                      icon: Icons.play_arrow_rounded,
-                                      onTap: songs.isEmpty
-                                          ? null
-                                          : () => state.player.playQueue(
-                                              songs,
-                                              0,
-                                            ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    GlassChip(
-                                      state: state,
-                                      label: 'Shuffle',
-                                      icon: Icons.shuffle_rounded,
-                                      onTap: songs.isEmpty
-                                          ? null
-                                          : () => state.player.playQueue(
-                                              [...songs]..shuffle(),
-                                              0,
-                                            ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 20),
-                              ],
-                            ),
-                          ),
-                          SliverList.builder(
-                            itemCount: songs.length,
-                            itemBuilder: (_, i) => GlassSongRow(
+                child: OrbitalBackdrop(seed: state.player.seed, word: title),
+              ),
+            ),
+            Positioned.fill(
+              child: SafeArea(
+                child: CustomScrollView(
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: Column(
+                        children: [
+                          const SizedBox(height: 8),
+                          if (songs.isNotEmpty)
+                            DiscStage(
                               state: state,
-                              song: songs[i],
-                              playing: state.player.current?.id == songs[i].id,
-                              onTap: () => state.player.playQueue(songs, i),
-                              onMore: () => songMenu(context, state, songs[i]),
+                              song: songs.first,
+                              size: 220,
+                            ),
+                          const SizedBox(height: 16),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 24),
+                            child: Text(
+                              title,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 34,
+                                height: 1.05,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: -0.8,
+                              ),
                             ),
                           ),
-                          const SliverToBoxAdapter(child: SizedBox(height: 70)),
+                          const SizedBox(height: 6),
+                          Kicker('${songs.length} songs'),
+                          const SizedBox(height: 18),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              GlassChip(
+                                state: state,
+                                label: 'Play all',
+                                icon: Icons.play_arrow_rounded,
+                                onTap: songs.isEmpty
+                                    ? null
+                                    : () => state.player.playQueue(songs, 0),
+                              ),
+                              const SizedBox(width: 12),
+                              GlassChip(
+                                state: state,
+                                label: 'Shuffle',
+                                icon: Icons.shuffle_rounded,
+                                onTap: songs.isEmpty
+                                    ? null
+                                    : () => state.player.playQueue(
+                                        [...songs]..shuffle(),
+                                        0,
+                                      ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 20),
                         ],
                       ),
                     ),
+                    SliverList.builder(
+                      itemCount: songs.length,
+                      itemBuilder: (_, i) => GlassSongRow(
+                        state: state,
+                        song: songs[i],
+                        playing: state.player.current?.id == songs[i].id,
+                        onTap: () => state.player.playQueue(songs, i),
+                        onMore: () => songMenu(context, state, songs[i]),
+                      ),
+                    ),
+                    const SliverToBoxAdapter(child: SizedBox(height: 70)),
                   ],
                 ),
               ),
@@ -1203,7 +1202,9 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget panel(String kicker, Widget child) => Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+      // Right inset clears the floating rail so toggles/sliders
+      // at the panel's right edge stay tappable (1.0.6).
+      padding: const EdgeInsets.fromLTRB(16, 0, 84, 14),
       child: GlassPanel(
         state: state,
         child: Column(
@@ -1215,7 +1216,7 @@ class SettingsScreen extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.only(bottom: 170),
       children: [
-        orbitTitle('Orbital v1.0.5', 'Studio'),
+        orbitTitle('Orbital v1.0.6', 'Studio'),
         const SizedBox(height: 18),
         panel(
           'Liquid glass',
