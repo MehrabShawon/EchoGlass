@@ -208,17 +208,19 @@ class AppState extends ChangeNotifier {
 
   GlassStyle get glass => switch (background) {
     BackgroundVisual.lightGlass => GlassStyle(
-      intensity: glassIntensity < 0.55 ? 0.55 : glassIntensity,
+      // 1.0.9: no forced frost/white veil in light mode — it
+      // erased the refraction. Clear liquid at 5% like dark.
+      intensity: glassIntensity,
       tint: Colors.white,
-      tintAmount: 0.92,
-      tintStrength: 0.72,
+      tintAmount: 0.55,
+      tintStrength: 0.26,
       light: true,
     ),
     BackgroundVisual.sunsetVinyl => GlassStyle(
-      intensity: glassIntensity < 0.45 ? 0.45 : glassIntensity,
+      intensity: glassIntensity,
       tint: const Color(0xFFFFF3E2),
-      tintAmount: 0.92,
-      tintStrength: 0.72,
+      tintAmount: 0.55,
+      tintStrength: 0.26,
       light: true,
     ),
     BackgroundVisual.midnightMono => GlassStyle(

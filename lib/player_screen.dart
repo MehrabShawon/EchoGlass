@@ -1088,8 +1088,8 @@ class _PlayerScreenState extends State<PlayerScreen>
     tint: state.isLight
         ? Colors.white
         : Color.lerp(state.seed, Colors.black, 0.55)!,
-    tintAmount: 0.92,
-    tintStrength: state.isLight ? 0.72 : 0.0,
+    tintAmount: state.isLight ? 0.55 : 0.92,
+    tintStrength: state.isLight ? 0.30 : 0.0,
     light: state.isLight,
   );
 

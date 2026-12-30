@@ -97,7 +97,10 @@ void main() {
   // Physics: displacement = tan(theta - theta') * glass thickness.
   // Morphe peak shift 19dp at rim; peak Snell bend ~1.14 at grazing
   // incidence, so effective glass thickness = 19 / 1.14 = 16.7dp.
-  float thickness = 20.0;
+  // Light glass (1.0.9): thicker effective lens so rim bending
+  // reads over bright pastel backdrops where white-on-white
+  // highlights vanish. Dark path keeps Morphe thickness exactly.
+  float thickness = mix(20.0, 31.0, u_light);
   float shift = thickness;
   vec2 dispG = n * bendG * shift;
   vec2 dispR = n * bendR * shift;
@@ -138,6 +141,10 @@ void main() {
   vec2 pG = base + dispG + selDispG;
   vec2 pR = base + dispR + selDispR;
   vec2 pB = base + dispB + selDispB;
+  // Light: spectral split must survive bright backgrounds.
+  float dispBoost = u_light * pow(1.0 - e, 1.5) * 3.2;
+  pR += n * dispBoost;
+  pB -= n * dispBoost;
 
   // Frost (only at high glass %; Morphe default blur = 0).
   // Frost taps (1.0.4): dense gaussian rings over a downscaled
@@ -165,7 +172,7 @@ void main() {
 
   // Vibrance 124% (Morphe).
   float lum = dot(col, vec3(0.299, 0.587, 0.114));
-  col = mix(vec3(lum), col, 1.24);
+  col = mix(vec3(lum), col, mix(1.24, 1.48, u_light));
 
   // Dark tint #1A1C22 at 20%, contrast rise where backdrop is bright
   // (Morphe contrastTint 0.55), blended toward the song-theme tint.
@@ -173,6 +180,8 @@ void main() {
   // Surfaces that must hold a colour (deep-navy capsule/play,
   // 1.0.6) raise the tint floor; 0 = Morphe recipe unchanged.
   tintA = max(tintA, u_tint_strength);
+  // Light: never let the white tint floor wash out refraction.
+  tintA = mix(tintA, min(tintA, 0.34), u_light);
   vec3 tintBase = mix(vec3(0.102, 0.110, 0.133), vec3(1.0), u_light);
   vec3 tintCol = mix(tintBase, u_tint_rgb, u_tint);
   col = mix(col, tintCol, tintA);
@@ -202,6 +211,14 @@ void main() {
   // Bright rim line + selected oval rim.
   float rim = 1.0 - smoothstep(0.4, 2.4, abs(d + 0.7));
   col += rim * (0.16 + 0.45 * fresnel) * (0.55 + 0.45 * facing);
+  // Light depth (1.0.9): white rim/specular are invisible on
+  // bright backdrops, so the shadow side darkens (caustic edge)
+  // and a dark inner hairline gives the bevel readable depth.
+  col = mix(col, col * 0.68, u_light * band * pow(facing2, 1.4) * 0.60);
+  col = mix(col, col * 0.80, u_light * band * 0.18);
+  float innerLine = 1.0 - smoothstep(0.4, 2.6, abs(d + 2.4));
+  col = mix(col, col * 0.72, u_light * innerLine * (0.35 + 0.45 * facing2));
+  col += u_light * band * spec * 0.35;
   float selFacing = clamp(dot(selN, lightDir), 0.0, 1.0);
   float selRim = (1.0 - smoothstep(0.3, 2.0, abs(selD + 0.5))) * u_sel_on;
   col += selRim * (0.10 + 0.26 * selFacing);
