@@ -1267,10 +1267,12 @@ class SettingsScreen extends StatelessWidget {
           ),
         ),
         panel(
-          'Glass rail — choose 2–5, long-press rail anytime',
+          'Glass rail — choose 2–5 · Studio always in the header',
           Column(
             children: [
-              for (final s in Section.values)
+              for (final s in Section.values.where(
+                (s) => s != Section.settings,
+              ))
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   secondary: Icon(s.icon, color: Colors.white),

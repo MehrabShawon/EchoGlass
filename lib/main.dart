@@ -114,7 +114,12 @@ class _ShellState extends State<Shell> {
 
   @override
   Widget build(BuildContext context) {
-    if (!state.pill.contains(section)) section = state.pill.first;
+    // Studio is ALWAYS reachable (header orb + rail long-press),
+    // even when nav customization removed it from the rail —
+    // hiding it must never lock the user out of settings.
+    if (section != Section.settings && !state.pill.contains(section)) {
+      section = state.pill.first;
+    }
     final current = state.player.current;
     return Scaffold(
       body: GlassBackdrop(
@@ -207,6 +212,15 @@ class _ShellState extends State<Shell> {
                         ),
                       ),
                       const Spacer(),
+                      GlassOrb(
+                        state: state,
+                        icon: Icons.tune_rounded,
+                        size: 52,
+                        tooltip: 'Studio',
+                        active: section == Section.settings,
+                        onTap: () => _select(Section.settings),
+                      ),
+                      const SizedBox(width: 10),
                       GlassOrb(
                         state: state,
                         icon: Icons.search_rounded,
@@ -335,14 +349,16 @@ class _GlassRail extends StatelessWidget {
       },
       onVerticalDragUpdate: (d) => scrub(d.localPosition.dy),
       child: TweenAnimationBuilder<double>(
-        tween: Tween(end: index.toDouble()),
+        tween: Tween(end: index < 0 ? 0.0 : index.toDouble()),
         duration: const Duration(milliseconds: 460),
         curve: Curves.easeOutBack,
         builder: (context, pos, _) {
           return GlassSurface(
             radius: railW / 2,
             style: state.glass,
-            selectedCenter: Offset(railW / 2, 8 + itemH * pos + itemH / 2),
+            selectedCenter: index < 0
+                ? null
+                : Offset(railW / 2, 8 + itemH * pos + itemH / 2),
             selectedSize: const Size(railW - 12, itemH - 10),
             child: SizedBox(
               width: railW,
