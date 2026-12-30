@@ -5,6 +5,7 @@ import 'package:just_audio/just_audio.dart' show PlayerState;
 import 'package:material_ui/material_ui.dart';
 
 import 'controller.dart';
+import 'detail_header.dart';
 import 'feature_screens.dart';
 import 'glass.dart';
 import 'library_sort.dart';
@@ -15,6 +16,7 @@ import 'nav_pill.dart';
 import 'more_screens.dart';
 import 'player_screen.dart';
 import 'playlist_identity.dart';
+import 'theme.dart' show dominantColorFromImageBytes;
 import 'widgets.dart';
 
 /// Exact SongTile height (4+10 padding, 52 artwork, 10+4 padding) —
@@ -1016,7 +1018,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
               -40,
               [
                 for (final e in topArtists.take(10))
-                  _groupCard(context, e, circle: true),
+                  _groupCard(context, e, circle: true, kind: GroupKind.artist),
               ],
             ),
           ),
@@ -1024,7 +1026,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
           Entrance(
             index: 5,
             child: _carousel(context, 'Albums', Icons.album_rounded, 70, [
-              for (final e in albums.entries.take(10)) _groupCard(context, e),
+              for (final e in albums.entries.take(10))
+                _groupCard(context, e, kind: GroupKind.album),
             ]),
           ),
         if (c.homeSections.contains('quick'))
@@ -1233,6 +1236,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     BuildContext context,
     MapEntry<String, List<Song>> e, {
     bool circle = false,
+    GroupKind kind = GroupKind.generic,
   }) {
     return SizedBox(
       width: 128,
@@ -1241,7 +1245,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         blur: false,
         reflectionStrength: 0.8,
         padding: const EdgeInsets.all(10),
-        onTap: () => _openGroup(context, e.key, e.value),
+        onTap: () => _openGroup(context, e.key, e.value, kind: kind),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1307,6 +1311,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     e.key.split('/').where((p) => p.isNotEmpty).lastOrNull ??
                         e.key,
                     e.value,
+                    kind: GroupKind.folder,
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -1659,7 +1664,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       radius: 24,
                       blur: false,
                       padding: const EdgeInsets.all(12),
-                      onTap: () => _openGroup(context, e.key, e.value),
+                      onTap: () => _openGroup(
+                        context,
+                        e.key,
+                        e.value,
+                        kind: GroupKind.album,
+                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -1698,7 +1708,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     );
                   },
                 )
-              : _groupList(context, entries, Icons.album_rounded),
+              : _groupList(
+                  context,
+                  entries,
+                  Icons.album_rounded,
+                  kind: GroupKind.album,
+                ),
         ),
       ],
     );
@@ -1713,7 +1728,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
         body: 'Artists from your library will appear here.',
       );
     }
-    return _groupList(context, artists.entries.toList(), Icons.person_rounded);
+    return _groupList(
+      context,
+      artists.entries.toList(),
+      Icons.person_rounded,
+      kind: GroupKind.artist,
+    );
   }
 
   Widget _foldersTab(BuildContext context) {
@@ -1732,6 +1752,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
       folders.entries.toList(),
       Icons.folder_rounded,
       folderStyle: true,
+      kind: GroupKind.folder,
     );
   }
 
@@ -1740,6 +1761,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     List<MapEntry<String, List<Song>>> entries,
     IconData icon, {
     bool folderStyle = false,
+    GroupKind kind = GroupKind.generic,
   }) {
     return ListView.builder(
       padding: const EdgeInsets.only(top: 6, bottom: kBottomChromePadding),
@@ -1755,7 +1777,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             radius: 20,
             blur: false,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            onTap: () => _openGroup(context, name, e.value),
+            onTap: () => _openGroup(context, name, e.value, kind: kind),
             child: Row(
               children: [
                 Artwork(c, e.value.first, size: 52, radius: 15),
@@ -1804,6 +1826,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     String description = '',
     PlaylistCoverPreset? coverPreset,
     IconData coverIcon = Icons.queue_music_rounded,
+    GroupKind kind = GroupKind.generic,
   }) {
     Navigator.push(
       context,
@@ -1815,6 +1838,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           description: description,
           coverPreset: coverPreset,
           coverIcon: coverIcon,
+          kind: kind,
         ),
       ),
     );
@@ -2288,8 +2312,19 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 }
 
-/// Album / artist / folder / playlist detail with play-all + shuffle.
-class GroupScreen extends StatelessWidget {
+/// Album / artist / folder / genre / playlist detail with play-all +
+/// shuffle.
+///
+/// v1.1.8 (Phonograph Plus inspiration): non-playlist pages open with
+/// a classic colour header — a solid saturated band derived from the
+/// first track's artwork dominant colour (stable per-title colour
+/// when the artwork has none), large centred artwork, title/subtitle
+/// and count/time chips on the band, and floating liquid-glass
+/// Play all / Shuffle pills overlapping the band's bottom edge so
+/// saturated colour passes behind the glass. Playlists keep their
+/// v1.1.7 mosaic-cover header. Glass surfaces are the existing lens
+/// widgets, untouched — single uniform outline, no ash, no tint.
+class GroupScreen extends StatefulWidget {
   final AppController c;
   final String title;
   final List<Song> songs;
@@ -2299,6 +2334,10 @@ class GroupScreen extends StatelessWidget {
   final String description;
   final PlaylistCoverPreset? coverPreset;
   final IconData coverIcon;
+
+  /// Which collection this is; drives the colour-header label,
+  /// subtitle and artwork shape (artist = circle).
+  final GroupKind kind;
   const GroupScreen(
     this.c, {
     super.key,
@@ -2307,7 +2346,38 @@ class GroupScreen extends StatelessWidget {
     this.description = '',
     this.coverPreset,
     this.coverIcon = Icons.queue_music_rounded,
+    this.kind = GroupKind.generic,
   });
+
+  @override
+  State<GroupScreen> createState() => _GroupScreenState();
+}
+
+class _GroupScreenState extends State<GroupScreen> {
+  AppController get c => widget.c;
+  String get title => widget.title;
+  List<Song> get songs => widget.songs;
+  String get description => widget.description;
+  PlaylistCoverPreset? get coverPreset => widget.coverPreset;
+  IconData get coverIcon => widget.coverIcon;
+  GroupKind get kind => widget.kind;
+
+  /// Artwork dominant colour for the header band, resolved once.
+  /// Null (no artwork / grey art) falls back to a per-title colour.
+  late final Future<Color?> _artworkSeed = _resolveArtworkSeed();
+
+  Future<Color?> _resolveArtworkSeed() async {
+    final first = songs.firstOrNull;
+    if (first == null) return null;
+    final bytes = await c.artwork(first);
+    if (bytes == null) return null;
+    return dominantColorFromImageBytes(bytes);
+  }
+
+  void _shuffleAll() {
+    final list = List.of(songs)..shuffle(math.Random());
+    c.playQueue(list, 0);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -2324,107 +2394,12 @@ class GroupScreen extends StatelessWidget {
               SafeArea(
                 child: Column(
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-                      child: Row(
-                        children: [
-                          Glass(
-                            radius: 18,
-                            child: IconButton(
-                              icon: const Icon(
-                                Icons.arrow_back_rounded,
-                                color: Colors.white,
-                              ),
-                              onPressed: () => Navigator.maybePop(context),
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Text(
-                              title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 23,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (coverPreset != null)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
-                        child: Glass(
-                          radius: 26,
-                          blur: false,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 14,
-                          ),
-                          child: Column(
-                            children: [
-                              PlaylistCover(
-                                c,
-                                songs: songs,
-                                preset: coverPreset!,
-                                size: 104,
-                                badgeIcon: coverIcon,
-                              ),
-                              if (description.isNotEmpty) ...[
-                                const SizedBox(height: 10),
-                                Text(
-                                  description,
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    color: Colors.white70,
-                                    fontSize: 14,
-                                  ),
-                                ),
-                              ],
-                              const SizedBox(height: 6),
-                              Text(
-                                playlistMetaLabel(songs),
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.55),
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    if (songs.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: FilledButton.icon(
-                                onPressed: () => c.playQueue(songs, 0),
-                                icon: const Icon(Icons.play_arrow_rounded),
-                                label: Text('Play all • ${songs.length}'),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                onPressed: () {
-                                  final list = List.of(songs)
-                                    ..shuffle(math.Random());
-                                  c.playQueue(list, 0);
-                                },
-                                icon: const Icon(Icons.shuffle_rounded),
-                                label: const Text('Shuffle'),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                    if (coverPreset != null) ...[
+                      _plainTitleRow(context),
+                      _playlistHeader(),
+                      if (songs.isNotEmpty) _buttonRow(),
+                    ] else
+                      _colourHeader(context),
                     Expanded(
                       child: songs.isEmpty
                           ? const Center(
@@ -2453,6 +2428,331 @@ class GroupScreen extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  Widget _backButton(BuildContext context) => Glass(
+    radius: 18,
+    lens: true,
+    child: IconButton(
+      icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+      onPressed: () => Navigator.maybePop(context),
+    ),
+  );
+
+  /// Pre-v1.1.8 title row, kept for playlist pages.
+  Widget _plainTitleRow(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+      child: Row(
+        children: [
+          _backButton(context),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 23,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// v1.1.7 playlist mosaic header, unchanged.
+  Widget _playlistHeader() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
+      child: Glass(
+        radius: 26,
+        blur: false,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Column(
+          children: [
+            PlaylistCover(
+              c,
+              songs: songs,
+              preset: coverPreset!,
+              size: 104,
+              badgeIcon: coverIcon,
+            ),
+            if (description.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(
+                description,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white70, fontSize: 14),
+              ),
+            ],
+            const SizedBox(height: 6),
+            Text(
+              playlistMetaLabel(songs),
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.55),
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buttonRow() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: FilledButton.icon(
+              onPressed: () => c.playQueue(songs, 0),
+              icon: const Icon(Icons.play_arrow_rounded),
+              label: Text('Play all • ${songs.length}'),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: _shuffleAll,
+              icon: const Icon(Icons.shuffle_rounded),
+              label: const Text('Shuffle'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Solid colour band + floating glass actions overlapping its edge,
+  /// then a band-tinted "Songs" section chip above the list.
+  Widget _colourHeader(BuildContext context) {
+    return FutureBuilder<Color?>(
+      future: _artworkSeed,
+      builder: (context, snap) {
+        final seed = snap.data ?? fallbackDetailSeed(c.scheme.primary, title);
+        final band = detailBandColor(seed, title: title);
+        final chip = detailChipColor(band);
+        final subtitle = detailSubtitle(kind, title, songs);
+        return Column(
+          children: [
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Container(
+                  key: const Key('detail-header-band'),
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: band,
+                    borderRadius: const BorderRadius.vertical(
+                      bottom: Radius.circular(30),
+                    ),
+                  ),
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 44),
+                  child: Column(
+                    children: [
+                      // Back button left, kind chip centred, matching
+                      // spacer right — symmetrical header row.
+                      Row(
+                        children: [
+                          _backButton(context),
+                          Expanded(
+                            child: Center(child: _chip(chip, kind.headerLabel)),
+                          ),
+                          const SizedBox(width: 48),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      if (songs.isNotEmpty)
+                        Artwork(
+                          c,
+                          songs.first,
+                          size: 148,
+                          radius: kind == GroupKind.artist ? 74 : 26,
+                        )
+                      else
+                        Container(
+                          width: 148,
+                          height: 148,
+                          decoration: BoxDecoration(
+                            color: chip,
+                            borderRadius: BorderRadius.circular(
+                              kind == GroupKind.artist ? 74 : 26,
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.music_note_rounded,
+                            color: Colors.white,
+                            size: 56,
+                          ),
+                        ),
+                      const SizedBox(height: 16),
+                      Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 26,
+                          fontWeight: FontWeight.w900,
+                          height: 1.15,
+                        ),
+                      ),
+                      if (subtitle != null) ...[
+                        const SizedBox(height: 5),
+                        Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.88),
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          _chip(chip, detailCountLabel(songs)),
+                          const SizedBox(width: 8),
+                          _chip(chip, detailDurationLabel(songs)),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                // Floating glass actions straddling the band edge:
+                // saturated band colour behind the top half, backdrop
+                // behind the bottom half — refraction has colour to
+                // bend. Equal widths, centred as a pair.
+                if (songs.isNotEmpty)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: -26,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        _glassAction(
+                          Icons.play_arrow_rounded,
+                          'Play all',
+                          () => c.playQueue(songs, 0),
+                        ),
+                        const SizedBox(width: 12),
+                        _glassAction(
+                          Icons.shuffle_rounded,
+                          'Shuffle',
+                          _shuffleAll,
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+            SizedBox(height: songs.isEmpty ? 14 : 40),
+            if (songs.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: band,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: const Text(
+                        'Songs',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      detailDurationLabel(songs),
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.6),
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _chip(Color color, String label) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 12,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.6,
+        ),
+      ),
+    );
+  }
+
+  Widget _glassAction(IconData icon, String label, VoidCallback onTap) {
+    return Glass(
+      key: Key('detail-action-$label'),
+      lens: true,
+      radius: 999,
+      reflectionStrength: 1.1,
+      onTap: onTap,
+      child: SizedBox(
+        width: 148,
+        height: 52,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, color: Colors.white, size: 22),
+            const SizedBox(width: 8),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

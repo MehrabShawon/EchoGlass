@@ -33,6 +33,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:echoglass/controller.dart';
+import 'package:echoglass/detail_header.dart';
 import 'package:echoglass/glass.dart';
 import 'package:echoglass/library_screen.dart';
 import 'package:echoglass/models.dart';
@@ -633,5 +634,107 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     await _capture(tester, key, 'pill-compact-centered');
     expect(File('$_outDir/pill-compact-centered.png').existsSync(), isTrue);
+  });
+
+  // v1.1.8: Phonograph-style colour-header detail pages — album at
+  // 5% + 100% glass, artist at 5%. Real GroupScreen, solid band,
+  // floating glass Play all / Shuffle overlapping the band edge.
+  for (final percent in [5.0, 100.0]) {
+    final tag = percent.toInt().toString().padLeft(3, '0');
+    testWidgets('screenshot album detail glass $tag%', (tester) async {
+      tester.view.physicalSize = const Size(824, 1830);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      final key = GlobalKey();
+      final c = _controller(percent);
+      final songs = [
+        for (var i = 1; i <= 8; i++)
+          Song(
+            id: 'album-$i',
+            uri: 'preview://album-$i',
+            path: '',
+            title: 'Solid State Track $i',
+            artist: 'The Colourists',
+            album: 'Solid State',
+            folder: 'Music/Solid State',
+            durationMs: 190000 + i * 11000,
+            dateAdded: 3000 + i,
+            year: 2024,
+          ),
+      ];
+      c.songs = songs;
+      c.queue = [songs[1]];
+      c.queueIndex = 0;
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: key,
+          child: _app(
+            c,
+            GroupScreen(
+              c,
+              title: 'Solid State',
+              songs: songs,
+              kind: GroupKind.album,
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      final ex = tester.takeException();
+      if (ex != null) {
+        // ignore: avoid_print
+        print('screenshot album detail $tag% exception (ignored): $ex');
+      }
+      await _capture(tester, key, 'album-detail-glass-$tag');
+      expect(File('$_outDir/album-detail-glass-$tag.png').existsSync(), isTrue);
+    });
+  }
+
+  testWidgets('screenshot artist detail glass 005%', (tester) async {
+    tester.view.physicalSize = const Size(824, 1830);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final key = GlobalKey();
+    final c = _controller(5);
+    final songs = [
+      for (var i = 1; i <= 8; i++)
+        Song(
+          id: 'artist-$i',
+          uri: 'preview://artist-$i',
+          path: '',
+          title: 'Colourist Song $i',
+          artist: 'The Colourists',
+          album: i <= 4 ? 'Solid State' : 'Second Record',
+          folder: 'Music/The Colourists',
+          durationMs: 200000 + i * 9000,
+          dateAdded: 4000 + i,
+          year: 2024,
+        ),
+    ];
+    c.songs = songs;
+    c.queue = [songs[0]];
+    c.queueIndex = 0;
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: key,
+        child: _app(
+          c,
+          GroupScreen(
+            c,
+            title: 'The Colourists',
+            songs: songs,
+            kind: GroupKind.artist,
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    final ex = tester.takeException();
+    if (ex != null) {
+      // ignore: avoid_print
+      print('screenshot artist detail exception (ignored): $ex');
+    }
+    await _capture(tester, key, 'artist-detail-glass-005');
+    expect(File('$_outDir/artist-detail-glass-005.png').existsSync(), isTrue);
   });
 }

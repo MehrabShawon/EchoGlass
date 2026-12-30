@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'controller.dart';
+import 'detail_header.dart';
 import 'glass.dart';
 import 'library_screen.dart';
 import 'models.dart';
@@ -64,6 +65,7 @@ Widget _entry(
   String subtitle,
   List<Song> songs, {
   Color? tint,
+  GroupKind kind = GroupKind.generic,
 }) {
   return Padding(
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -75,7 +77,8 @@ Widget _entry(
       onTap: () => Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (_) => GroupScreen(c, title: title, songs: songs),
+          builder: (_) =>
+              GroupScreen(c, title: title, songs: songs, kind: kind),
         ),
       ),
       child: Row(
@@ -251,6 +254,7 @@ class SmartPlaylistsScreen extends StatelessWidget {
                   e.key,
                   'Genre from your file tags',
                   e.value,
+                  kind: GroupKind.genre,
                 ),
             ],
             if (c.smartByDecade.isEmpty && c.smartByGenre.isEmpty)
