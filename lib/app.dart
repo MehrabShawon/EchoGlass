@@ -131,9 +131,9 @@ class AppState extends ChangeNotifier {
   }
 }
 
-/// Animated solid-colour backdrop. Every song morphs these colours
-/// (artwork seed), so the whole app changes appearance per song and
-/// the glass always has saturated colour to bend. No gradients.
+/// Editorial poster backdrop: sharp solid colour slabs (no blobs, no
+/// gradients) that morph with each song's artwork seed. Hard edges give
+/// the liquid glass something definite to bend.
 class ColourBackdrop extends StatelessWidget {
   const ColourBackdrop({super.key, required this.seed});
   final Color seed;
@@ -146,36 +146,93 @@ class ColourBackdrop extends StatelessWidget {
         .withSaturation(sat.clamp(0.0, 1.0))
         .withLightness(light.clamp(0.0, 1.0))
         .toColor();
-    final base = shift(0, 0.55, 0.07);
-    final shapes = [
-      (shift(0, 0.85, 0.32), const Offset(-90, -70), 340.0),
-      (shift(55, 0.80, 0.30), const Offset(230, 90), 300.0),
-      (shift(-55, 0.85, 0.28), const Offset(-120, 430), 320.0),
-      (shift(130, 0.75, 0.26), const Offset(250, 620), 340.0),
-      (shift(200, 0.80, 0.30), const Offset(40, 860), 300.0),
-    ];
+    const dur = Duration(milliseconds: 900);
+    Widget slab(
+      Color c, {
+      double? l,
+      double? t,
+      double? r,
+      double? b,
+      required double w,
+      required double h,
+      double angle = 0,
+    }) {
+      return Positioned(
+        left: l,
+        top: t,
+        right: r,
+        bottom: b,
+        child: Transform.rotate(
+          angle: angle,
+          child: AnimatedContainer(
+            duration: dur,
+            curve: Curves.easeInOut,
+            width: w,
+            height: h,
+            color: c,
+          ),
+        ),
+      );
+    }
+
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 900),
+      duration: dur,
       curve: Curves.easeInOut,
-      color: base,
+      color: shift(0, 0.45, 0.06),
       child: Stack(
+        clipBehavior: Clip.hardEdge,
         children: [
-          for (final (color, offset, size) in shapes)
-            Positioned(
-              left: offset.dx,
-              top: offset.dy,
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 900),
-                curve: Curves.easeInOut,
-                width: size,
-                height: size,
-                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-              ),
-            ),
+          // Top poster slab, angled cut.
+          slab(
+            shift(0, 0.82, 0.30),
+            l: -80,
+            t: -190,
+            w: 640,
+            h: 330,
+            angle: -0.10,
+          ),
+          // Right vertical stripe.
+          slab(shift(55, 0.85, 0.34), r: -46, t: 180, w: 120, h: 560),
+          // Mid-left block.
+          slab(
+            shift(-55, 0.80, 0.26),
+            l: -150,
+            t: 470,
+            w: 300,
+            h: 300,
+            angle: 0.06,
+          ),
+          // Bottom band behind the pill — saturated, so refraction reads.
+          slab(
+            shift(140, 0.78, 0.28),
+            l: -60,
+            b: -70,
+            w: 640,
+            h: 210,
+            angle: 0.05,
+          ),
+          slab(shift(210, 0.85, 0.36), r: 40, b: 96, w: 90, h: 90),
         ],
       ),
     );
   }
+}
+
+/// Uppercase editorial kicker label.
+class Kicker extends StatelessWidget {
+  const Kicker(this.text, {super.key, this.color});
+  final String text;
+  final Color? color;
+  @override
+  Widget build(BuildContext context) => Text(
+    text.toUpperCase(),
+    style: TextStyle(
+      color: color ?? Colors.white.withValues(alpha: 0.65),
+      fontSize: 12,
+      fontWeight: FontWeight.w800,
+      letterSpacing: 2.4,
+    ),
+  );
 }
 
 class Artwork extends StatefulWidget {
@@ -225,7 +282,7 @@ class _ArtworkState extends State<Artwork> {
   }
 }
 
-/// Translucent solid card (content layer; floating chrome is glass).
+/// Flat editorial panel — sharp corners, hairline edge, no card chrome.
 class SolidCard extends StatelessWidget {
   const SolidCard({super.key, required this.child, this.onTap, this.padding});
   final Widget child;
@@ -234,19 +291,15 @@ class SolidCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Material(
-      color: scheme.surfaceContainerHighest.withValues(alpha: 0.55),
-      borderRadius: BorderRadius.circular(22),
+      color: Colors.black.withValues(alpha: 0.32),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(22),
         child: Container(
           padding: padding ?? const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(22),
             border: Border.all(
-              color: Colors.white.withValues(alpha: 0.16),
+              color: Colors.white.withValues(alpha: 0.14),
               width: 1,
             ),
           ),
@@ -264,66 +317,99 @@ class SongRow extends StatelessWidget {
     required this.playing,
     required this.onTap,
     this.onMore,
+    this.index,
   });
   final Song song;
   final bool playing;
   final VoidCallback onTap;
   final VoidCallback? onMore;
+  final int? index;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      child: SolidCard(
+    return Material(
+      color: playing
+          ? scheme.primary.withValues(alpha: 0.20)
+          : Colors.transparent,
+      child: InkWell(
         onTap: onTap,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        child: Row(
-          children: [
-            Artwork(song: song),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    song.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: playing ? scheme.primary : Colors.white,
-                    ),
-                  ),
-                  Text(
-                    '${song.artist} • ${song.album}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.65),
-                      fontSize: 13,
-                    ),
-                  ),
-                ],
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: Colors.white.withValues(alpha: 0.09),
+                width: 1,
               ),
             ),
-            if (playing) Icon(Icons.graphic_eq_rounded, color: scheme.primary),
-            Text(
-              fmtDuration(song.duration),
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.6),
-                fontSize: 13,
-              ),
-            ),
-            if (onMore != null)
-              IconButton(
-                icon: const Icon(
-                  Icons.more_vert_rounded,
-                  color: Colors.white70,
+          ),
+          child: Row(
+            children: [
+              if (index != null) ...[
+                SizedBox(
+                  width: 34,
+                  child: Text(
+                    '${index! + 1}'.padLeft(2, '0'),
+                    style: TextStyle(
+                      color: playing
+                          ? scheme.primary
+                          : Colors.white.withValues(alpha: 0.45),
+                      fontSize: 15,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
                 ),
-                onPressed: onMore,
+              ],
+              Artwork(song: song, size: 50, radius: 6),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      song.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: playing ? scheme.primary : Colors.white,
+                      ),
+                    ),
+                    Text(
+                      '${song.artist} — ${song.album}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.6),
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-          ],
+              if (playing)
+                Icon(Icons.graphic_eq_rounded, color: scheme.primary),
+              const SizedBox(width: 8),
+              Text(
+                fmtDuration(song.duration),
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.55),
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              if (onMore != null)
+                IconButton(
+                  icon: const Icon(
+                    Icons.more_horiz_rounded,
+                    color: Colors.white70,
+                  ),
+                  onPressed: onMore,
+                ),
+            ],
+          ),
         ),
       ),
     );

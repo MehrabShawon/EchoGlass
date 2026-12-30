@@ -206,26 +206,54 @@ void addToPlaylist(BuildContext context, AppState state, Song song) {
 
 Widget sectionHeader(String title, IconData icon, Color color) {
   return Padding(
-    padding: const EdgeInsets.fromLTRB(16, 22, 16, 10),
+    padding: const EdgeInsets.fromLTRB(20, 30, 20, 12),
     child: Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: color,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Icon(icon, color: Colors.white, size: 20),
-        ),
-        const SizedBox(width: 12),
-        Text(
-          title,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 20,
-            fontWeight: FontWeight.w800,
+        Expanded(
+          child: Text(
+            title,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 26,
+              fontWeight: FontWeight.w900,
+              letterSpacing: -0.5,
+            ),
           ),
         ),
+        Container(width: 34, height: 5, color: color),
+      ],
+    ),
+  );
+}
+
+/// Big editorial screen title block.
+Widget bigTitle(String kicker, String title, {Widget? trailing}) {
+  return Padding(
+    padding: const EdgeInsets.fromLTRB(20, 22, 20, 6),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Kicker(kicker),
+              const SizedBox(height: 6),
+              Text(
+                title,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 46,
+                  height: 1.0,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: -1.2,
+                ),
+              ),
+            ],
+          ),
+        ),
+        ?trailing,
       ],
     ),
   );
@@ -241,115 +269,183 @@ class HomeScreen extends StatelessWidget {
     final recent = [...songs]
       ..sort((a, b) => b.dateAdded.compareTo(a.dateAdded));
     final albums = state.groupBy((s) => s.album);
-    final artists = state.groupBy((s) => s.artist);
     final scheme = Theme.of(context).colorScheme;
+    final hero =
+        state.player.current ?? (recent.isNotEmpty ? recent.first : null);
+    final width = MediaQuery.sizeOf(context).width;
     return ListView(
-      padding: const EdgeInsets.only(bottom: 170),
+      padding: const EdgeInsets.only(bottom: 180),
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 4),
-          child: Row(
-            children: [
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: scheme.primary,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: const Icon(
-                  Icons.graphic_eq_rounded,
-                  color: Colors.white,
-                  size: 30,
-                ),
-              ),
-              const SizedBox(width: 14),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'EchoGlass',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 28,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    Text(
-                      'Offline • Liquid glass',
-                      style: TextStyle(color: Colors.white60),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.shuffle_rounded, color: Colors.white),
-                tooltip: 'Shuffle all',
-                onPressed: songs.isEmpty
-                    ? null
-                    : () {
-                        final shuffled = [...songs]..shuffle();
-                        state.player.playQueue(shuffled, 0);
-                      },
-              ),
-            ],
+        bigTitle(
+          'Offline library • ${songs.length} songs',
+          'Echo\nGlass.',
+          trailing: IconButton(
+            icon: const Icon(
+              Icons.shuffle_rounded,
+              color: Colors.white,
+              size: 28,
+            ),
+            tooltip: 'Shuffle all',
+            onPressed: songs.isEmpty
+                ? null
+                : () => state.player.playQueue([...songs]..shuffle(), 0),
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          child: SolidCard(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
+        if (hero != null) ...[
+          const SizedBox(height: 14),
+          // Artwork-forward hero with a floating glass play bar over it.
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Stack(
               children: [
-                _stat('${songs.length}', 'songs'),
-                _stat('${albums.length}', 'albums'),
-                _stat('${artists.length}', 'artists'),
-                _stat(
-                  '${state.player.playCounts.values.fold(0, (a, b) => a + b)}',
-                  'plays',
+                Artwork(song: hero, size: width - 40, radius: 4),
+                Positioned(
+                  left: 14,
+                  right: 14,
+                  bottom: 14,
+                  child: GlassSurface(
+                    radius: 30,
+                    style: state.glass,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 10, 10, 10),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Kicker(
+                                  state.player.current != null
+                                      ? 'Now playing'
+                                      : 'Start here',
+                                ),
+                                Text(
+                                  hero.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                                Text(
+                                  hero.artist,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(color: Colors.white70),
+                                ),
+                              ],
+                            ),
+                          ),
+                          StreamBuilder<bool>(
+                            stream: state.player.playing,
+                            builder: (_, snap) => IconButton(
+                              iconSize: 34,
+                              icon: Icon(
+                                (snap.data ?? false) &&
+                                        state.player.current?.id == hero.id
+                                    ? Icons.pause_circle_filled_rounded
+                                    : Icons.play_circle_filled_rounded,
+                                color: Colors.white,
+                              ),
+                              onPressed: () {
+                                if (state.player.current?.id == hero.id) {
+                                  state.player.toggle();
+                                } else {
+                                  state.player.playQueue(recent, 0);
+                                }
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),
           ),
-        ),
-        if (recent.isNotEmpty) ...[
-          sectionHeader(
-            'Recently added',
-            Icons.new_releases_rounded,
-            scheme.secondary,
+        ],
+        // Solid colour quick-action strip.
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+          child: Row(
+            children: [
+              _quick(
+                context,
+                'Shuffle',
+                Icons.shuffle_rounded,
+                scheme.primary,
+                songs.isEmpty
+                    ? null
+                    : () => state.player.playQueue([...songs]..shuffle(), 0),
+              ),
+              const SizedBox(width: 10),
+              _quick(
+                context,
+                'Favorites',
+                Icons.favorite_rounded,
+                const Color(0xFFEC4899),
+                () {
+                  final favs = songs
+                      .where((s) => state.player.favorites.contains(s.id))
+                      .toList();
+                  if (favs.isNotEmpty) state.player.playQueue(favs, 0);
+                },
+              ),
+              const SizedBox(width: 10),
+              _quick(
+                context,
+                'Recent',
+                Icons.history_rounded,
+                scheme.tertiary,
+                recent.isEmpty ? null : () => state.player.playQueue(recent, 0),
+              ),
+            ],
           ),
+        ),
+        if (albums.isNotEmpty) ...[
+          sectionHeader('Albums', Icons.album_rounded, scheme.secondary),
           SizedBox(
-            height: 190,
+            height: 216,
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              itemCount: math.min(recent.length, 12),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              itemCount: albums.length,
               itemBuilder: (_, i) {
-                final s = recent[i];
+                final entry = albums.entries.elementAt(i);
+                final first = entry.value.first;
                 return Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: SizedBox(
-                    width: 140,
-                    child: SolidCard(
-                      padding: const EdgeInsets.all(12),
-                      onTap: () => state.player.playQueue(recent, i),
+                  child: GestureDetector(
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => SongListScreen(
+                          state: state,
+                          title: entry.key,
+                          songs: entry.value,
+                        ),
+                      ),
+                    ),
+                    child: SizedBox(
+                      width: 156,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Artwork(song: s, size: 112, radius: 16),
-                          const SizedBox(height: 10),
+                          Artwork(song: first, size: 156, radius: 4),
+                          const SizedBox(height: 8),
                           Text(
-                            s.title,
+                            entry.key,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               color: Colors.white,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w800,
                             ),
                           ),
                           Text(
-                            s.artist,
+                            '${first.artist} • ${entry.value.length}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -366,10 +462,11 @@ class HomeScreen extends StatelessWidget {
             ),
           ),
         ],
-        sectionHeader('Quick picks', Icons.bolt_rounded, scheme.tertiary),
-        for (var i = 0; i < math.min(songs.length, 8); i++)
+        sectionHeader('The chart', Icons.bolt_rounded, scheme.tertiary),
+        for (var i = 0; i < math.min(songs.length, 10); i++)
           SongRow(
             song: songs[i],
+            index: i,
             playing: state.player.current?.id == songs[i].id,
             onTap: () => state.player.playQueue(songs, i),
             onMore: () => songMenu(context, state, songs[i]),
@@ -378,19 +475,40 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  Widget _stat(String value, String label) => Column(
-    children: [
-      Text(
-        value,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 24,
-          fontWeight: FontWeight.w900,
+  Widget _quick(
+    BuildContext context,
+    String label,
+    IconData icon,
+    Color color,
+    VoidCallback? onTap,
+  ) {
+    return Expanded(
+      child: Material(
+        color: color,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            child: Column(
+              children: [
+                Icon(icon, color: Colors.white),
+                const SizedBox(height: 4),
+                Text(
+                  label,
+                  maxLines: 1,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
-      Text(label, style: const TextStyle(color: Colors.white60)),
-    ],
-  );
+    );
+  }
 }
 
 class MusicScreen extends StatefulWidget {
@@ -407,8 +525,7 @@ class _MusicScreenState extends State<MusicScreen> {
   @override
   Widget build(BuildContext context) {
     final state = widget.state;
-    var songs = state.filtered;
-    songs = [...songs]
+    var songs = [...state.filtered]
       ..sort(
         (a, b) => switch (sort) {
           'Artist' => a.artist.compareTo(b.artist),
@@ -420,13 +537,14 @@ class _MusicScreenState extends State<MusicScreen> {
       );
     return Column(
       children: [
+        bigTitle('${songs.length} tracks • swipe right to favorite', 'Songs'),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
           child: GlassSurface(
-            radius: 28,
+            radius: 30,
             style: state.glass,
             child: TextField(
-              style: const TextStyle(color: Colors.white),
+              style: const TextStyle(color: Colors.white, fontSize: 16),
               decoration: const InputDecoration(
                 hintText: 'Search songs, artists, albums…',
                 hintStyle: TextStyle(color: Colors.white54),
@@ -439,13 +557,10 @@ class _MusicScreenState extends State<MusicScreen> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 20),
           child: Row(
             children: [
-              Text(
-                '${songs.length} songs',
-                style: const TextStyle(color: Colors.white70),
-              ),
+              const Kicker('Sort'),
               const Spacer(),
               PopupMenuButton<String>(
                 initialValue: sort,
@@ -462,9 +577,17 @@ class _MusicScreenState extends State<MusicScreen> {
                 ],
                 child: Row(
                   children: [
-                    const Icon(Icons.sort_rounded, color: Colors.white70),
-                    const SizedBox(width: 6),
-                    Text(sort, style: const TextStyle(color: Colors.white70)),
+                    Text(
+                      sort,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const Icon(
+                      Icons.arrow_drop_down_rounded,
+                      color: Colors.white70,
+                    ),
                   ],
                 ),
               ),
@@ -473,14 +596,40 @@ class _MusicScreenState extends State<MusicScreen> {
         ),
         Expanded(
           child: ListView.builder(
-            padding: const EdgeInsets.only(bottom: 170, top: 8),
+            padding: const EdgeInsets.only(bottom: 180, top: 6),
             itemCount: songs.length,
-            itemBuilder: (_, i) => SongRow(
-              song: songs[i],
-              playing: state.player.current?.id == songs[i].id,
-              onTap: () => state.player.playQueue(songs, i),
-              onMore: () => songMenu(context, state, songs[i]),
-            ),
+            itemBuilder: (_, i) {
+              final song = songs[i];
+              final fav = state.player.favorites.contains(song.id);
+              return Dismissible(
+                key: ValueKey('song-${song.id}'),
+                direction: DismissDirection.startToEnd,
+                background: Container(
+                  color: const Color(0xFFEC4899),
+                  alignment: Alignment.centerLeft,
+                  padding: const EdgeInsets.only(left: 24),
+                  child: Icon(
+                    fav
+                        ? Icons.favorite_rounded
+                        : Icons.favorite_border_rounded,
+                    color: Colors.white,
+                    size: 28,
+                  ),
+                ),
+                confirmDismiss: (_) async {
+                  state.player.toggleFavorite(song.id);
+                  state.saveFavorites();
+                  return false;
+                },
+                child: SongRow(
+                  song: song,
+                  index: i,
+                  playing: state.player.current?.id == song.id,
+                  onTap: () => state.player.playQueue(songs, i),
+                  onMore: () => songMenu(context, state, song),
+                ),
+              );
+            },
           ),
         ),
       ],
@@ -498,57 +647,92 @@ class GroupScreen extends StatelessWidget {
     final groups =
         state.groupBy((s) => byAlbum ? s.album : s.artist).entries.toList()
           ..sort((a, b) => a.key.toLowerCase().compareTo(b.key.toLowerCase()));
-    return GridView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 170),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        mainAxisSpacing: 12,
-        crossAxisSpacing: 12,
-        childAspectRatio: 0.82,
-      ),
-      itemCount: groups.length,
-      itemBuilder: (_, i) {
-        final entry = groups[i];
-        final first = entry.value.first;
-        return SolidCard(
-          padding: const EdgeInsets.all(14),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => SongListScreen(
-                state: state,
-                title: entry.key,
-                songs: entry.value,
-              ),
+    final width = MediaQuery.sizeOf(context).width;
+    final tile = (width - 52) / 2;
+    return CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(
+          child: bigTitle(
+            '${groups.length} ${byAlbum ? 'albums' : 'artists'}',
+            byAlbum ? 'Albums' : 'Artists',
+          ),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 180),
+          sliver: SliverGrid.builder(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              mainAxisSpacing: 22,
+              crossAxisSpacing: 12,
+              mainAxisExtent: tile + 52,
             ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Center(
-                  child: Artwork(song: first, size: 110, radius: 20),
+            itemCount: groups.length,
+            itemBuilder: (_, i) {
+              final entry = groups[i];
+              final first = entry.value.first;
+              return GestureDetector(
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => SongListScreen(
+                      state: state,
+                      title: entry.key,
+                      songs: entry.value,
+                    ),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                entry.key,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w800,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Stack(
+                      children: [
+                        Artwork(song: first, size: tile, radius: 4),
+                        Positioned(
+                          right: 8,
+                          bottom: 8,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            color: Colors.black.withValues(alpha: 0.65),
+                            child: Text(
+                              '${entry.value.length}',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      entry.key,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      byAlbum ? first.artist : '${entry.value.length} songs',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white60,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              Text(
-                '${entry.value.length} songs${byAlbum ? ' • ${first.artist}' : ''}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white60, fontSize: 13),
-              ),
-            ],
+              );
+            },
           ),
-        );
-      },
+        ),
+      ],
     );
   }
 }
@@ -566,6 +750,7 @@ class SongListScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: Stack(
@@ -573,60 +758,117 @@ class SongListScreen extends StatelessWidget {
           Positioned.fill(child: ColourBackdrop(seed: state.player.seed)),
           GlassBackdrop(
             child: SafeArea(
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      IconButton(
-                        icon: const Icon(
-                          Icons.arrow_back_rounded,
-                          color: Colors.white,
+              child: CustomScrollView(
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            IconButton(
+                              icon: const Icon(
+                                Icons.arrow_back_rounded,
+                                color: Colors.white,
+                              ),
+                              onPressed: () => Navigator.pop(context),
+                            ),
+                            const Kicker('Collection'),
+                          ],
                         ),
-                        onPressed: () => Navigator.pop(context),
-                      ),
-                      Expanded(
-                        child: Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 22,
-                            fontWeight: FontWeight.w900,
+                        if (songs.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 20),
+                            child: Stack(
+                              children: [
+                                Artwork(
+                                  song: songs.first,
+                                  size: width - 40,
+                                  radius: 4,
+                                ),
+                                Positioned(
+                                  left: 14,
+                                  right: 14,
+                                  bottom: 14,
+                                  child: GlassSurface(
+                                    radius: 30,
+                                    style: state.glass,
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceEvenly,
+                                      children: [
+                                        TextButton.icon(
+                                          onPressed: () =>
+                                              state.player.playQueue(songs, 0),
+                                          icon: const Icon(
+                                            Icons.play_arrow_rounded,
+                                            color: Colors.white,
+                                          ),
+                                          label: const Text(
+                                            'Play all',
+                                            style: TextStyle(
+                                              color: Colors.white,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ),
+                                        TextButton.icon(
+                                          onPressed: () =>
+                                              state.player.playQueue(
+                                                [...songs]..shuffle(),
+                                                0,
+                                              ),
+                                          icon: const Icon(
+                                            Icons.shuffle_rounded,
+                                            color: Colors.white,
+                                          ),
+                                          label: const Text(
+                                            'Shuffle',
+                                            style: TextStyle(
+                                              color: Colors.white,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 18, 20, 4),
+                          child: Text(
+                            title,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 38,
+                              height: 1.05,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: -0.8,
+                            ),
                           ),
                         ),
-                      ),
-                      IconButton(
-                        icon: const Icon(
-                          Icons.play_arrow_rounded,
-                          color: Colors.white,
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          child: Kicker('${songs.length} songs'),
                         ),
-                        tooltip: 'Play all',
-                        onPressed: () => state.player.playQueue(songs, 0),
-                      ),
-                      IconButton(
-                        icon: const Icon(
-                          Icons.shuffle_rounded,
-                          color: Colors.white,
-                        ),
-                        tooltip: 'Shuffle',
-                        onPressed: () =>
-                            state.player.playQueue([...songs]..shuffle(), 0),
-                      ),
-                    ],
-                  ),
-                  Expanded(
-                    child: ListView.builder(
-                      padding: const EdgeInsets.only(bottom: 40),
-                      itemCount: songs.length,
-                      itemBuilder: (_, i) => SongRow(
-                        song: songs[i],
-                        playing: state.player.current?.id == songs[i].id,
-                        onTap: () => state.player.playQueue(songs, i),
-                        onMore: () => songMenu(context, state, songs[i]),
-                      ),
+                        const SizedBox(height: 12),
+                      ],
                     ),
                   ),
+                  SliverList.builder(
+                    itemCount: songs.length,
+                    itemBuilder: (_, i) => SongRow(
+                      song: songs[i],
+                      index: i,
+                      playing: state.player.current?.id == songs[i].id,
+                      onTap: () => state.player.playQueue(songs, i),
+                      onMore: () => songMenu(context, state, songs[i]),
+                    ),
+                  ),
+                  const SliverToBoxAdapter(child: SizedBox(height: 60)),
                 ],
               ),
             ),
@@ -647,126 +889,108 @@ class PlaylistsScreen extends StatelessWidget {
     final favorites = state.songs
         .where((s) => state.player.favorites.contains(s.id))
         .toList();
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 170),
-      children: [
-        SolidCard(
-          onTap: favorites.isEmpty
-              ? null
-              : () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => SongListScreen(
-                      state: state,
-                      title: 'Favorites',
-                      songs: favorites,
-                    ),
+    void open(String title, List<Song> songs) => Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) =>
+            SongListScreen(state: state, title: title, songs: songs),
+      ),
+    );
+    Widget row(
+      String title,
+      int count,
+      Color color,
+      IconData icon,
+      VoidCallback? onTap, {
+      VoidCallback? onDelete,
+    }) {
+      return Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(color: Colors.white.withValues(alpha: 0.09)),
+              ),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 56,
+                  height: 56,
+                  color: color,
+                  child: Icon(icon, color: Colors.white, size: 28),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      Text(
+                        '$count songs',
+                        style: const TextStyle(color: Colors.white60),
+                      ),
+                    ],
                   ),
                 ),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEC4899),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: const Icon(Icons.favorite_rounded, color: Colors.white),
-              ),
-              const SizedBox(width: 14),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Favorites',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  Text(
-                    '${favorites.length} songs',
-                    style: const TextStyle(color: Colors.white60),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        for (final p in state.playlists)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: SolidCard(
-              onTap: () {
-                final songs = p.songIds
-                    .map((id) => byId[id])
-                    .whereType<Song>()
-                    .toList();
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => SongListScreen(
-                      state: state,
-                      title: p.name,
-                      songs: songs,
-                    ),
-                  ),
-                );
-              },
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.primary,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: const Icon(
-                      Icons.queue_music_rounded,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          p.name,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 17,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        Text(
-                          '${p.songIds.length} songs',
-                          style: const TextStyle(color: Colors.white60),
-                        ),
-                      ],
-                    ),
-                  ),
+                if (onDelete != null)
                   IconButton(
                     icon: const Icon(
                       Icons.delete_outline_rounded,
                       color: Colors.white60,
                     ),
-                    onPressed: () {
-                      state.playlists.remove(p);
-                      state.savePlaylists();
-                    },
+                    onPressed: onDelete,
                   ),
-                ],
-              ),
+                const Icon(Icons.arrow_forward_rounded, color: Colors.white54),
+              ],
             ),
+          ),
+        ),
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 180),
+      children: [
+        bigTitle('Your collections', 'Playlists'),
+        const SizedBox(height: 16),
+        row(
+          'Favorites',
+          favorites.length,
+          const Color(0xFFEC4899),
+          Icons.favorite_rounded,
+          favorites.isEmpty ? null : () => open('Favorites', favorites),
+        ),
+        for (final p in state.playlists)
+          row(
+            p.name,
+            p.songIds.length,
+            Theme.of(context).colorScheme.primary,
+            Icons.queue_music_rounded,
+            () => open(
+              p.name,
+              p.songIds.map((id) => byId[id]).whereType<Song>().toList(),
+            ),
+            onDelete: () {
+              state.playlists.remove(p);
+              state.savePlaylists();
+            },
           ),
         if (state.playlists.isEmpty)
           const Padding(
-            padding: EdgeInsets.only(top: 24),
+            padding: EdgeInsets.fromLTRB(20, 28, 20, 0),
             child: Text(
-              'No playlists yet. Use a song\'s ••• menu → Add to playlist.',
+              'No playlists yet. Use a song\'s menu → Add to playlist.',
               style: TextStyle(color: Colors.white60),
-              textAlign: TextAlign.center,
             ),
           ),
       ],
@@ -780,35 +1004,30 @@ class SettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Widget block(String kicker, Widget child) => Padding(
+      padding: const EdgeInsets.fromLTRB(20, 26, 20, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [Kicker(kicker), const SizedBox(height: 10), child],
+      ),
+    );
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 170),
+      padding: const EdgeInsets.only(bottom: 180),
       children: [
-        const Text(
-          'Settings',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 28,
-            fontWeight: FontWeight.w900,
-          ),
-        ),
-        const SizedBox(height: 16),
-        SolidCard(
-          child: Column(
+        bigTitle('EchoGlass v2.0.0', 'Settings'),
+        block(
+          'Liquid glass',
+          Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Liquid glass',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 4),
               Text(
                 '${(state.glassIntensity * 100).round()}% — '
                 '${state.glassIntensity < 0.35 ? 'clear liquid' : 'frosted'}',
-                style: const TextStyle(color: Colors.white60),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w900,
+                ),
               ),
               Slider(
                 value: state.glassIntensity,
@@ -823,31 +1042,20 @@ class SettingsScreen extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 12),
-        SolidCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        block(
+          'Navigation pill — choose 2–5, long-press pill anytime',
+          Column(
             children: [
-              const Text(
-                'Navigation pill',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const Text(
-                'Choose 2–5 sections. Long-press the pill anytime.',
-                style: TextStyle(color: Colors.white60),
-              ),
-              const SizedBox(height: 8),
               for (final s in Section.values)
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   secondary: Icon(s.icon, color: Colors.white),
                   title: Text(
                     s.label,
-                    style: const TextStyle(color: Colors.white),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                   value: state.pill.contains(s),
                   onChanged: (v) {
@@ -865,24 +1073,16 @@ class SettingsScreen extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 12),
-        SolidCard(
-          child: Column(
+        block(
+          'Library',
+          Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Library',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
               Text(
                 '${state.songs.length} songs • 100% offline',
-                style: const TextStyle(color: Colors.white60),
+                style: const TextStyle(color: Colors.white70),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               FilledButton.icon(
                 onPressed: state.rescan,
                 icon: const Icon(Icons.refresh_rounded),
@@ -891,12 +1091,12 @@ class SettingsScreen extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 12),
-        const SolidCard(
-          child: Text(
-            'EchoGlass v2.0.0 — rebuilt from scratch. Liquid glass '
-            'optics translated from Morphe (GPL-3.0): Snell refraction, '
-            'Cauchy dispersion, Schlick Fresnel over a captured backdrop.',
+        block(
+          'About',
+          const Text(
+            'Rebuilt from scratch. Liquid glass optics translated from '
+            'Morphe (GPL-3.0): Snell refraction, Cauchy dispersion, '
+            'Schlick Fresnel over a captured backdrop.',
             style: TextStyle(color: Colors.white60),
           ),
         ),
