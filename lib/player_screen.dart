@@ -32,7 +32,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   int _lastLine = -999;
   bool _userScrolling = false;
 
-  // Butter-smooth karaoke clock (Maximoff 1.0.2). The player's position
+  // Butter-smooth karaoke clock (Maximoff 1.0.1). The player's position
   // stream only ticks every ~50-100ms, which made letters snap. Instead
   // a frame-rate ticker interpolates from an anchor (last known real
   // position + monotonic clock + speed); stream samples gently blend
