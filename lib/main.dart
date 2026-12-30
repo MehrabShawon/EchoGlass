@@ -1,140 +1,293 @@
+import 'package:audio_service/audio_service.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:just_audio/just_audio.dart';
 
-import 'controller.dart';
+import 'app.dart';
 import 'glass.dart';
-import 'library_screen.dart';
-import 'player_screen.dart';
-import 'widgets.dart';
+import 'player.dart';
+import 'screens.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // Draw behind the navigation bar so no black strip shows at the bottom.
-  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      systemNavigationBarColor: Colors.transparent,
-      systemNavigationBarDividerColor: Colors.transparent,
+  await preloadGlass();
+  final player = AudioPlayer();
+  final handler = await AudioService.init(
+    builder: () => EchoAudioHandler(player),
+    config: const AudioServiceConfig(
+      androidNotificationChannelId: 'com.shawon.echoglass.playback',
+      androidNotificationChannelName: 'EchoGlass playback',
+      androidNotificationOngoing: true,
     ),
   );
-  final controller = AppController();
-  await controller.init();
-  await preloadLensProgram();
-  runApp(EchoGlassApp(controller));
+  final controller = PlayerController(handler)..listenIndex();
+  final state = AppState(controller);
+  await state.init();
+  runApp(EchoGlassApp(state: state));
 }
 
 class EchoGlassApp extends StatelessWidget {
-  final AppController c;
-  const EchoGlassApp(this.c, {super.key});
+  const EchoGlassApp({
+    super.key,
+    required this.state,
+    this.initialSection = Section.home,
+  });
+  final AppState state;
+  final Section initialSection;
 
   @override
   Widget build(BuildContext context) {
-    return GlassScope(
-      settings: c.glass,
-      child: AnimatedBuilder(
-        animation: c,
-        builder: (context, _) {
-          final scheme = c.scheme;
-          final accent = scheme.primary;
-          return MaterialApp(
-            title: 'EchoGlass',
-            debugShowCheckedModeBanner: false,
-            theme: ThemeData(
-              useMaterial3: true,
-              colorScheme: scheme,
-              scaffoldBackgroundColor: Colors.black,
-              canvasColor: Colors.black,
-              textTheme: const TextTheme(
-                displayLarge: TextStyle(
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -0.6,
-                ),
-                headlineLarge: TextStyle(
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -0.4,
-                ),
-                titleLarge: TextStyle(fontWeight: FontWeight.w800),
-                bodyLarge: TextStyle(fontSize: 16.5),
-              ),
-              filledButtonTheme: FilledButtonThemeData(
-                style: FilledButton.styleFrom(
-                  backgroundColor: scheme.primary,
-                  foregroundColor: scheme.onPrimary,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 22,
-                    vertical: 14,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  textStyle: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 15.5,
-                  ),
+    return ListenableBuilder(
+      listenable: Listenable.merge([state, state.player]),
+      builder: (context, _) {
+        // Per-song theme: seed colour animates, whole app morphs.
+        return TweenAnimationBuilder<Color?>(
+          tween: ColorTween(end: state.player.seed),
+          duration: const Duration(milliseconds: 900),
+          curve: Curves.easeInOut,
+          builder: (context, seed, _) {
+            final scheme = ColorScheme.fromSeed(
+              seedColor: seed ?? state.player.seed,
+              brightness: Brightness.dark,
+            );
+            return MaterialApp(
+              title: 'EchoGlass',
+              debugShowCheckedModeBanner: false,
+              theme: ThemeData(
+                useMaterial3: true,
+                colorScheme: scheme,
+                scaffoldBackgroundColor: const Color(0xFF0B0D14),
+                sliderTheme: SliderThemeData(
+                  activeTrackColor: scheme.primary,
+                  inactiveTrackColor: Colors.white24,
+                  thumbColor: Colors.white,
                 ),
               ),
-              outlinedButtonTheme: OutlinedButtonThemeData(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: scheme.onSurface,
-                  side: BorderSide(color: scheme.outline),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 22,
-                    vertical: 14,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  textStyle: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 15.5,
-                  ),
+              home: Shell(state: state, initialSection: initialSection),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class Shell extends StatefulWidget {
+  const Shell({
+    super.key,
+    required this.state,
+    this.initialSection = Section.home,
+  });
+  final AppState state;
+  final Section initialSection;
+
+  @override
+  State<Shell> createState() => _ShellState();
+}
+
+class _ShellState extends State<Shell> {
+  late Section section = widget.initialSection;
+
+  AppState get state => widget.state;
+
+  Widget _screen(Section s) => switch (s) {
+    Section.home => HomeScreen(state: state),
+    Section.music => MusicScreen(state: state),
+    Section.albums => GroupScreen(state: state, byAlbum: true),
+    Section.artists => GroupScreen(state: state, byAlbum: false),
+    Section.playlists => PlaylistsScreen(state: state),
+    Section.settings => SettingsScreen(state: state),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    if (!state.pill.contains(section)) section = state.pill.first;
+    return Scaffold(
+      body: GlassBackdrop(
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: GlassCaptureArea(
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: ColourBackdrop(seed: state.player.seed),
+                    ),
+                    SafeArea(
+                      bottom: false,
+                      child: state.loading
+                          ? const Center(child: CircularProgressIndicator())
+                          : !state.permission
+                          ? _permission()
+                          : AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 380),
+                              switchInCurve: Curves.easeOutCubic,
+                              transitionBuilder: (child, anim) =>
+                                  FadeTransition(
+                                    opacity: anim,
+                                    child: ScaleTransition(
+                                      scale: Tween(
+                                        begin: 0.97,
+                                        end: 1.0,
+                                      ).animate(anim),
+                                      child: child,
+                                    ),
+                                  ),
+                              child: KeyedSubtree(
+                                key: ValueKey(section),
+                                child: _screen(section),
+                              ),
+                            ),
+                    ),
+                  ],
                 ),
-              ),
-              chipTheme: ChipThemeData(
-                backgroundColor: scheme.primary.withValues(alpha: 0.14),
-                selectedColor: scheme.secondaryContainer,
-                labelStyle: TextStyle(
-                  color: scheme.onSurface,
-                  fontWeight: FontWeight.w700,
-                ),
-                secondaryLabelStyle: TextStyle(
-                  color: scheme.onSecondaryContainer,
-                  fontWeight: FontWeight.w800,
-                ),
-                side: BorderSide(color: Colors.white.withValues(alpha: 0.18)),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(999),
-                ),
-              ),
-              sliderTheme: SliderThemeData(
-                activeTrackColor: accent,
-                thumbColor: scheme.primary,
-                inactiveTrackColor: scheme.surfaceContainerHighest,
-                overlayColor: accent.withValues(alpha: 0.2),
-              ),
-              switchTheme: SwitchThemeData(
-                thumbColor: WidgetStateProperty.resolveWith(
-                  (s) => s.contains(WidgetState.selected)
-                      ? scheme.onPrimary
-                      : scheme.outline,
-                ),
-                trackColor: WidgetStateProperty.resolveWith(
-                  (s) => s.contains(WidgetState.selected)
-                      ? scheme.primary
-                      : scheme.surfaceContainerHighest,
-                ),
-              ),
-              snackBarTheme: SnackBarThemeData(
-                backgroundColor: scheme.inverseSurface,
-                contentTextStyle: TextStyle(color: scheme.onInverseSurface),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                behavior: SnackBarBehavior.floating,
               ),
             ),
-            home: Shell(c),
+            // Floating now-playing circle, bottom right.
+            if (state.player.current != null)
+              Positioned(
+                right: 18,
+                bottom: 108,
+                child: _NowPlayingCircle(state: state),
+              ),
+            // One liquid-glass navigation pill, screen-centred.
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 22,
+              child: Center(
+                child: _NavPill(
+                  state: state,
+                  section: section,
+                  onSelect: (s) {
+                    HapticFeedback.selectionClick();
+                    setState(() => section = s);
+                  },
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _permission() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.library_music_rounded,
+              color: Colors.white,
+              size: 64,
+            ),
+            const SizedBox(height: 18),
+            const Text(
+              'EchoGlass needs your music',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 24,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Allow audio access to build your offline library. '
+              'Nothing leaves your phone.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.white60),
+            ),
+            const SizedBox(height: 22),
+            FilledButton.icon(
+              onPressed: state.requestAndScan,
+              icon: const Icon(Icons.lock_open_rounded),
+              label: const Text('Allow access'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NavPill extends StatelessWidget {
+  const _NavPill({
+    required this.state,
+    required this.section,
+    required this.onSelect,
+  });
+  final AppState state;
+  final Section section;
+  final ValueChanged<Section> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = state.pill;
+    final index = items.indexOf(section);
+    const itemW = 76.0;
+    const pillH = 68.0;
+    final width = itemW * items.length + 16;
+    return GestureDetector(
+      onLongPress: () {
+        HapticFeedback.mediumImpact();
+        onSelect(Section.settings);
+      },
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(end: index.toDouble()),
+        duration: const Duration(milliseconds: 420),
+        curve: Curves.easeOutBack,
+        builder: (context, pos, _) {
+          return GlassSurface(
+            radius: pillH / 2,
+            style: state.glass,
+            selectedCenter: Offset(8 + itemW * pos + itemW / 2, pillH / 2),
+            selectedSize: const Size(itemW - 8, pillH - 14),
+            child: SizedBox(
+              width: width,
+              height: pillH,
+              child: Row(
+                children: [
+                  const SizedBox(width: 8),
+                  for (final s in items)
+                    SizedBox(
+                      width: itemW,
+                      child: InkWell(
+                        onTap: () => onSelect(s),
+                        borderRadius: BorderRadius.circular(pillH / 2),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              s.icon,
+                              color: s == section
+                                  ? Colors.white
+                                  : Colors.white70,
+                              size: 24,
+                            ),
+                            Text(
+                              s.label,
+                              style: TextStyle(
+                                color: s == section
+                                    ? Colors.white
+                                    : Colors.white70,
+                                fontSize: 12,
+                                fontWeight: s == section
+                                    ? FontWeight.w800
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  const SizedBox(width: 8),
+                ],
+              ),
+            ),
           );
         },
       ),
@@ -142,47 +295,52 @@ class EchoGlassApp extends StatelessWidget {
   }
 }
 
-/// Responsive shell: phones get library + glass nav pill + now-playing
-/// circle; tablets/foldables (wide) get two-pane library + player.
-class Shell extends StatelessWidget {
-  final AppController c;
-  const Shell(this.c, {super.key});
+class _NowPlayingCircle extends StatelessWidget {
+  const _NowPlayingCircle({required this.state});
+  final AppState state;
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, box) {
-        final wide = box.maxWidth >= 900;
-        if (wide) {
-          return Row(
+    final song = state.player.current!;
+    return GestureDetector(
+      onTap: () => openPlayer(context, state),
+      child: GlassSurface(
+        radius: 38,
+        style: state.glass,
+        child: SizedBox(
+          width: 76,
+          height: 76,
+          child: Stack(
+            alignment: Alignment.center,
             children: [
-              Expanded(
-                flex: 5,
-                child: LibraryScreen(c, showNowPlayingCircle: false),
+              Artwork(song: song, size: 58, radius: 29),
+              Positioned(
+                right: 6,
+                bottom: 6,
+                child: StreamBuilder<bool>(
+                  stream: state.player.playing,
+                  builder: (_, snap) => Container(
+                    width: 26,
+                    height: 26,
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.primary,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 1.5),
+                    ),
+                    child: Icon(
+                      (snap.data ?? false)
+                          ? Icons.pause_rounded
+                          : Icons.play_arrow_rounded,
+                      color: Colors.white,
+                      size: 16,
+                    ),
+                  ),
+                ),
               ),
-              Container(width: 1, color: Colors.white.withValues(alpha: 0.12)),
-              Expanded(flex: 4, child: NowPlayingScreen(c, embedded: true)),
-            ],
-          );
-        }
-        return AnimatedBuilder(
-          animation: c,
-          builder: (context, _) => Stack(
-            children: [
-              // Full-screen backdrop incl. behind the floating pill and
-              // navigation bar — no black bottom border.
-              Positioned.fill(
-                child: GlowBackdrop(song: c.current, accent: accentOf(c)),
-              ),
-              // Library scrolls full-height BEHIND the floating nav
-              // pill + now-playing circle (lists carry bottom padding)
-              // so content refracts through the glass; no solid strip
-              // behind either.
-              LibraryScreen(c, showBackdrop: false),
             ],
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }

@@ -1,0 +1,119 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:echoglass/app.dart';
+import 'package:echoglass/glass.dart';
+import 'package:echoglass/main.dart';
+import 'package:echoglass/models.dart';
+import 'package:echoglass/player.dart';
+import 'package:echoglass/player_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:just_audio/just_audio.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+List<Song> demoSongs() {
+  const data = [
+    ('Midnight City Lights', 'Neon Coast', 'Afterglow'),
+    ('R U Mine?', 'Arctic Monkeys', 'AM'),
+    ('Golden Hour Drive', 'Solar Fields', 'Daybreak'),
+    ('Velvet Static', 'Mira Sol', 'Night Radio'),
+    ('Paper Planes', 'The Wanderers', 'Atlas'),
+    ('Crimson Tide', 'Luna Wave', 'Deep Blue'),
+    ('Electric Bloom', 'KAIRO', 'Spectrum'),
+    ('Slow Motion Heart', 'Ava Rivers', 'Tender'),
+    ('Ultraviolet', 'Glass Animals', 'Dreamland'),
+    ('Northern Sky', 'Fjord', 'Aurora'),
+  ];
+  return [
+    for (var i = 0; i < data.length; i++)
+      Song(
+        id: '$i',
+        uri: 'content://media/$i',
+        path: '/music/${data[i].$1}.mp3',
+        title: data[i].$1,
+        artist: data[i].$2,
+        album: data[i].$3,
+        albumId: i,
+        durationMs: 180000 + i * 17000,
+        folder: '/music',
+        dateAdded: 1000 + i,
+      ),
+  ];
+}
+
+Future<void> snap(WidgetTester tester, String name) async {
+  await tester.pump(const Duration(milliseconds: 600));
+  await tester.pump(const Duration(milliseconds: 600));
+  final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(const ValueKey('preview-root')));
+  final image = boundary.toImageSync(pixelRatio: 1.6);
+  final bytes = await tester.runAsync(() => image.toByteData(format: ui.ImageByteFormat.png));
+  final dir = Directory(
+      '${Platform.environment['HOME']}/workspace/your_files/echoglass-v2-previews')
+    ..createSync(recursive: true);
+  File('${dir.path}/$name.png').writeAsBytesSync(bytes!.buffer.asUint8List());
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('lyrics parser + playlist roundtrip', () {
+    final lines = parseLyrics('[00:01.50]Hello\n[00:03.00]World\nplain');
+    expect(lines.length, 3);
+    expect(lines[1].text, 'Hello');
+    expect(lines[2].time.inMilliseconds, 3000);
+    final ps = [Playlist(name: 'Chill', songIds: ['1', '2'])];
+    expect(Playlist.decodeAll(Playlist.encodeAll(ps)).first.songIds, ['1', '2']);
+  });
+
+  Future<AppState> setup(WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await preloadGlass();
+    tester.view.physicalSize = const Size(412 * 2, 915 * 2);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(tester.view.reset);
+
+    final controller = PlayerController(EchoAudioHandler(AudioPlayer()));
+    final state = AppState(controller);
+    await state.init(demoSongs: demoSongs());
+    controller.current = state.songs[1];
+    controller.seed = const Color(0xFFEC4899);
+    controller.queueSongs = state.songs;
+
+    return state;
+  }
+
+  for (final (name, section) in [
+    ('home', Section.home),
+    ('music', Section.music),
+    ('albums', Section.albums),
+  ]) {
+    testWidgets('preview $name', (tester) async {
+      final state = await setup(tester);
+      await tester.pumpWidget(RepaintBoundary(
+        key: const ValueKey('preview-root'),
+        child: EchoGlassApp(state: state, initialSection: section),
+      ));
+      await snap(tester, name);
+    });
+  }
+
+  testWidgets('preview player', (tester) async {
+    final state = await setup(tester);
+    await tester.pumpWidget(RepaintBoundary(
+      key: const ValueKey('preview-root'),
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          useMaterial3: true,
+          colorScheme: ColorScheme.fromSeed(
+              seedColor: state.player.seed, brightness: Brightness.dark),
+        ),
+        home: PlayerScreen(state: state),
+      ),
+    ));
+    await snap(tester, 'player');
+  });
+}

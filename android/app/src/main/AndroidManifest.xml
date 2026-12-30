@@ -51,25 +51,6 @@
             </intent-filter>
         </receiver>
 
-        <!-- Home-screen now-playing widget. exported=false per Android docs
-             for AppWidgetProviders: the system delivers APPWIDGET_UPDATE and
-             our own PendingIntents (created by this app) deliver the custom
-             transport actions, so no other app needs to reach it. -->
-        <receiver
-            android:name=".EchoGlassWidgetProvider"
-            android:exported="false"
-            android:label="@string/echoglass_widget_label">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.shawon.echoglass.widget.PLAY_PAUSE" />
-                <action android:name="com.shawon.echoglass.widget.NEXT" />
-                <action android:name="com.shawon.echoglass.widget.PREVIOUS" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/echoglass_widget_info" />
-        </receiver>
-
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
