@@ -261,6 +261,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.restart_alt_rounded).first);
     await tester.pump(const Duration(milliseconds: 300));
     expect(state.player.speed, 1.0);
+    await tester.pump(const Duration(seconds: 3));
   });
 
   // 1.0.7 Appearance: every greenlit background renders; light
@@ -292,5 +293,9 @@ void main() {
     expect(find.text('Light Glass'), findsNothing);
     await snap(tester, 'appearance-picker-dark');
     await tester.pump(const Duration(milliseconds: 2600));
+  });
+  test('light accent contrast-dark, dark accent light (1.0.8)', () {
+    expect(AppState.contrastAccent(const Color(0xFFB9D6FE), true).computeLuminance(), lessThan(0.20));
+    expect(AppState.contrastAccent(const Color(0xFF1E3A8A), false).computeLuminance(), greaterThan(0.28));
   });
 }

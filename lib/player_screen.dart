@@ -667,6 +667,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                                   builder: (_, snap) => GlassOrb(
                                     state: state,
                                     style: state.navyGlass,
+                                    foreground: Colors.white,
                                     icon: (snap.data ?? false)
                                         ? Icons.pause_rounded
                                         : Icons.play_arrow_rounded,
@@ -1087,7 +1088,9 @@ class _PlayerScreenState extends State<PlayerScreen>
     tint: state.isLight
         ? Colors.white
         : Color.lerp(state.seed, Colors.black, 0.55)!,
-    tintAmount: 0.85,
+    tintAmount: 0.92,
+    tintStrength: state.isLight ? 0.72 : 0.0,
+    light: state.isLight,
   );
 
   void _showSheet(BuildContext context, Widget child) {

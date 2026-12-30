@@ -155,6 +155,18 @@ class AppState extends ChangeNotifier {
   /// theming on; else the background's own accent.
   Color get seed =>
       fixedAccent ?? (perSongTheming ? player.seed : variantAccent);
+
+  /// Contrast-safe accent (1.0.8): artwork seeds are often pale
+  /// blue, unreadable as text/icons on light glass. Darken in
+  /// light mode, lighten in dark, keeping hue.
+  static Color contrastAccent(Color c, bool light) {
+    final hsl = HSLColor.fromColor(c);
+    return hsl
+        .withSaturation(hsl.saturation.clamp(0.55, 1.0))
+        .withLightness(light ? hsl.lightness.clamp(0.18, 0.32) : hsl.lightness.clamp(0.68, 0.82))
+        .toColor();
+  }
+  Color get accent => contrastAccent(seed, isLight);
   OrbitalTokens get tokens => switch (background) {
     BackgroundVisual.lightGlass => const OrbitalTokens(
       fg: Color(0xFF14202E),
@@ -198,14 +210,16 @@ class AppState extends ChangeNotifier {
     BackgroundVisual.lightGlass => GlassStyle(
       intensity: glassIntensity < 0.55 ? 0.55 : glassIntensity,
       tint: Colors.white,
-      tintAmount: 0.55,
-      tintStrength: 0.45,
+      tintAmount: 0.92,
+      tintStrength: 0.72,
+      light: true,
     ),
     BackgroundVisual.sunsetVinyl => GlassStyle(
       intensity: glassIntensity < 0.45 ? 0.45 : glassIntensity,
       tint: const Color(0xFFFFF3E2),
-      tintAmount: 0.5,
-      tintStrength: 0.4,
+      tintAmount: 0.92,
+      tintStrength: 0.72,
+      light: true,
     ),
     BackgroundVisual.midnightMono => GlassStyle(
       intensity: glassIntensity,
@@ -870,6 +884,7 @@ class GlassOrb extends StatelessWidget {
     this.active = false,
     this.tooltip,
     this.style,
+    this.foreground,
   });
   final AppState state;
   final IconData icon;
@@ -879,6 +894,7 @@ class GlassOrb extends StatelessWidget {
   final bool active;
   final String? tooltip;
   final GlassStyle? style;
+  final Color? foreground;
 
   @override
   Widget build(BuildContext context) {
@@ -914,7 +930,7 @@ class GlassOrb extends StatelessWidget {
               Icon(
                 icon,
                 size: iconSize,
-                color: active ? scheme.primary : context.fg,
+                color: foreground ?? (active ? scheme.primary : context.fg),
               ),
             ],
           ),
@@ -985,13 +1001,21 @@ class _GlassChipState extends State<GlassChip> {
         shadow: false,
         // Lens fills the chip (inset 5) so its edge rides the chip
         // rim — clean glass, no inner streak rectangle.
-        selectedCenter: active && size != null
+        selectedCenter: active && !state.isLight && size != null
             ? Offset(size.width / 2, size.height / 2)
             : null,
-        selectedSize: active && size != null
+        selectedSize: active && !state.isLight && size != null
             ? Size(size.width - 10, size.height - 10)
             : null,
-        child: Padding(
+        child: Container(
+          decoration: active
+              ? BoxDecoration(
+                  borderRadius: BorderRadius.circular(26),
+                  color: scheme.primary.withValues(alpha: state.isLight ? 0.20 : 0.16),
+                  border: Border.all(color: scheme.primary.withValues(alpha: 0.65), width: 1.4),
+                )
+              : null,
+          child: Padding(
           padding: EdgeInsets.symmetric(
             horizontal: expand ? 6 : 18,
             vertical: expand ? 10 : 13,
@@ -1007,7 +1031,7 @@ class _GlassChipState extends State<GlassChip> {
                       Icon(
                         icon,
                         size: 21,
-                        color: active ? scheme.primary : context.fg,
+                        color: context.fg,
                       ),
                     const SizedBox(height: 4),
                     Text(
@@ -1015,7 +1039,7 @@ class _GlassChipState extends State<GlassChip> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: active ? scheme.primary : context.fg,
+                        color: context.fg,
                         fontSize: 13,
                         fontWeight: FontWeight.w800,
                       ),
@@ -1030,20 +1054,21 @@ class _GlassChipState extends State<GlassChip> {
                       Icon(
                         icon,
                         size: 19,
-                        color: active ? scheme.primary : context.fg,
+                        color: context.fg,
                       ),
                       const SizedBox(width: 8),
                     ],
                     Text(
                       label,
                       style: TextStyle(
-                        color: active ? scheme.primary : context.fg,
+                        color: context.fg,
                         fontSize: 14,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
                   ],
                 ),
+          ),
         ),
       ),
     );

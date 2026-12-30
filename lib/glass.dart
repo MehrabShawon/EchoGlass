@@ -222,6 +222,7 @@ class GlassStyle {
     this.tint = const Color(0xFF1A1C22),
     this.tintAmount = 0.0,
     this.tintStrength = 0.0,
+    this.light = false,
   });
   final double intensity;
   final Color tint;
@@ -230,6 +231,7 @@ class GlassStyle {
   /// Floor for tint opacity (0 = Morphe recipe). Deep-navy
   /// surfaces set ~0.8 so they read navy over any backdrop.
   final double tintStrength;
+  final bool light;
 
   double get frostRadius {
     if (intensity <= 0.35) return 0; // Morphe: blur 0
@@ -416,7 +418,8 @@ class _RenderGlass extends RenderBox {
     if (_style.intensity == v.intensity &&
         _style.tint == v.tint &&
         _style.tintAmount == v.tintAmount &&
-        _style.tintStrength == v.tintStrength) {
+        _style.tintStrength == v.tintStrength &&
+        _style.light == v.light) {
       return;
     }
     _style = v;
@@ -480,7 +483,7 @@ class _RenderGlass extends RenderBox {
       final rect = offset & size;
       canvas.drawRRect(
         RRect.fromRectAndRadius(rect, Radius.circular(_radius)),
-        Paint()..color = const Color(0xCC1A1C22),
+        Paint()..color = _style.light ? const Color(0xE6FFFFFF) : const Color(0xCC1A1C22),
       );
       canvas.drawRRect(
         RRect.fromRectAndRadius(rect.deflate(0.5), Radius.circular(_radius)),
@@ -512,6 +515,7 @@ class _RenderGlass extends RenderBox {
     f(_style.tint.g);
     f(_style.tint.b); // u_tint_rgb
     f(_style.tintStrength); // u_tint_strength
+    f(_style.light ? 1 : 0); // u_light
     shader.setImageSampler(0, _image!);
     canvas.save();
     canvas.translate(offset.dx, offset.dy);

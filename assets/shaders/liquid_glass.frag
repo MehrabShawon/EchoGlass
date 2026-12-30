@@ -41,6 +41,7 @@ uniform float u_sel_on;
 uniform float u_tint;
 uniform vec3 u_tint_rgb;
 uniform float u_tint_strength;
+uniform float u_light;
 uniform sampler2D u_texture;
 
 out vec4 frag_color;
@@ -172,11 +173,12 @@ void main() {
   // Surfaces that must hold a colour (deep-navy capsule/play,
   // 1.0.6) raise the tint floor; 0 = Morphe recipe unchanged.
   tintA = max(tintA, u_tint_strength);
-  vec3 tintCol = mix(vec3(0.102, 0.110, 0.133), u_tint_rgb, u_tint);
+  vec3 tintBase = mix(vec3(0.102, 0.110, 0.133), vec3(1.0), u_light);
+  vec3 tintCol = mix(tintBase, u_tint_rgb, u_tint);
   col = mix(col, tintCol, tintA);
 
   // Selected bubble white fill 0.07 + dome gloss.
-  col = mix(col, vec3(0.96, 0.97, 0.99), selMask * 0.07);
+  col = mix(col, mix(vec3(0.96,0.97,0.99), vec3(0.08,0.10,0.14), u_light), selMask * mix(0.07, 0.10, u_light));
   float selRelY = clamp((p.y - (u_sel_center.y - selHalf.y)) /
                             max(u_sel_size.y, 1.0), 0.0, 1.0);
   float selDome = 1.0 - smoothstep(0.0, 0.38, selRelY);

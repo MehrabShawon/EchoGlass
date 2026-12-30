@@ -73,7 +73,9 @@ class _EchoGlassAppState extends State<EchoGlassApp>
           builder: (context, seed, _) {
             final scheme = ColorScheme.fromSeed(
               seedColor: seed ?? state.seed,
-              brightness: Brightness.dark,
+              brightness: state.resolvedBrightness,
+            ).copyWith(
+              primary: AppState.contrastAccent(seed ?? state.seed, state.isLight),
             );
             return MaterialApp(
               title: 'Orbital',
