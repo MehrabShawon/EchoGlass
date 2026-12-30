@@ -138,16 +138,23 @@ void main() {
   vec2 pB = base + dispB + selDispB;
 
   // Frost (only at high glass %; Morphe default blur = 0).
-  float frostPx = u_frost * pow(e, 0.8);
+  // Frost taps (1.0.4): dense gaussian rings over a downscaled
+  // capture. Sparse rings stamped repeated ghost copies of text;
+  // many small weighted taps + pre-blurred capture = clean frost.
+  float frostPx = u_frost * pow(e, 0.8) * 0.55;
   vec3 col;
   if (frostPx > 0.05) {
-    col = sampleAt(pG) * 0.16;
-    for (int k = 0; k < 6; k++) {
-      float a = float(k) * 1.0471976;
-      vec2 dir1 = vec2(cos(a), sin(a));
-      vec2 dir2 = vec2(cos(a + 0.5235988), sin(a + 0.5235988));
-      col += sampleAt(pG + dir1 * frostPx * 0.55) * 0.09;
-      col += sampleAt(pG + dir2 * frostPx) * 0.05;
+    col = sampleAt(pG) * 0.20;
+    for (int k = 0; k < 8; k++) {
+      float a = float(k) * 0.7853982;
+      vec2 dir = vec2(cos(a), sin(a));
+      col += sampleAt(pG + dir * frostPx * 0.45) * 0.055;
+      col += sampleAt(pG + dir * frostPx) * 0.030;
+    }
+    for (int k = 0; k < 8; k++) {
+      float a = float(k) * 0.7853982 + 0.3926991;
+      vec2 dir = vec2(cos(a), sin(a));
+      col += sampleAt(pG + dir * frostPx * 0.72) * 0.015;
     }
   } else {
     // Dispersion: each channel at its own refracted position.

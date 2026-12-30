@@ -114,6 +114,20 @@ void main() {
     });
   }
 
+  // 1.0.4: frosted glass at 100% must be clean — no ghost text
+  // trails/smearing inside Studio panels.
+  testWidgets('preview settings frost100', (tester) async {
+    final state = await setup(tester);
+    state.glassIntensity = 1.0;
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: const ValueKey('preview-root'),
+        child: EchoGlassApp(state: state, initialSection: Section.settings),
+      ),
+    );
+    await snap(tester, 'settings-frost100');
+  });
+
   testWidgets('preview home rail overlay', (tester) async {
     final state = await setup(tester);
     await tester.pumpWidget(

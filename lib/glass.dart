@@ -52,7 +52,6 @@ class GlassBackdropState extends State<GlassBackdrop> {
   final GlobalKey boundaryKey = GlobalKey();
   final ValueNotifier<int> generation = ValueNotifier(0);
   bool _frameQueued = false;
-  bool _delayedQueued = false;
   Timer? _delayedTimer;
 
   // --- Capture exclusion -------------------------------------------------
@@ -120,14 +119,14 @@ class GlassBackdropState extends State<GlassBackdrop> {
         generation.value++;
       });
     }
-    if (!_delayedQueued) {
-      _delayedQueued = true;
-      _delayedTimer?.cancel();
-      _delayedTimer = Timer(const Duration(milliseconds: 520), () {
-        _delayedQueued = false;
-        if (mounted) generation.value++;
-      });
-    }
+    // Always reschedule: a timer queued by an earlier scroll must
+    // not fire mid-transition and leave the outgoing screen baked
+    // into the capture with no later recapture (1.0.4 frost ghosts:
+    // home headings inside Studio panels). 650ms > 420ms switch.
+    _delayedTimer?.cancel();
+    _delayedTimer = Timer(const Duration(milliseconds: 650), () {
+      if (mounted) generation.value++;
+    });
   }
 
   @override
@@ -320,7 +319,14 @@ class _GlassSurfaceState extends State<GlassSurface> {
     _lastRect = rect;
     _lastIntensity = widget.style.intensity;
     try {
-      final dpr = MediaQuery.devicePixelRatioOf(context).clamp(1.0, 2.0);
+      // Frost feeding (1.0.4): capture downscaled in proportion to
+      // frost radius, so bilinear resampling does the heavy blur
+      // work smoothly instead of sparse shader taps stamping ghost
+      // copies of text. Clear glass (frost 0) captures full-res.
+      final frost = widget.style.frostRadius;
+      final dpr =
+          MediaQuery.devicePixelRatioOf(context).clamp(1.0, 2.0) /
+          (1.0 + frost * 0.22);
       // ignore: invalid_use_of_protected_member
       final layer = boundary.layer;
       if (layer is! OffsetLayer) return;

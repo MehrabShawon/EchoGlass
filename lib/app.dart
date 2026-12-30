@@ -506,10 +506,32 @@ class GlassOrb extends StatelessWidget {
         child: SizedBox(
           width: size,
           height: size,
-          child: Icon(
-            icon,
-            size: iconSize,
-            color: active ? scheme.primary : Colors.white,
+          // Active orb: one clean soft fill + hairline ring, inset
+          // from the rim — no inner lens rectangle, no streaks.
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              if (active)
+                Positioned.fill(
+                  child: Padding(
+                    padding: const EdgeInsets.all(3),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.white.withValues(alpha: 0.10),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.35),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              Icon(
+                icon,
+                size: iconSize,
+                color: active ? scheme.primary : Colors.white,
+              ),
+            ],
           ),
         ),
       ),
@@ -519,8 +541,10 @@ class GlassOrb extends StatelessWidget {
 }
 
 /// Glass capsule chip with icon + label; [active] gets the zoom-lens
-/// selected treatment from the shader.
-class GlassChip extends StatelessWidget {
+/// selected treatment from the shader. The lens is MEASURED to the
+/// chip's real size (1.0.4): a fixed 104x38 lens inside bigger tiles
+/// drew a streaky inner rectangle (Maximoff's Lyrics tile).
+class GlassChip extends StatefulWidget {
   const GlassChip({
     super.key,
     required this.state,
@@ -537,80 +561,104 @@ class GlassChip extends StatelessWidget {
   final bool active;
 
   /// Fill the available width with icon+label centred (equal-width
-  /// chip rows, e.g. the player's Lyrics/Queue/Sleep/Speed row).
+  /// chip rows, e.g. sleep/speed tiles).
   final bool expand;
 
   @override
+  State<GlassChip> createState() => _GlassChipState();
+}
+
+class _GlassChipState extends State<GlassChip> {
+  final _key = GlobalKey();
+  Size? _size;
+
+  void _measure() {
+    final box = _key.currentContext?.findRenderObject() as RenderBox?;
+    if (box != null && box.hasSize && box.size != _size) {
+      setState(() => _size = box.size);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final state = widget.state;
+    final label = widget.label;
+    final icon = widget.icon;
+    final active = widget.active;
+    final expand = widget.expand;
     final scheme = Theme.of(context).colorScheme;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _measure();
+    });
+    final size = _size;
     return GestureDetector(
-      onTap: onTap,
-      child: LayoutBuilder(
-        builder: (context, c) => GlassSurface(
-          radius: 26,
-          style: state.glass,
-          shadow: false,
-          selectedCenter: active
-              ? Offset(
-                  c.hasBoundedWidth ? c.maxWidth / 2 : 60,
-                  expand ? 31 : 24,
-                )
-              : null,
-          selectedSize: active ? const Size(104, 38) : null,
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: expand ? 6 : 18,
-              vertical: expand ? 10 : 13,
-            ),
-            // Expanded chips are equal glass tiles: icon over label,
-            // both centred, so a 4-up row stays symmetrical and never
-            // overflows. Compact chips keep icon beside label.
-            child: expand
-                ? Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (icon != null)
-                        Icon(
-                          icon,
-                          size: 21,
-                          color: active ? scheme.primary : Colors.white,
-                        ),
-                      const SizedBox(height: 4),
-                      Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: active ? scheme.primary : Colors.white,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ],
-                  )
-                : Row(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      if (icon != null) ...[
-                        Icon(
-                          icon,
-                          size: 19,
-                          color: active ? scheme.primary : Colors.white,
-                        ),
-                        const SizedBox(width: 8),
-                      ],
-                      Text(
-                        label,
-                        style: TextStyle(
-                          color: active ? scheme.primary : Colors.white,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ],
-                  ),
+      onTap: widget.onTap,
+      child: GlassSurface(
+        key: _key,
+        radius: 26,
+        style: state.glass,
+        shadow: false,
+        // Lens fills the chip (inset 5) so its edge rides the chip
+        // rim — clean glass, no inner streak rectangle.
+        selectedCenter: active && size != null
+            ? Offset(size.width / 2, size.height / 2)
+            : null,
+        selectedSize: active && size != null
+            ? Size(size.width - 10, size.height - 10)
+            : null,
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: expand ? 6 : 18,
+            vertical: expand ? 10 : 13,
           ),
+          // Expanded chips are equal glass tiles: icon over label,
+          // both centred, so a 4-up row stays symmetrical and never
+          // overflows. Compact chips keep icon beside label.
+          child: expand
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (icon != null)
+                      Icon(
+                        icon,
+                        size: 21,
+                        color: active ? scheme.primary : Colors.white,
+                      ),
+                    const SizedBox(height: 4),
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: active ? scheme.primary : Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                )
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (icon != null) ...[
+                      Icon(
+                        icon,
+                        size: 19,
+                        color: active ? scheme.primary : Colors.white,
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    Text(
+                      label,
+                      style: TextStyle(
+                        color: active ? scheme.primary : Colors.white,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
         ),
       ),
     );

@@ -541,9 +541,9 @@ class _PlayerScreenState extends State<PlayerScreen>
                                                 padding:
                                                     const EdgeInsets.fromLTRB(
                                                       18,
-                                                      10,
+                                                      16,
                                                       18,
-                                                      10,
+                                                      12,
                                                     ),
                                                 child: Column(
                                                   children: [
@@ -598,6 +598,11 @@ class _PlayerScreenState extends State<PlayerScreen>
                                                         ),
                                                       ],
                                                     ),
+                                                    // Breathing gap so
+                                                    // lyrics never crowd
+                                                    // the edit/add orbs
+                                                    // (Maximoff 1.0.4).
+                                                    const SizedBox(height: 16),
                                                     Expanded(
                                                       child: _lyricsView(song),
                                                     ),
@@ -802,32 +807,45 @@ class _PlayerScreenState extends State<PlayerScreen>
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 21, color: color),
-            const SizedBox(height: 3),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: color,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w800,
-                fontFeatures: const [FontFeature.tabularFigures()],
+        // Active dock action: one clean soft pill, no lens streaks.
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 5, vertical: 5),
+          decoration: active
+              ? BoxDecoration(
+                  borderRadius: BorderRadius.circular(24),
+                  color: Colors.white.withValues(alpha: 0.10),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.30),
+                  ),
+                )
+              : null,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 21, color: color),
+              const SizedBox(height: 3),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: color,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
-            ),
-            const SizedBox(height: 2),
-            Container(
-              width: 4,
-              height: 4,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: active ? scheme.primary : Colors.transparent,
+              const SizedBox(height: 2),
+              Container(
+                width: 4,
+                height: 4,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: active ? scheme.primary : Colors.transparent,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1017,38 +1035,54 @@ class _PlayerScreenState extends State<PlayerScreen>
     final accent = Theme.of(context).colorScheme.primary;
     final offset = Duration(milliseconds: state.lyricsOffsetMs(song));
     final current = lrc.lineIndexAt(_smoothPos.value + offset);
-    return NotificationListener<ScrollNotification>(
-      onNotification: (n) {
-        if (n is ScrollStartNotification && n.dragDetails != null) {
-          _userScrolling = true;
-        }
-        if (n is ScrollEndNotification) {
-          Future<void>.delayed(const Duration(seconds: 3), () {
-            _userScrolling = false;
-            if (mounted) _centerLine(_lastLine);
-          });
-        }
-        return false;
-      },
-      child: ListView.builder(
-        controller: _lyricsScroll,
-        padding: const EdgeInsets.fromLTRB(6, 120, 6, 140),
-        itemCount: lrc.lines.length,
-        itemBuilder: (context, i) {
-          final key = _lineKeys.putIfAbsent(i, () => GlobalKey());
-          return _LyricLineView(
-            key: key,
-            line: lrc.lines[i],
-            distance: (i - current).abs(),
-            isCurrent: i == current,
-            accent: accent,
-            onSeek: (t) => _seekLyric(song, t),
-            // Only the singing line listens per frame; the rest are
-            // static, so glass backdrop capture stays untouched.
-            positionListenable: i == current ? _smoothPos : null,
-            positionOffset: offset,
-          );
+    // Lines fade at viewport edges instead of clipping hard
+    // under the header orbs (Maximoff 1.0.4).
+    return ShaderMask(
+      shaderCallback: (rect) => const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          Colors.transparent,
+          Colors.white,
+          Colors.white,
+          Colors.transparent,
+        ],
+        stops: [0.0, 0.10, 0.92, 1.0],
+      ).createShader(rect),
+      blendMode: BlendMode.dstIn,
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (n) {
+          if (n is ScrollStartNotification && n.dragDetails != null) {
+            _userScrolling = true;
+          }
+          if (n is ScrollEndNotification) {
+            Future<void>.delayed(const Duration(seconds: 3), () {
+              _userScrolling = false;
+              if (mounted) _centerLine(_lastLine);
+            });
+          }
+          return false;
         },
+        child: ListView.builder(
+          controller: _lyricsScroll,
+          padding: const EdgeInsets.fromLTRB(6, 120, 6, 140),
+          itemCount: lrc.lines.length,
+          itemBuilder: (context, i) {
+            final key = _lineKeys.putIfAbsent(i, () => GlobalKey());
+            return _LyricLineView(
+              key: key,
+              line: lrc.lines[i],
+              distance: (i - current).abs(),
+              isCurrent: i == current,
+              accent: accent,
+              onSeek: (t) => _seekLyric(song, t),
+              // Only the singing line listens per frame; the rest are
+              // static, so glass backdrop capture stays untouched.
+              positionListenable: i == current ? _smoothPos : null,
+              positionOffset: offset,
+            );
+          },
+        ),
       ),
     );
   }
