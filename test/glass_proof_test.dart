@@ -82,9 +82,9 @@ void main() {
     double centroid(double cx) {
       var sum = 0.0, wsum = 0.0;
       for (var x = (cx - 26).toInt(); x < cx + 26; x++) {
-        // 1.0.10 clearer interior: threshold above saturated backdrop
-        // luminance so only the white marker contributes.
-        final w = (lum(x, rowY) - 560).clamp(0, 205).toDouble();
+        // 1.0.6 tint veil darkens the marker; threshold above
+        // saturated backdrop luminance so only it contributes.
+        final w = (lum(x, rowY) - 430).clamp(0, 335).toDouble();
         sum += x * w; wsum += w;
       }
       return sum / wsum;

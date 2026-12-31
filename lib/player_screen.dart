@@ -503,17 +503,24 @@ class _PlayerScreenState extends State<PlayerScreen>
         return Scaffold(
           backgroundColor: Colors.transparent,
           body: GlassBackdrop(
-            captureKey: Object.hash(state.background, state.seed, song.artist),
+            captureKey: Object.hash(
+              state.background,
+              state.seed,
+              song.artist,
+              song.id,
+            ),
             child: Stack(
               children: [
-                // Capture ONLY backdrop shapes (1.0.6) — see glass.dart.
+                // 1.0.11: capture backdrop shapes + artwork
+                // scenery + theme shapes crossing every panel.
+                // Shapes-only capture left large player panels
+                // sampling the dark base colour — flat slabs
+                // with nothing to bend (Maximoff screenshots).
+                // The scenery is static (never scrolls), so the
+                // 1.0.6 stale-slice problem cannot return.
                 Positioned.fill(
                   child: GlassCaptureArea(
-                    child: OrbitalBackdrop(
-                      seed: state.seed,
-                      visual: state.background,
-                      word: song.artist,
-                    ),
+                    child: _PlayerScenery(state: state, song: song),
                   ),
                 ),
                 Positioned.fill(
@@ -539,6 +546,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                               children: [
                                 GlassOrb(
                                   state: state,
+                                  style: state.playerGlass,
                                   icon: Icons.keyboard_arrow_down_rounded,
                                   size: compact ? 44 : 52,
                                   iconSize: 30,
@@ -552,6 +560,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                                 ),
                                 GlassOrb(
                                   state: state,
+                                  style: state.playerGlass,
                                   icon: state.player.favorites.contains(song.id)
                                       ? Icons.favorite_rounded
                                       : Icons.favorite_border_rounded,
@@ -635,6 +644,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                                         key: const ValueKey('lyrics'),
                                         child: GlassPanel(
                                           state: state,
+                                          style: state.playerGlass,
                                           radius: 40,
                                           padding: const EdgeInsets.fromLTRB(
                                             18,
@@ -666,7 +676,14 @@ class _PlayerScreenState extends State<PlayerScreen>
                                                   ),
                                                   GlassOrb(
                                                     state: state,
-                                                    icon: Icons.tune_rounded,
+                                                    style: state.playerGlass,
+                                                    icon:
+                                                        Icons.settings_rounded,
+                                                    iconWidget: (size, color) =>
+                                                        SymmetricalTuneIcon(
+                                                          size: size,
+                                                          color: color,
+                                                        ),
                                                     size: 40,
                                                     iconSize: 20,
                                                     tooltip: 'Lyrics timing & editor',
@@ -676,6 +693,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                                                   const SizedBox(width: 8),
                                                   GlassOrb(
                                                     state: state,
+                                                    style: state.playerGlass,
                                                     icon: Icons
                                                         .folder_open_rounded,
                                                     size: 40,
@@ -709,6 +727,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                             if (!(tiny && showLyrics))
                               GlassPanel(
                                 state: state,
+                                style: state.playerGlass,
                                 radius: 34,
                                 padding: EdgeInsets.symmetric(
                                   horizontal: 22,
@@ -764,6 +783,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                                   child: Center(
                                     child: GlassOrb(
                                       state: state,
+                                      style: state.playerGlass,
                                       icon: Icons.shuffle_rounded,
                                       size: tiny ? 38 : (compact ? 40 : 44),
                                       iconSize: 20,
@@ -780,6 +800,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                                   child: Center(
                                     child: GlassOrb(
                                       state: state,
+                                      style: state.playerGlass,
                                       icon: Icons.skip_previous_rounded,
                                       tooltip: 'Previous track',
                                       size: orbSize(
@@ -826,6 +847,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                                   child: Center(
                                     child: GlassOrb(
                                       state: state,
+                                      style: state.playerGlass,
                                       icon: Icons.skip_next_rounded,
                                       tooltip: 'Next track',
                                       size: orbSize(
@@ -840,6 +862,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                                   child: Center(
                                     child: GlassOrb(
                                       state: state,
+                                      style: state.playerGlass,
                                       icon: state.player.loop == LoopMode.one
                                           ? Icons.repeat_one_rounded
                                           : Icons.repeat_rounded,
@@ -859,80 +882,72 @@ class _PlayerScreenState extends State<PlayerScreen>
                             ),
                             SizedBox(height: tiny ? 4 : (compact ? 10 : 18)),
                             // Secondary actions: ONE slim glass
-                            // dock, four quiet icon actions with
-                            // hairline dividers — not four tiles.
-                            GlassSurface(
-                              radius: dockHeight / 2,
-                              style: state.glass,
-                              shadow: false,
-                              child: SizedBox(
-                                height: dockHeight,
-                                // Exact quarters (1.0.6): dividers
-                                // overlay at 1/4, 1/2, 3/4 instead of
-                                // sitting in the Row, where their
-                                // width shifted every centre.
-                                child: LayoutBuilder(
-                                  builder: (context, c) => Stack(
+                            // dock, exact quarters. 1.0.11: the
+                            // selected Lyrics tab is the shader
+                            // zoom lens filling its quarter
+                            // (inset 6 on every side, concentric
+                            // with the dock pill) — the old
+                            // cramped bordered pill + dot inside
+                            // the quarter read bad (Maximoff).
+                            // No dividers: they cut across the
+                            // lens. Sleep/Speed active states
+                            // keep accent colour only.
+                            LayoutBuilder(
+                              builder: (context, c) => GlassSurface(
+                                radius: dockHeight / 2,
+                                style: state.playerGlass,
+                                shadow: false,
+                                selectedCenter: showLyrics
+                                    ? Offset(c.maxWidth / 8, dockHeight / 2)
+                                    : null,
+                                selectedSize: showLyrics
+                                    ? Size(c.maxWidth / 4 - 12, dockHeight - 12)
+                                    : null,
+                                child: SizedBox(
+                                  height: dockHeight,
+                                  child: Row(
                                     children: [
-                                      Row(
-                                        children: [
-                                          _dockAction(
-                                            icon: Icons.lyrics_rounded,
-                                            label: 'Lyrics',
-                                            active: showLyrics,
-                                            onTap: () {
-                                              setState(
-                                                () => showLyrics = !showLyrics,
-                                              );
-                                              _syncLyricTicker();
-                                              _checkLineChange();
-                                            },
-                                          ),
-                                          _dockAction(
-                                            icon: Icons.layers_rounded,
-                                            label: 'Queue',
-                                            onTap: () => _queueSheet(context),
-                                          ),
-                                          _dockAction(
-                                            icon: Icons.bedtime_rounded,
-                                            semanticLabel:
-                                                state.player.sleepEndsAt == null
-                                                ? 'Sleep timer'
-                                                : 'Sleep timer, stops at '
-                                                      '${state.player.sleepEndsAt!.hour.toString().padLeft(2, '0')}:${state.player.sleepEndsAt!.minute.toString().padLeft(2, '0')}',
-                                            label:
-                                                state.player.sleepEndsAt == null
-                                                ? 'Sleep'
-                                                : '${state.player.sleepEndsAt!.hour.toString().padLeft(2, '0')}:${state.player.sleepEndsAt!.minute.toString().padLeft(2, '0')}',
-                                            active:
-                                                state.player.sleepEndsAt !=
-                                                null,
-                                            onTap: () => _sleepSheet(context),
-                                          ),
-                                          _dockAction(
-                                            icon: Icons.speed_rounded,
-                                            semanticLabel:
-                                                'Speed and pitch, '
-                                                '${state.player.speed.toStringAsFixed(2)} times',
-                                            label:
-                                                '${state.player.speed.toStringAsFixed(2)}×',
-                                            active: state.player.speed != 1.0,
-                                            onTap: () => _speedSheet(context),
-                                          ),
-                                        ],
+                                      _dockAction(
+                                        icon: Icons.lyrics_rounded,
+                                        label: 'Lyrics',
+                                        active: showLyrics,
+                                        onTap: () {
+                                          setState(
+                                            () => showLyrics = !showLyrics,
+                                          );
+                                          _syncLyricTicker();
+                                          _checkLineChange();
+                                        },
                                       ),
-                                      for (final f in [0.25, 0.5, 0.75])
-                                        Positioned(
-                                          left: c.maxWidth * f - 0.5,
-                                          top: 16,
-                                          bottom: 16,
-                                          child: Container(
-                                            width: 1,
-                                            color: context.fg.withValues(
-                                              alpha: 0.24,
-                                            ),
-                                          ),
-                                        ),
+                                      _dockAction(
+                                        icon: Icons.layers_rounded,
+                                        label: 'Queue',
+                                        onTap: () => _queueSheet(context),
+                                      ),
+                                      _dockAction(
+                                        icon: Icons.bedtime_rounded,
+                                        semanticLabel:
+                                            state.player.sleepEndsAt == null
+                                            ? 'Sleep timer'
+                                            : 'Sleep timer, stops at '
+                                                  '${state.player.sleepEndsAt!.hour.toString().padLeft(2, '0')}:${state.player.sleepEndsAt!.minute.toString().padLeft(2, '0')}',
+                                        label: state.player.sleepEndsAt == null
+                                            ? 'Sleep'
+                                            : '${state.player.sleepEndsAt!.hour.toString().padLeft(2, '0')}:${state.player.sleepEndsAt!.minute.toString().padLeft(2, '0')}',
+                                        active:
+                                            state.player.sleepEndsAt != null,
+                                        onTap: () => _sleepSheet(context),
+                                      ),
+                                      _dockAction(
+                                        icon: Icons.speed_rounded,
+                                        semanticLabel:
+                                            'Speed and pitch, '
+                                            '${state.player.speed.toStringAsFixed(2)} times',
+                                        label:
+                                            '${state.player.speed.toStringAsFixed(2)}×',
+                                        active: state.player.speed != 1.0,
+                                        onTap: () => _speedSheet(context),
+                                      ),
                                     ],
                                   ),
                                 ),
@@ -953,7 +968,8 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   /// One quiet action inside the slim secondary dock: icon over a
-  /// small label, accent + dot when active. Equal quarters.
+  /// small label, accent when active. Equal quarters; the
+  /// Lyrics selection lens is drawn by the dock shader.
   Widget _dockAction({
     required IconData icon,
     required String label,
@@ -969,18 +985,9 @@ class _PlayerScreenState extends State<PlayerScreen>
         selected: active ? true : null,
         radius: 24,
         onTap: onTap,
-        // Active dock action: one clean soft pill, no lens streaks.
-        child: Container(
-          margin: const EdgeInsets.symmetric(horizontal: 5, vertical: 5),
-          decoration: active
-              ? BoxDecoration(
-                  borderRadius: BorderRadius.circular(24),
-                  color: context.fg.withValues(alpha: 0.10),
-                  border: Border.all(color: context.fg.withValues(alpha: 0.30)),
-                )
-              : null,
-          // Scale down at large text: icon+label+dot overflowed
-          // the fixed 58px dock by 3px at 1.3x text scaling.
+        // No inner pill/dot (1.0.11): selection is the dock's
+        // shader lens; icon+label sit centred in the quarter.
+        child: Center(
           child: FittedBox(
             fit: BoxFit.scaleDown,
             child: Column(
@@ -997,15 +1004,6 @@ class _PlayerScreenState extends State<PlayerScreen>
                     fontSize: 11.5,
                     fontWeight: FontWeight.w800,
                     fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Container(
-                  width: 4,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: active ? scheme.primary : Colors.transparent,
                   ),
                 ),
               ],
@@ -1027,7 +1025,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         height: box,
         child: GlassSurface(
           radius: 20,
-          style: state.glass,
+          style: state.playerGlass,
           shadow: false,
           child: Center(
             child: FittedBox(
@@ -1149,7 +1147,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                         height: height,
                         child: GlassSurface(
                           radius: height / 2,
-                          style: state.glass,
+                          style: state.playerGlass,
                           shadow: false,
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 18),
@@ -1200,7 +1198,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                                               color: i / 36 <= frac
                                                   ? scheme.primary
                                                   : context.fg.withValues(
-                                                      alpha: 0.48,
+                                                      alpha: 0.34,
                                                     ),
                                               borderRadius:
                                                   BorderRadius.circular(4),
@@ -2173,6 +2171,202 @@ class _WordView extends StatelessWidget {
     return Transform.translate(
       offset: Offset(0, -2.4 * bell),
       child: Transform.scale(scale: 1 + 0.12 * bell, child: glyph),
+    );
+  }
+}
+
+/// Player scenery (1.0.11): what the player glass refracts.
+///
+/// Until 1.0.10 the capture held only OrbitalBackdrop shapes,
+/// whose saturated discs live at the screen edges — the
+/// full-width title/waveform/dock/lyrics panels sampled the
+/// dark base colour in their interiors and read as flat dark
+/// slabs with no liquid glass (Maximoff's screenshots), and
+/// the album cover never appeared under the player UI.
+///
+/// Now the captured scenery is, back to front:
+/// 1. the themed OrbitalBackdrop (same as the shell, so the
+///    player matches the app theme/background),
+/// 2. the song's artwork as a full-bleed wash under a theme
+///    scrim (per-song theming inside the player itself),
+/// 3. theme-coloured discs/rings/squircles positioned to
+///    cross the title, waveform, transport and dock zones,
+///    so every panel rim has a hard colour edge to bend and
+///    split into dispersion.
+/// Everything here is static scenery — it never scrolls or
+/// moves — so the 1.0.6 stale-slice glitch cannot return.
+/// The visible background around the panels is this same
+/// scenery, so glass and surroundings always agree.
+class _PlayerScenery extends StatefulWidget {
+  const _PlayerScenery({required this.state, required this.song});
+  final AppState state;
+  final Song song;
+
+  @override
+  State<_PlayerScenery> createState() => _PlayerSceneryState();
+}
+
+class _PlayerSceneryState extends State<_PlayerScenery> {
+  @override
+  void initState() {
+    super.initState();
+    _ensureArtwork();
+  }
+
+  @override
+  void didUpdateWidget(_PlayerScenery old) {
+    super.didUpdateWidget(old);
+    if (old.song.id != widget.song.id) _ensureArtwork();
+  }
+
+  Future<void> _ensureArtwork() async {
+    final song = widget.song;
+    if (song.artwork != null && song.artwork!.isNotEmpty) return;
+    final art = await fetchArtwork(song, priority: true);
+    if (!mounted || art == null || art.isEmpty) return;
+    setState(() {});
+    // The capture may have run before the cover landed;
+    // recapture so panels refract the artwork, not shapes only.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) GlassBackdrop.of(context)?.requestRecapture();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = widget.state;
+    final song = widget.song;
+    final art = song.artwork;
+    final light = state.isLight;
+    // Theme shape colours: concept palettes for the four
+    // concept backgrounds, seed-built shapes for Dark Orbital.
+    // Light Glass pastel shapes are too pale to refract
+    // visibly; scenery uses mid-saturated family colours so
+    // panel rims bend real colour, not white-on-white.
+    final shapes = switch (state.background) {
+      BackgroundVisual.darkOrbital => OrbitalBackdrop.darkOrbitalShapes(
+        state.seed,
+      ),
+      BackgroundVisual.lightGlass => const [
+        Color(0xFFEAF0F7),
+        Color(0xFF93C5FD),
+        Color(0xFF6EE7B7),
+        Color(0xFFF9A8D4),
+        Color(0xFFFCD34D),
+        Color(0xFFC4B5FD),
+        Color(0xFF67E8F9),
+        Color(0xFFFCA5A5),
+        Color(0xFF86EFAC),
+        Color(0xFFA5B4FC),
+        Color(0xFFFDE68A),
+      ],
+      _ => OrbitalBackdrop.shapeColors(state.background),
+    };
+    Color shape(int i) =>
+        shapes[i % shapes.length].withValues(alpha: light ? 0.78 : 0.60);
+    return LayoutBuilder(
+      builder: (context, c) {
+        final w = c.maxWidth, h = c.maxHeight;
+        Widget disc(Color col, double size, double cx, double cy) => Positioned(
+          left: cx * w - size / 2,
+          top: cy * h - size / 2,
+          child: Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(color: col, shape: BoxShape.circle),
+          ),
+        );
+        Widget ring(
+          Color col,
+          double size,
+          double width,
+          double cx,
+          double cy,
+        ) => Positioned(
+          left: cx * w - size / 2,
+          top: cy * h - size / 2,
+          child: Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: col, width: width),
+            ),
+          ),
+        );
+        Widget squircle(
+          Color col,
+          double size,
+          double angle,
+          double cx,
+          double cy,
+        ) => Positioned(
+          left: cx * w - size / 2,
+          top: cy * h - size / 2,
+          child: Transform.rotate(
+            angle: angle,
+            child: Container(
+              width: size,
+              height: size,
+              decoration: ShapeDecoration(
+                color: col,
+                shape: ContinuousRectangleBorder(
+                  borderRadius: BorderRadius.circular(size * 0.42),
+                ),
+              ),
+            ),
+          ),
+        );
+        return ExcludeSemantics(
+          child: Stack(
+            clipBehavior: Clip.hardEdge,
+            children: [
+              Positioned.fill(
+                child: OrbitalBackdrop(
+                  seed: state.seed,
+                  visual: state.background,
+                  word: song.artist,
+                ),
+              ),
+              // Artwork wash: the cover itself, full-bleed,
+              // under a theme scrim. Panels refract its edges
+              // and colours; the disc still shows it sharp.
+              if (art != null && art.isNotEmpty)
+                Positioned.fill(
+                  child: Opacity(
+                    opacity: light ? 0.34 : 0.42,
+                    child: Image.memory(
+                      art,
+                      fit: BoxFit.cover,
+                      gaplessPlayback: true,
+                      cacheWidth: 720,
+                    ),
+                  ),
+                ),
+              Positioned.fill(
+                child: ColoredBox(
+                  color: state.baseColor.withValues(alpha: light ? 0.28 : 0.38),
+                ),
+              ),
+              // Theme shapes crossing every glass zone, so no
+              // panel interior sits over flat base colour.
+              // Disc/lyrics zone:
+              ring(shape(2), w * 1.25, 26, 0.5, 0.30),
+              disc(shape(3), w * 0.52, 0.08, 0.42),
+              squircle(shape(4), w * 0.58, 0.35, 0.96, 0.46),
+              // Title zone:
+              disc(shape(5), w * 0.62, 0.92, 0.63),
+              squircle(shape(6), w * 0.50, -0.28, 0.02, 0.68),
+              // Waveform + transport zone:
+              ring(shape(7), w * 0.95, 20, 0.18, 0.82),
+              disc(shape(8), w * 0.44, 0.88, 0.84),
+              // Dock zone:
+              squircle(shape(9), w * 0.72, 0.18, 0.42, 1.02),
+              disc(shape(10), w * 0.36, 0.06, 0.97),
+            ],
+          ),
+        );
+      },
     );
   }
 }

@@ -54,8 +54,8 @@ Future<void> snap(WidgetTester tester, String name) async {
   // callback and restores it; one more frame presents the restored
   // glass before the snapshot (static screens otherwise capture the
   // hidden state).
-  await tester.pump(const Duration(milliseconds: 80));
-  await tester.pump(const Duration(milliseconds: 80));
+  await tester.pump(const Duration(milliseconds: 900));
+  await tester.pump(const Duration(milliseconds: 900));
   final boundary = tester.renderObject<RenderRepaintBoundary>(
     find.byKey(const ValueKey('preview-root')),
   );

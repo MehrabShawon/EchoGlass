@@ -186,7 +186,7 @@ void main() {
     Rect railRect() => tester.getRect(
       find
           .ancestor(
-            of: find.byIcon(Icons.tune_rounded).last,
+            of: find.byType(SymmetricalTuneIcon).last,
             matching: find.byType(GlassSurface),
           )
           .first,

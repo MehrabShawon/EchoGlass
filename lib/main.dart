@@ -611,7 +611,9 @@ class _ShellState extends State<Shell> {
                           // field already lives — a duplicate.
                           GlassOrb(
                             state: state,
-                            icon: Icons.tune_rounded,
+                            icon: Icons.settings_rounded,
+                            iconWidget: (size, color) =>
+                                SymmetricalTuneIcon(size: size, color: color),
                             size: 52,
                             tooltip: 'Studio',
                             active: section == Section.settings,
@@ -825,7 +827,10 @@ class _GlassRail extends StatelessWidget {
   Widget build(BuildContext context) {
     final items = state.pill;
     final index = items.indexOf(section);
-    const railW = 64.0;
+    // 1.0.11 rail redesign: wider pill, taller items, lens
+    // inset evenly — the 64px rail cramped icon+label inside
+    // a 52px lens blob with shapes bleeding through.
+    const railW = 72.0;
     // Total height is itemH*(n-1)+railW (end padding formula
     // below); solve for the item height that fits maxHeight.
     // No 34px floor: the floor made fullHeight exceed
@@ -834,10 +839,10 @@ class _GlassRail extends StatelessWidget {
     // Below ~34 the rail is icon-only and the icon shrinks
     // with the item (see _RailItem) instead of overflowing.
     final available = maxHeight.clamp(0.0, double.infinity);
-    final perItemCap = items.isEmpty ? 62.0 : available / items.length;
+    final perItemCap = items.isEmpty ? 68.0 : available / items.length;
     final itemH =
-        (items.length < 2 ? 62.0 : (available - railW) / (items.length - 1))
-            .clamp(0.0, perItemCap < 62.0 ? perItemCap : 62.0);
+        (items.length < 2 ? 68.0 : (available - railW) / (items.length - 1))
+            .clamp(0.0, perItemCap < 68.0 ? perItemCap : 68.0);
     final showLabels = itemH >= 44;
     // Lens symmetry (1.0.5): the 52px lens circle sits 6px from
     // every pill edge at the end items, concentric with the pill
@@ -875,7 +880,8 @@ class _GlassRail extends StatelessWidget {
         builder: (context, pos, _) {
           return GlassSurface(
             radius: railW / 2,
-            style: state.glass,
+            style: state.railGlass,
+            shadow: false,
             // No lens when the current section is not on the
             // rail (index < 0): parking it on the first item
             // falsely marked that section as selected.
@@ -884,12 +890,7 @@ class _GlassRail extends StatelessWidget {
                 : Offset(railW / 2, pad + itemH * pos + itemH / 2),
             selectedSize: index < 0
                 ? null
-                : Size(
-                    railW - 12,
-                    itemH >= 62
-                        ? railW - 12
-                        : (itemH - 4).clamp(0.0, railW - 12),
-                  ),
+                : Size(railW - 16, (itemH - 12).clamp(0.0, railW - 16)),
             child: SizedBox(
               width: railW,
               height: fullHeight,
@@ -976,16 +977,28 @@ class _RailItemState extends State<_RailItem> {
                   Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(
-                        s.icon,
-                        color: widget.selected ? context.fg : context.sub,
-                        // Icon-only items can now be shorter
-                        // than 22 on very short screens; shrink
-                        // the icon rather than overflow the item.
-                        size: widget.showLabel
-                            ? 25
-                            : widget.height.clamp(0.0, 22.0),
-                      ),
+                      if (s == Section.settings)
+                        SymmetricalTuneIcon(
+                          size: widget.showLabel
+                              ? 25
+                              : widget.height.clamp(0.0, 22.0),
+                          color: widget.selected
+                              ? Theme.of(context).colorScheme.primary
+                              : context.sub,
+                        )
+                      else
+                        Icon(
+                          s.icon,
+                          color: widget.selected
+                              ? Theme.of(context).colorScheme.primary
+                              : context.sub,
+                          // Icon-only items can now be shorter
+                          // than 22 on very short screens; shrink
+                          // the icon rather than overflow the item.
+                          size: widget.showLabel
+                              ? 25
+                              : widget.height.clamp(0.0, 22.0),
+                        ),
                       if (widget.showLabel) const SizedBox(height: 2),
                       if (widget.showLabel)
                         FittedBox(
@@ -994,8 +1007,10 @@ class _RailItemState extends State<_RailItem> {
                             s.label,
                             maxLines: 1,
                             style: TextStyle(
-                              color: widget.selected ? context.fg : context.sub,
-                              fontSize: 10,
+                              color: widget.selected
+                                  ? Theme.of(context).colorScheme.primary
+                                  : context.sub,
+                              fontSize: 10.5,
                               fontWeight: widget.selected
                                   ? FontWeight.w900
                                   : FontWeight.w500,
@@ -1051,7 +1066,9 @@ class _WaveCapsule extends StatelessWidget {
         // the capsule's blue was reading bright royal, Maximoff
         // wants dark blue.
         radius: 44,
-        style: state.navyGlass,
+        // 1.0.11: deep theme colour per background (fixed
+        // navy fought Sunset/Aurora/Mono theming).
+        style: state.capsuleGlass,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1118,7 +1135,7 @@ class _WaveCapsule extends StatelessWidget {
                     stream: state.player.playing,
                     builder: (_, snap) => GlassOrb(
                       state: state,
-                      style: state.navyGlass,
+                      style: state.capsuleGlass,
                       foreground: Colors.white,
                       icon: (snap.data ?? false)
                           ? Icons.pause_rounded
@@ -1177,8 +1194,9 @@ class _WaveCapsule extends StatelessWidget {
                           value: frac,
                           minHeight: 5,
                           backgroundColor: Colors.white.withValues(alpha: 0.30),
-                          // Capsule is navy in every theme, so the
-                          // progress accent is the dark-surface one.
+                          // Capsule is deep theme glass in every
+                          // background; progress takes the
+                          // dark-surface accent of the theme.
                           color: AppState.contrastAccent(state.seed, false),
                         ),
                       ),

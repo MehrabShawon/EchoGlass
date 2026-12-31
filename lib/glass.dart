@@ -257,7 +257,6 @@ class GlassStyle {
     this.tint = const Color(0xFF1A1C22),
     this.tintAmount = 0.0,
     this.tintStrength = 0.0,
-    this.light = false,
   });
   final double intensity;
   final Color tint;
@@ -266,25 +265,11 @@ class GlassStyle {
   /// Floor for tint opacity (0 = Morphe recipe). Deep-navy
   /// surfaces set ~0.8 so they read navy over any backdrop.
   final double tintStrength;
-  final bool light;
 
-  /// Frost radius for the intensity slider. Anchored so the
-  /// approved ends do not move: 5% is Morphe-clear (0), the
-  /// sheet floor at 72% keeps its exact old radius, and 100%
-  /// keeps the old maximum. Between 5% and 35% the old mapping
-  /// returned 0 — a dead zone where the slider changed nothing
-  /// on screen; it now ramps smoothly into light frost, and
-  /// the whole range is strictly monotonic. Refraction,
-  /// dispersion and Fresnel are untouched: only u_frost moves.
   double get frostRadius {
-    final i = intensity.isFinite ? intensity.clamp(0.05, 1.0) : 0.05;
-    if (i <= 0.35) {
-      final s = (i - 0.05) / 0.30;
-      return 2.4 * s * s * (3 - 2 * s); // smoothstep 0 -> 2.4
-    }
-    if (i <= 0.72) return 2.4 + 3.432 * (i - 0.35) / 0.37; // -> 5.832
-    final s = (i - 0.72) / 0.28;
-    return 5.832 + 12.168 * s * s; // -> 18
+    if (intensity <= 0.35) return 0; // Morphe: blur 0
+    final t = (intensity - 0.35) / 0.65;
+    return 18 * t * t;
   }
 }
 
@@ -466,8 +451,7 @@ class _RenderGlass extends RenderBox {
     if (_style.intensity == v.intensity &&
         _style.tint == v.tint &&
         _style.tintAmount == v.tintAmount &&
-        _style.tintStrength == v.tintStrength &&
-        _style.light == v.light) {
+        _style.tintStrength == v.tintStrength) {
       return;
     }
     _style = v;
@@ -531,10 +515,7 @@ class _RenderGlass extends RenderBox {
       final rect = offset & size;
       canvas.drawRRect(
         RRect.fromRectAndRadius(rect, Radius.circular(_radius)),
-        Paint()
-          ..color = _style.light
-              ? const Color(0xE6FFFFFF)
-              : const Color(0xCC1A1C22),
+        Paint()..color = const Color(0xCC1A1C22),
       );
       canvas.drawRRect(
         RRect.fromRectAndRadius(rect.deflate(0.5), Radius.circular(_radius)),
@@ -566,7 +547,6 @@ class _RenderGlass extends RenderBox {
     f(_style.tint.g);
     f(_style.tint.b); // u_tint_rgb
     f(_style.tintStrength); // u_tint_strength
-    f(_style.light ? 1 : 0); // u_light
     shader.setImageSampler(0, _image!);
     canvas.save();
     canvas.translate(offset.dx, offset.dy);

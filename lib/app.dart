@@ -51,7 +51,7 @@ extension SectionX on Section {
     Section.playlists => Icons.layers_rounded,
     Section.folders => Icons.folder_rounded,
     Section.genres => Icons.category_rounded,
-    Section.settings => Icons.tune_rounded,
+    Section.settings => Icons.settings_rounded,
   };
 }
 
@@ -401,81 +401,57 @@ class AppState extends ChangeNotifier {
   Map<String, String> editedLyrics = {};
   SharedPreferences? _prefs;
 
-  GlassStyle get glass => switch (background) {
-    BackgroundVisual.lightGlass => GlassStyle(
-      // 1.0.9: no forced frost/white veil in light mode — it
-      // erased the refraction. Clear liquid at 5% like dark.
-      intensity: glassIntensity,
-      tint: Colors.white,
-      tintAmount: 0.22,
-      tintStrength: 0.10,
-      light: true,
-    ),
-    BackgroundVisual.sunsetVinyl => GlassStyle(
-      intensity: glassIntensity,
-      tint: const Color(0xFFFFF3E2),
-      tintAmount: 0.22,
-      tintStrength: 0.10,
-      light: true,
-    ),
-    BackgroundVisual.midnightMono => GlassStyle(
-      intensity: glassIntensity,
-      tint: const Color(0xFF0A0A0C),
-      tintAmount: 0.18,
-      tintStrength: 0.12,
-    ),
-    BackgroundVisual.aurora => GlassStyle(
-      intensity: glassIntensity,
-      tint: const Color(0xFF06231F),
-      tintAmount: 0.18,
-    ),
-    BackgroundVisual.darkOrbital => GlassStyle(
-      intensity: glassIntensity,
-      tint: seed,
-      tintAmount: 0.18,
-    ),
-  };
+  /// Liquid glass, restored to the 1.0.6 recipe Maximoff
+  /// approved (2026-12-31 correction): shader, capture,
+  /// tint/frost/lens behaviour exactly as 1.0.6. Themes adapt
+  /// AROUND it — only the tint COLOUR follows the active
+  /// background family; every parameter is the 1.0.6 value
+  /// (tintAmount 0.35, no tint floor). Do not retune.
+  GlassStyle get glass =>
+      GlassStyle(intensity: glassIntensity, tint: seed, tintAmount: 0.35);
 
-  /// Deep navy glass (1.0.6): bottom player capsule + player
-  /// play/pause button — dark blue, not bright royal.
+  /// Deep glass (1.0.6 navyGlass params: tintAmount 1.0,
+  /// tintStrength 0.8): bottom capsule + player play/pause.
+  /// Tint colour follows the theme family so capsule/player
+  /// match the app theme; parameters are untouched 1.0.6.
   GlassStyle get navyGlass => GlassStyle(
     intensity: glassIntensity,
-    tint: const Color(0xFF0A1E4A),
-    tintAmount: 0.85,
-    tintStrength: 0.68,
-  );
-
-  /// Player play/pause (Maximoff 2026-12-31): same colour family
-  /// as the active theme, deep glass, white icon — not fixed
-  /// navy everywhere. Capsule stays navy.
-  GlassStyle get playGlass => GlassStyle(
-    intensity: glassIntensity,
     tint: switch (background) {
-      BackgroundVisual.lightGlass => const Color(0xFF0A2A6B),
+      BackgroundVisual.lightGlass => const Color(0xFF0A1E4A),
       BackgroundVisual.sunsetVinyl => const Color(0xFF6B1E0A),
       BackgroundVisual.midnightMono => const Color(0xFF0A0A0C),
       BackgroundVisual.aurora => const Color(0xFF043B33),
-      BackgroundVisual.darkOrbital => deepGlassTint(seed),
+      BackgroundVisual.darkOrbital => const Color(0xFF0A1E4A),
     },
-    tintAmount: 0.92,
-    tintStrength: 0.82,
+    tintAmount: 1.0,
+    tintStrength: 0.8,
   );
 
-  /// Frosted sheet glass: readable over any backdrop, tinted by
-  /// theme family (a pink song seed tinted mono/aurora sheets
-  /// pink before).
+  /// Player play/pause: same deep glass as the capsule
+  /// (1.0.6), theme tint colour.
+  GlassStyle get playGlass => navyGlass;
+
+  /// Navigation rail: plain 1.0.6 glass, no special recipe.
+  GlassStyle get railGlass => glass;
+
+  /// Player panels/orbs/dock: plain 1.0.6 glass everywhere.
+  /// The scenery behind them (artwork + theme shapes) is
+  /// what changed, not the glass.
+  GlassStyle get playerGlass => glass;
+
+  /// Bottom capsule: deep glass (1.0.6 navyGlass).
+  GlassStyle get capsuleGlass => navyGlass;
+
+  /// Frosted sheet glass (1.0.6 _sheetGlass params:
+  /// intensity floor 0.72, tintAmount 0.85; tint colour is
+  /// the theme seed darkened, light themes lighten instead
+  /// so sheet text stays readable — colour, not glass).
   GlassStyle get sheetGlass => GlassStyle(
     intensity: math.max(glassIntensity, 0.72),
-    tint: switch (background) {
-      BackgroundVisual.lightGlass => Colors.white,
-      BackgroundVisual.sunsetVinyl => const Color(0xFFFFF3E2),
-      BackgroundVisual.midnightMono => const Color(0xFF0A0A0C),
-      BackgroundVisual.aurora => const Color(0xFF06231F),
-      BackgroundVisual.darkOrbital => deepGlassTint(seed),
-    },
-    tintAmount: isLight ? 0.25 : 0.45,
-    tintStrength: isLight ? 0.14 : 0.0,
-    light: isLight,
+    tint: isLight
+        ? Color.lerp(seed, Colors.white, 0.72)!
+        : Color.lerp(seed, Colors.black, 0.55)!,
+    tintAmount: 0.85,
   );
 
   // Type-safe pref reads: a value saved by an older build with a
@@ -1923,7 +1899,11 @@ class _ArtworkState extends State<Artwork> {
     final shown = _shown ?? widget.song;
     final art = shown.artwork;
     // Squircle clip (superellipse) — or a true circle at full radius.
-    final fallback = fallbackColor(widget.song.albumKey);
+    // 1.0.11 fallback artwork: theme container colour with
+    // concentric orbit rings, not a hash-coloured solid disc
+    // (bright blue slab fought every light/sunset theme).
+    final scheme = Theme.of(context).colorScheme;
+    final fallback = scheme.primaryContainer;
     final Widget clipped = Container(
       width: widget.size,
       height: widget.size,
@@ -1935,12 +1915,29 @@ class _ArtworkState extends State<Artwork> {
               gaplessPlayback: true,
               cacheWidth: (widget.size * 3).round(),
             )
-          : Icon(
-              Icons.music_note_rounded,
-              // fg was white-on-amber in dark mode, dark-on-violet
-              // in light: pick by the tile colour itself.
-              color: AppState.onAccent(fallback).withValues(alpha: 0.92),
-              size: widget.size * 0.45,
+          : Stack(
+              alignment: Alignment.center,
+              children: [
+                for (final f in [0.86, 0.64, 0.42])
+                  Container(
+                    width: widget.size * f,
+                    height: widget.size * f,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: scheme.onPrimaryContainer.withValues(
+                          alpha: 0.28,
+                        ),
+                        width: math.max(1.5, widget.size * 0.012),
+                      ),
+                    ),
+                  ),
+                Icon(
+                  Icons.music_note_rounded,
+                  color: scheme.onPrimaryContainer.withValues(alpha: 0.92),
+                  size: widget.size * 0.34,
+                ),
+              ],
             ),
     );
     if (widget.radius >= widget.size / 2) {
@@ -2082,6 +2079,61 @@ class _A11yButtonState extends State<A11yButton> {
   }
 }
 
+/// Symmetrical tune/settings icon (1.0.11). Material's
+/// tune_rounded has knobs at three different x positions —
+/// Maximoff: "The setting icon isn't symmetrical." This one
+/// is bilaterally symmetric about the vertical axis AND the
+/// horizontal axis: centre knob top/bottom, mirrored knob
+/// pair in the middle row, equal line lengths.
+class SymmetricalTuneIcon extends StatelessWidget {
+  const SymmetricalTuneIcon({
+    super.key,
+    required this.size,
+    required this.color,
+  });
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(painter: _SymmetricalTunePainter(color)),
+    );
+  }
+}
+
+class _SymmetricalTunePainter extends CustomPainter {
+  _SymmetricalTunePainter(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final line = Paint()
+      ..color = color
+      ..strokeWidth = w * 0.09
+      ..strokeCap = StrokeCap.round;
+    final knobFill = Paint()..color = color;
+    final rows = [0.24, 0.50, 0.76];
+    for (final f in rows) {
+      canvas.drawLine(Offset(w * 0.14, h * f), Offset(w * 0.86, h * f), line);
+    }
+    void knob(double cx, double cy) {
+      canvas.drawCircle(Offset(w * cx, h * cy), w * 0.115, knobFill);
+    }
+
+    knob(0.50, rows[0]);
+    knob(0.30, rows[1]);
+    knob(0.70, rows[1]);
+    knob(0.50, rows[2]);
+  }
+
+  @override
+  bool shouldRepaint(_SymmetricalTunePainter old) => old.color != color;
+}
+
 /// Circular glass button — an orb. Used for transport, header actions,
 /// rail icons: glass everywhere, in the round.
 class GlassOrb extends StatelessWidget {
@@ -2097,6 +2149,7 @@ class GlassOrb extends StatelessWidget {
     this.tooltip,
     this.style,
     this.foreground,
+    this.iconWidget,
   }) : assert(
          onTap == null || tooltip != null,
          'GlassOrb with onTap needs a tooltip as its accessible label',
@@ -2111,6 +2164,10 @@ class GlassOrb extends StatelessWidget {
   final String? tooltip;
   final GlassStyle? style;
   final Color? foreground;
+
+  /// Custom-drawn icon (symmetrical tune icon, 1.0.11) in
+  /// place of [icon]; receives size + resolved colour.
+  final Widget Function(double size, Color color)? iconWidget;
 
   @override
   Widget build(BuildContext context) {
@@ -2141,11 +2198,17 @@ class GlassOrb extends StatelessWidget {
                   ),
                 ),
               ),
-            Icon(
-              icon,
-              size: iconSize,
-              color: foreground ?? (active ? scheme.primary : context.fg),
-            ),
+            if (iconWidget != null)
+              iconWidget!(
+                iconSize,
+                foreground ?? (active ? scheme.primary : context.fg),
+              )
+            else
+              Icon(
+                icon,
+                size: iconSize,
+                color: foreground ?? (active ? scheme.primary : context.fg),
+              ),
           ],
         ),
       ),
@@ -2232,7 +2295,6 @@ class _GlassChipState extends State<GlassChip> {
     final icon = widget.icon;
     final active = widget.active;
     final expand = widget.expand;
-    final scheme = Theme.of(context).colorScheme;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _measure();
     });
@@ -2250,28 +2312,16 @@ class _GlassChipState extends State<GlassChip> {
         shadow: false,
         // Lens fills the chip (inset 5) so its edge rides the chip
         // rim — clean glass, no inner streak rectangle.
-        selectedCenter: active && !state.isLight && size != null
+        selectedCenter: active && size != null
             ? Offset(size.width / 2, size.height / 2)
             : null,
-        selectedSize: active && !state.isLight && size != null
+        selectedSize: active && size != null
             ? Size(size.width - 10, size.height - 10)
             : null,
         child: Container(
           // 48dp minimum target: compact chips were ~43 tall,
           // icon-less expanded chips ~36.
           constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-          decoration: active
-              ? BoxDecoration(
-                  borderRadius: BorderRadius.circular(26),
-                  color: scheme.primary.withValues(
-                    alpha: state.isLight ? 0.20 : 0.16,
-                  ),
-                  border: Border.all(
-                    color: scheme.primary.withValues(alpha: 0.85),
-                    width: 1.4,
-                  ),
-                )
-              : null,
           child: Align(
             alignment: Alignment.center,
             widthFactor: expand ? null : 1,
@@ -2383,17 +2433,19 @@ class GlassPanel extends StatelessWidget {
     required this.child,
     this.padding = const EdgeInsets.all(20),
     this.radius = 32,
+    this.style,
   });
   final AppState state;
   final Widget child;
   final EdgeInsets padding;
   final double radius;
+  final GlassStyle? style;
 
   @override
   Widget build(BuildContext context) {
     return GlassSurface(
       radius: radius,
-      style: state.glass,
+      style: style ?? state.glass,
       shadow: false,
       child: Padding(padding: padding, child: child),
     );

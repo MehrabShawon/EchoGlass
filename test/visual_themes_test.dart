@@ -57,8 +57,8 @@ List<Song> demoSongs() => [
 Future<void> snap(WidgetTester tester, String name) async {
   await tester.pump(const Duration(milliseconds: 600));
   await tester.pump(const Duration(milliseconds: 600));
-  await tester.pump(const Duration(milliseconds: 80));
-  await tester.pump(const Duration(milliseconds: 80));
+  await tester.pump(const Duration(milliseconds: 900));
+  await tester.pump(const Duration(milliseconds: 900));
   final boundary = tester.renderObject<RenderRepaintBoundary>(
     find.byKey(const ValueKey('preview-root')),
   );
@@ -292,7 +292,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     await tester.tap(find.text('Lyrics'));
     await tester.pump(const Duration(milliseconds: 600));
-    await tester.tap(find.byIcon(Icons.tune_rounded).first);
+    await tester.tap(find.byType(SymmetricalTuneIcon).first);
     await snap(tester, 'lyrics-tools-sunset');
     expect(tester.takeException(), isNull);
   });
@@ -456,7 +456,7 @@ void main() {
       Rect? rail, capsule;
       for (final e in find.byType(GlassSurface).evaluate()) {
         final r = tester.getRect(find.byWidget(e.widget));
-        if (r.width == 64 && r.height > 150) rail = r;
+        if (r.width == 72 && r.height > 150) rail = r;
         if (r.bottom > h - 30 && r.width > 300) capsule = r;
       }
       expect(rail, isNotNull, reason: 'h=$h');

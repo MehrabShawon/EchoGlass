@@ -777,7 +777,8 @@ class _DiscStageState extends State<DiscStage>
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               border: Border.all(
-                color: context.fg.withValues(alpha: 0.35),
+                color: Theme.of(context).colorScheme.primary
+                    .withValues(alpha: 0.45),
                 width: 2,
               ),
             ),
@@ -788,8 +789,9 @@ class _DiscStageState extends State<DiscStage>
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               border: Border.all(
-                color: context.fg.withValues(alpha: 0.18),
-                width: 10,
+                color: Theme.of(context).colorScheme.primary
+                    .withValues(alpha: 0.22),
+                width: 6,
               ),
             ),
           ),
@@ -822,15 +824,8 @@ class _DiscStageState extends State<DiscStage>
                   widget.state.player.current?.id == widget.song.id;
               return GlassOrb(
                 state: widget.state,
-                // Coloured glass centre (1.0.10): theme glass over
-                // artwork read as a flat white/black disc.
-                style: GlassStyle(
-                  intensity: widget.state.glassIntensity,
-                  tint: AppState.deepGlassTint(widget.state.seed),
-                  tintAmount: 0.85,
-                  tintStrength: 0.72,
-                ),
-                foreground: Colors.white,
+                // 1.0.6 glass centre orb: plain liquid glass
+                // over the artwork scenery capture.
                 icon: playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
                 tooltip: playing ? 'Pause' : 'Play ${widget.song.title}',
                 size: 72,
@@ -2574,7 +2569,7 @@ class SettingsScreen extends StatelessWidget {
     return ListView(
       padding: EdgeInsets.only(bottom: capsuleClearance(context)),
       children: [
-        orbitTitle(context, 'Orbital v1.0.10', 'Studio'),
+        orbitTitle(context, 'Orbital v1.0.11', 'Studio'),
         const SizedBox(height: 18),
 
         panel(
