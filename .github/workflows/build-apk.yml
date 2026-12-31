@@ -125,8 +125,13 @@ jobs:
         run: |
           SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           APKSIGNER=$(find "$SDK_ROOT/build-tools" -name apksigner | sort -V | tail -1)
+          echo "apksigner: $APKSIGNER"
           CERTS=$("$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk)
-          echo "$CERTS" | grep -E 'Signer #1 certificate (DN|SHA-256)'
+          # apksigner format varies by build-tools version
+          # ("V2 Signer: certificate DN:" vs "Signer #1
+          # certificate DN:"); match the common part, and
+          # never let this display grep fail the step.
+          echo "$CERTS" | grep -E 'certificate (DN|SHA-256)' || true
           # A debug-signed release breaks update continuity;
           # fail the run instead of publishing one.
           if echo "$CERTS" | grep -q 'Android Debug'; then
@@ -138,7 +143,7 @@ jobs:
           # over 1.0.9, so fail instead of publishing it. (Full
           # SHA-256 fingerprint pin still pending a published-APK
           # extraction; DN + debug checks are the interim guard.)
-          if ! echo "$CERTS" | grep -Eq 'Signer #1 certificate DN: CN=EchoGlass(,|$)'; then
+          if ! echo "$CERTS" | grep -Eq 'certificate DN: CN=EchoGlass(,|$)'; then
             echo "::error::Release APK is not signed with the permanent EchoGlass key"
             exit 1
           fi
