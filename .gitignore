@@ -10,3 +10,11 @@ android/local.properties
 android/.kotlin/
 android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
 *.log
+# Signing material must never be committed. These patterns
+# deliberately do not match .github/signing/*.jks.enc, the
+# encrypted keystore CI decrypts.
+*.jks
+*.keystore
+*.p12
+*.pfx
+key.properties

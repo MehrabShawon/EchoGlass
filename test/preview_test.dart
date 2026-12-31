@@ -7,6 +7,9 @@ import 'package:echoglass/main.dart';
 import 'package:echoglass/models.dart';
 import 'package:echoglass/player.dart';
 import 'package:echoglass/player_screen.dart';
+import 'package:echoglass/screens.dart'
+    show DuplicatesScreen, ListeningStatsScreen, SmartPlaylistEditor, editTags;
+import 'package:echoglass/smart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/rendering.dart';
@@ -111,6 +114,57 @@ void main() {
         ),
       );
       await snap(tester, name);
+    });
+  }
+
+  // Visual pass: sections/sheets the suite never rendered.
+  for (final (name, section) in [
+    ('artists', Section.artists),
+    ('folders', Section.folders),
+    ('genres', Section.genres),
+  ]) {
+    testWidgets('preview $name', (tester) async {
+      final state = await setup(tester);
+      // Shell resets sections not on the rail to home.
+      state.pill = [Section.home, section];
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: const ValueKey('preview-root'),
+          child: EchoGlassApp(state: state, initialSection: section),
+        ),
+      );
+      await snap(tester, name);
+    });
+  }
+  for (final bg in [
+    BackgroundVisual.lightGlass,
+    BackgroundVisual.sunsetVinyl,
+  ]) {
+    testWidgets('preview sheet queue ${bg.name}', (tester) async {
+      final state = await setup(tester);
+      state.appearanceMode = AppearanceMode.light;
+      state.setBackground(bg);
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: const ValueKey('preview-root'),
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: ThemeData(
+              useMaterial3: true,
+              colorScheme: ColorScheme.fromSeed(
+                seedColor: state.seed,
+                brightness: Brightness.light,
+              ).copyWith(primary: AppState.contrastAccent(state.seed, true)),
+              extensions: [state.tokens],
+            ),
+            home: PlayerScreen(state: state),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(find.text('Queue'));
+      await tester.pump(const Duration(milliseconds: 500));
+      await snap(tester, 'sheet-queue-${bg.name}');
     });
   }
 
@@ -269,20 +323,65 @@ void main() {
   for (final bg in BackgroundVisual.values) {
     testWidgets('preview appearance ${bg.name}', (tester) async {
       final state = await setup(tester);
-      state.appearanceMode = bg.isLight ? AppearanceMode.light : AppearanceMode.dark;
+      state.appearanceMode = bg.isLight
+          ? AppearanceMode.light
+          : AppearanceMode.dark;
       state.setBackground(bg);
-      await tester.pumpWidget(RepaintBoundary(key: const ValueKey('preview-root'),
-        child: EchoGlassApp(state: state, initialSection: Section.settings)));
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: const ValueKey('preview-root'),
+          child: EchoGlassApp(state: state, initialSection: Section.settings),
+        ),
+      );
       await snap(tester, 'appearance-${bg.name}');
       expect(state.background, bg);
-      expect(state.tokens.brightness, bg.isLight ? Brightness.light : Brightness.dark);
+      expect(
+        state.tokens.brightness,
+        bg.isLight ? Brightness.light : Brightness.dark,
+      );
+    });
+  }
+  // 1.0.10: player glass must read as glass in EVERY background —
+  // no flat white/black title/waveform/dock panels.
+  for (final bg in BackgroundVisual.values) {
+    testWidgets('preview player ${bg.name}', (tester) async {
+      final state = await setup(tester);
+      state.appearanceMode = bg.isLight
+          ? AppearanceMode.light
+          : AppearanceMode.dark;
+      state.setBackground(bg);
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: const ValueKey('preview-root'),
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: ThemeData(
+              useMaterial3: true,
+              colorScheme:
+                  ColorScheme.fromSeed(
+                    seedColor: state.seed,
+                    brightness: state.resolvedBrightness,
+                  ).copyWith(
+                    primary: AppState.contrastAccent(state.seed, state.isLight),
+                  ),
+              extensions: [state.tokens],
+            ),
+            home: PlayerScreen(state: state),
+          ),
+        ),
+      );
+      await snap(tester, 'player-${bg.name}');
     });
   }
   testWidgets('appearance picker filtered by mode', (tester) async {
     final state = await setup(tester);
     state.appearanceMode = AppearanceMode.light;
-    await tester.pumpWidget(RepaintBoundary(key: const ValueKey('preview-root'),
-      child: EchoGlassApp(state: state, initialSection: Section.settings)));
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: const ValueKey('preview-root'),
+        child: EchoGlassApp(state: state, initialSection: Section.settings),
+      ),
+    );
     await tester.pump(const Duration(milliseconds: 600));
     expect(find.text('Light Glass'), findsWidgets);
     expect(find.text('Sunset Vinyl'), findsWidgets);
@@ -294,8 +393,181 @@ void main() {
     await snap(tester, 'appearance-picker-dark');
     await tester.pump(const Duration(milliseconds: 2600));
   });
+  // Saved queues + playlist management live on Lists.
+  testWidgets('preview lists saved queues', (tester) async {
+    final state = await setup(tester);
+    state.savedQueues = [
+      SavedQueue(
+        name: 'Night drive',
+        songIds: ['1', '2', '3'],
+        index: 1,
+        positionMs: 52000,
+      ),
+    ];
+    state.playlists = [
+      Playlist(name: 'Chill', songIds: ['0', '4', '5']),
+    ];
+    state.pill = [Section.home, Section.music, Section.playlists];
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: const ValueKey('preview-root'),
+        child: EchoGlassApp(state: state, initialSection: Section.playlists),
+      ),
+    );
+    await snap(tester, 'lists');
+    // Saved-queue section sits below the smart lists; scroll to it.
+    await tester.drag(find.byType(ListView), const Offset(0, -700));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('Save current queue'), findsWidgets);
+    expect(find.text('Night drive'), findsWidgets);
+    await snap(tester, 'lists-saved-queues');
+  });
+  testWidgets('library caches invalidate on rescan', (tester) async {
+    final state = await setup(tester);
+    state.query = 'mine';
+    final first = state.filtered;
+    expect(identical(first, state.filtered), isTrue);
+    expect(first.map((s) => s.title), ['R U Mine?']);
+    final albums = state.groupBy((s) => s.album, cacheKey: 'album');
+    expect(
+      identical(albums, state.groupBy((s) => s.album, cacheKey: 'album')),
+      isTrue,
+    );
+    expect(identical(state.byId, state.byId), isTrue);
+    // Rescan replaces the list: every cache must rebuild.
+    state.songs = demoSongs().take(2).toList();
+    expect(state.filtered.length, 1);
+    expect(state.byId.length, 2);
+    expect(state.groupBy((s) => s.album, cacheKey: 'album').length, 2);
+    state.query = 'zzz-no-match';
+    expect(state.filtered, isEmpty);
+  });
+
+  testWidgets('preview home empty library + permission', (tester) async {
+    final state = await setup(tester);
+    state.songs = [];
+    state.player.current = null;
+    state.player.queueSongs = [];
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: const ValueKey('preview-root'),
+        child: EchoGlassApp(state: state, initialSection: Section.home),
+      ),
+    );
+    await snap(tester, 'home-empty');
+    expect(find.text('No music found yet'), findsOneWidget);
+    state.permission = false;
+    state.permissionRequested = true;
+    state.notifyListeners();
+    await snap(tester, 'permission-denied');
+    expect(find.text('Try again'), findsOneWidget);
+  });
+
+  testWidgets('preview edit tags sheet', (tester) async {
+    final state = await setup(tester);
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: const ValueKey('preview-root'),
+        child: EchoGlassApp(state: state, initialSection: Section.music),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    final ctx = tester.element(find.text('Songs').first);
+    editTags(ctx, state, state.songs[1]);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('Edit tags'), findsOneWidget);
+    expect(find.text('Save tagged copy'), findsOneWidget);
+    await snap(tester, 'edit-tags');
+    // Empty edits: inline error, sheet stays usable (no busy wedge).
+    for (final field in find.byType(TextField).evaluate()) {
+      await tester.enterText(find.byWidget(field.widget), '');
+    }
+    await tester.ensureVisible(find.text('Save tagged copy'));
+    await tester.tap(find.text('Save tagged copy'));
+    await tester.pump();
+    expect(find.text('Add at least one tag to save.'), findsOneWidget);
+    expect(find.text('Save tagged copy'), findsOneWidget);
+    expect(find.text('Preparing…'), findsNothing);
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('preview smart stats duplicates', (tester) async {
+    final state = await setup(tester);
+    state.player.playCounts.addAll({'0': 42, '1': 73, '2': 12, '4': 5});
+    state.player.favorites.addAll({'1', '2'});
+    state.smartPlaylists = [
+      SmartPlaylist(
+        name: 'Heavy rotation',
+        rules: [SmartRule(field: SmartField.minPlays, number: 10)],
+        sort: SmartSort.mostPlayed,
+      ),
+    ];
+    // A duplicate copy of R U Mine? for the finder preview.
+    final orig = state.songs[1];
+    state.songs = [
+      ...state.songs,
+      Song(
+        id: 'dup1',
+        uri: 'content://dup1',
+        path: '/Download/R U Mine.mp3',
+        title: orig.title,
+        artist: orig.artist,
+        album: orig.album,
+        albumId: orig.albumId,
+        durationMs: orig.durationMs + 800,
+        folder: '/Download',
+        dateAdded: 9999,
+      ),
+    ];
+    state.pill = [Section.home, Section.playlists];
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: const ValueKey('preview-root'),
+        child: EchoGlassApp(state: state, initialSection: Section.playlists),
+      ),
+    );
+    await snap(tester, 'lists-smart');
+    expect(find.text('Heavy rotation'), findsOneWidget);
+    expect(find.text('New smart playlist'), findsOneWidget);
+
+    Widget page(Widget child) => RepaintBoundary(
+      key: const ValueKey('preview-root'),
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          useMaterial3: true,
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: state.seed,
+            brightness: Brightness.dark,
+          ).copyWith(primary: AppState.contrastAccent(state.seed, false)),
+          extensions: [state.tokens],
+        ),
+        home: child,
+      ),
+    );
+    await tester.pumpWidget(page(ListeningStatsScreen(state: state)));
+    await snap(tester, 'listening-stats');
+    expect(find.text('Total plays'), findsOneWidget);
+    await tester.pumpWidget(page(DuplicatesScreen(state: state)));
+    await snap(tester, 'duplicates');
+    expect(find.text('Suggested keep'), findsOneWidget);
+    await tester.pumpWidget(page(SmartPlaylistEditor(state: state)));
+    await snap(tester, 'smart-editor');
+    expect(find.text('Match all rules'), findsOneWidget);
+  });
+
   test('light accent contrast-dark, dark accent light (1.0.8)', () {
-    expect(AppState.contrastAccent(const Color(0xFFB9D6FE), true).computeLuminance(), lessThan(0.20));
-    expect(AppState.contrastAccent(const Color(0xFF1E3A8A), false).computeLuminance(), greaterThan(0.28));
+    expect(
+      AppState.contrastAccent(const Color(0xFFB9D6FE), true).computeLuminance(),
+      lessThan(0.20),
+    );
+    expect(
+      AppState.contrastAccent(
+        const Color(0xFF1E3A8A),
+        false,
+      ).computeLuminance(),
+      greaterThan(0.28),
+    );
   });
 }

@@ -72,7 +72,9 @@ void main() {
   float inside = max(-d, 0.0);
 
   // Morphe BAR band: min(44% of height, 30.8dp).
-  float bevel = clamp(min(u_size.y * 0.44, 30.8), 6.0, 30.8);
+  // 1.0.10: large panels (title/waveform/dock) get a wider bevel
+  // so refraction reads across them, not just a hairline rim.
+  float bevel = clamp(min(max(u_size.y * 0.44, min(u_size.x, u_size.y) * 0.30), 46.0), 6.0, 46.0);
   float e = clamp(inside / bevel, 0.0, 1.0); // 0 rim, 1 interior
 
   float eps = 2.0;
@@ -87,7 +89,7 @@ void main() {
   float pp = 3.0;
   float h = pow(max(1.0 - pow(1.0 - e, pp), 0.0001), 1.0 / pp);
   float slope = pow(1.0 - e, pp - 1.0) / max(pow(h, pp - 1.0), 0.02);
-  slope *= 1.35;
+  slope *= 1.75; // 1.0.10 stronger rim bend, panels read flat
   float sinT = slope / sqrt(1.0 + slope * slope);
   float cosT = 1.0 / sqrt(1.0 + slope * slope);
   float bendR = snellBend(sinT, cosT, 1.475);
@@ -100,14 +102,14 @@ void main() {
   // Light glass (1.0.9): thicker effective lens so rim bending
   // reads over bright pastel backdrops where white-on-white
   // highlights vanish. Dark path keeps Morphe thickness exactly.
-  float thickness = mix(20.0, 31.0, u_light);
+  float thickness = mix(27.0, 38.0, u_light); // 1.0.10
   float shift = thickness;
   vec2 dispG = n * bendG * shift;
   vec2 dispR = n * bendR * shift;
   vec2 dispB = n * bendB * shift;
 
   // Droplet pull (Morphe pullY ~0.055): slight interior magnification.
-  float pullY = 0.055;
+  float pullY = 0.02; // 1.0.10 was cancelling right-rim bend
   float pullX = pullY * min(1.0, (center.y * 1.45) / max(center.x, 1.0));
   vec2 pull = (p - center) * vec2(pullX, pullY);
 
@@ -176,12 +178,14 @@ void main() {
 
   // Dark tint #1A1C22 at 20%, contrast rise where backdrop is bright
   // (Morphe contrastTint 0.55), blended toward the song-theme tint.
-  float tintA = mix(0.20, 0.38, smoothstep(0.35, 0.9, lum));
+  // 1.0.10: tint veil cut hard — at 0.20-0.38 large panels read
+  // as flat white/black slabs with no glass (Maximoff screenshots).
+  float tintA = mix(0.07, 0.16, smoothstep(0.35, 0.9, lum));
   // Surfaces that must hold a colour (deep-navy capsule/play,
   // 1.0.6) raise the tint floor; 0 = Morphe recipe unchanged.
   tintA = max(tintA, u_tint_strength);
   // Light: never let the white tint floor wash out refraction.
-  tintA = mix(tintA, min(tintA, 0.34), u_light);
+  tintA = mix(tintA, min(tintA, 0.15), u_light);
   vec3 tintBase = mix(vec3(0.102, 0.110, 0.133), vec3(1.0), u_light);
   vec3 tintCol = mix(tintBase, u_tint_rgb, u_tint);
   col = mix(col, tintCol, tintA);
@@ -195,11 +199,11 @@ void main() {
 
   // Schlick Fresnel + directional rim (gloss 92%).
   float fresnel = 0.04 + 0.96 * pow(1.0 - cosT, 5.0);
-  float band = pow(1.0 - e, 2.0);
+  float band = pow(1.0 - e, 1.55);
   vec2 lightDir = normalize(vec2(-0.7, -0.7));
   float facing = clamp(dot(n, lightDir), 0.0, 1.0);
   float facing2 = clamp(dot(n, -lightDir), 0.0, 1.0);
-  col += band * pow(facing, 1.6) * (0.30 + 0.80 * fresnel) * 0.92;
+  col += band * pow(facing, 1.6) * (0.38 + 0.95 * fresnel) * 0.92;
   col += band * pow(facing2, 2.4) * (0.10 + 0.28 * fresnel) * 0.92;
 
   // Specular glint on tilted bevel normal.
@@ -226,9 +230,9 @@ void main() {
   // Top-dome gloss + bottom bounce (Morphe, in-shader).
   float relY = clamp(p.y / max(u_size.y, 1.0), 0.0, 1.0);
   float topDome = 1.0 - smoothstep(0.0, 0.40, relY);
-  col = mix(col, vec3(1.0), topDome * topDome * 0.07 * 0.92);
+  col = mix(col, vec3(1.0), topDome * topDome * 0.035 * 0.92);
   float botT = smoothstep(0.70, 1.0, relY);
-  col += vec3(0.92, 0.94, 0.98) * botT * botT * 0.06 * 0.92;
+  col += vec3(0.92, 0.94, 0.98) * botT * botT * 0.03 * 0.92;
 
   frag_color = vec4(col, 1.0);
 }

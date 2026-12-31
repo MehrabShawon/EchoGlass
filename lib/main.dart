@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:audio_session/audio_session.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show OrdinalSortKey;
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 
@@ -13,18 +15,50 @@ import 'screens.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await preloadGlass();
-  final player = AudioPlayer();
+  // Audio focus: proper music session so calls/navigation duck
+  // or pause us, other players pause us, and unplugging
+  // headphones (becoming noisy) pauses instead of blasting the
+  // speaker. just_audio's interruption handling does the work;
+  // this makes the session attributes explicit, not default.
+  final session = await AudioSession.instance;
+  await session.configure(const AudioSessionConfiguration.music());
+  final equalizer = AndroidEqualizer();
+  final loudness = AndroidLoudnessEnhancer();
+  final player = AudioPlayer(
+    handleInterruptions: true,
+    androidApplyAudioAttributes: true,
+    audioPipeline: AudioPipeline(androidAudioEffects: [loudness, equalizer]),
+  );
+  await loadAndroidSdkInt();
   final handler = await AudioService.init(
     builder: () => EchoAudioHandler(player),
     config: const AudioServiceConfig(
       androidNotificationChannelId: 'com.shawon.echoglass.playback',
       androidNotificationChannelName: 'Orbital playback',
+      androidNotificationChannelDescription:
+          'Playback controls for the current song',
       androidNotificationOngoing: true,
+      androidStopForegroundOnPause: true,
+      androidResumeOnClick: true,
+      androidNotificationClickStartsActivity: true,
+      // Alpha-only silhouette; the default full-colour launcher
+      // icon renders as a tinted blob in the status bar.
+      androidNotificationIcon: 'drawable/ic_notification',
     ),
   );
-  final controller = PlayerController(handler)..listenIndex();
+  final controller = PlayerController(
+    handler,
+    equalizer: equalizer,
+    loudness: loudness,
+  )..listenIndex();
   final state = AppState(controller);
-  await state.init();
+  try {
+    await state.init();
+  } catch (_) {
+    // A headless start (widget/headset after process death)
+    // must still reach runApp, or opening the app later on
+    // the cached engine shows a blank screen.
+  }
   runApp(EchoGlassApp(state: state));
 }
 
@@ -56,6 +90,19 @@ class _EchoGlassAppState extends State<EchoGlassApp>
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState lifecycle) {
+    if (lifecycle == AppLifecycleState.resumed) state.onResumed();
+    // Backgrounded/detached: the process may be killed before
+    // the next 5-second position tick, so persist the exact
+    // resume point (and widget state) now.
+    if (lifecycle == AppLifecycleState.paused ||
+        lifecycle == AppLifecycleState.inactive ||
+        lifecycle == AppLifecycleState.detached) {
+      state.saveResumeNow();
+    }
+  }
+
+  @override
   void didChangePlatformBrightness() {
     if (state.appearanceMode == AppearanceMode.system) setState(() {});
   }
@@ -68,31 +115,203 @@ class _EchoGlassAppState extends State<EchoGlassApp>
         // Per-song theme: seed colour animates, whole app morphs.
         return TweenAnimationBuilder<Color?>(
           tween: ColorTween(end: state.seed),
-          duration: const Duration(milliseconds: 900),
+          duration: motionDuration(context, const Duration(milliseconds: 900)),
           curve: Curves.easeInOut,
           builder: (context, seed, _) {
-            final scheme = ColorScheme.fromSeed(
-              seedColor: seed ?? state.seed,
-              brightness: state.resolvedBrightness,
-            ).copyWith(
-              primary: AppState.contrastAccent(seed ?? state.seed, state.isLight),
+            final accent = AppState.contrastAccent(
+              seed ?? state.seed,
+              state.isLight,
             );
+            final tokens = state.tokens;
+            final sheet = state.sheetColor;
+            // Everything Material paints by default (dialogs,
+            // sheets, snackbars, switches, text fields, buttons)
+            // must follow the active background + tokens, not the
+            // raw seed scheme: sunset dialogs were blue-grey,
+            // snackbars seed-tinted, onPrimary matched a primary
+            // colour that is never actually painted.
+            final scheme =
+                ColorScheme.fromSeed(
+                  seedColor: seed ?? state.seed,
+                  brightness: state.resolvedBrightness,
+                ).copyWith(
+                  primary: accent,
+                  onPrimary: AppState.onAccent(accent),
+                  surface: sheet,
+                  onSurface: tokens.fg,
+                  surfaceContainerLow: sheet,
+                  surfaceContainer: sheet,
+                  surfaceContainerHigh: sheet,
+                  surfaceContainerHighest: sheet,
+                  onSurfaceVariant: tokens.sub,
+                  outline: tokens.sub.withValues(alpha: 0.55),
+                  outlineVariant: tokens.sub.withValues(alpha: 0.30),
+                );
             return MaterialApp(
               title: 'Orbital',
               debugShowCheckedModeBanner: false,
               theme: ThemeData(
                 useMaterial3: true,
                 colorScheme: scheme,
-                scaffoldBackgroundColor: state.isLight
-                    ? const Color(0xFFEAF0F7)
-                    : const Color(0xFF0B0D14),
+                scaffoldBackgroundColor: state.baseColor,
                 extensions: [state.tokens],
+                iconTheme: IconThemeData(color: tokens.fg),
+                dividerTheme: DividerThemeData(
+                  color: tokens.fg.withValues(alpha: 0.18),
+                ),
+                progressIndicatorTheme: ProgressIndicatorThemeData(
+                  color: accent,
+                  linearTrackColor: tokens.fg.withValues(alpha: 0.20),
+                ),
                 sliderTheme: SliderThemeData(
-                  activeTrackColor: scheme.primary,
-                  inactiveTrackColor: state.tokens.fg.withValues(alpha: 0.24),
-                  thumbColor: state.tokens.fg,
+                  activeTrackColor: accent,
+                  inactiveTrackColor: tokens.fg.withValues(alpha: 0.32),
+                  thumbColor: tokens.fg,
+                  overlayColor: accent.withValues(alpha: 0.20),
+                  valueIndicatorColor: sheet,
+                  valueIndicatorTextStyle: TextStyle(color: tokens.fg),
+                ),
+                switchTheme: SwitchThemeData(
+                  thumbColor: WidgetStateProperty.resolveWith(
+                    (states) => states.contains(WidgetState.selected)
+                        ? AppState.onAccent(accent)
+                        : tokens.sub,
+                  ),
+                  trackColor: WidgetStateProperty.resolveWith(
+                    (states) => states.contains(WidgetState.selected)
+                        ? accent
+                        : tokens.fg.withValues(alpha: 0.18),
+                  ),
+                  trackOutlineColor: WidgetStateProperty.all(
+                    Colors.transparent,
+                  ),
+                ),
+                filledButtonTheme: FilledButtonThemeData(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                    backgroundColor: accent,
+                    foregroundColor: AppState.onAccent(accent),
+                    disabledBackgroundColor: tokens.fg.withValues(alpha: 0.16),
+                    disabledForegroundColor: tokens.sub,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(28),
+                    ),
+                    textStyle: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+                outlinedButtonTheme: OutlinedButtonThemeData(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                    foregroundColor: tokens.fg,
+                    side: BorderSide(color: tokens.fg.withValues(alpha: 0.40)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(28),
+                    ),
+                    textStyle: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+                textButtonTheme: TextButtonThemeData(
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                    foregroundColor: accent,
+                    textStyle: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+                inputDecorationTheme: InputDecorationTheme(
+                  labelStyle: TextStyle(color: tokens.sub),
+                  hintStyle: TextStyle(color: tokens.sub),
+                  enabledBorder: UnderlineInputBorder(
+                    borderSide: BorderSide(
+                      color: tokens.sub.withValues(alpha: 0.55),
+                    ),
+                  ),
+                  focusedBorder: UnderlineInputBorder(
+                    borderSide: BorderSide(color: accent, width: 2),
+                  ),
+                ),
+                textSelectionTheme: TextSelectionThemeData(
+                  cursorColor: accent,
+                  selectionColor: accent.withValues(alpha: 0.35),
+                  selectionHandleColor: accent,
+                ),
+                listTileTheme: ListTileThemeData(
+                  minTileHeight: 56,
+                  iconColor: tokens.fg,
+                  textColor: tokens.fg,
+                  subtitleTextStyle: TextStyle(color: tokens.sub),
+                ),
+                dialogTheme: DialogThemeData(
+                  backgroundColor: sheet,
+                  surfaceTintColor: Colors.transparent,
+                  titleTextStyle: TextStyle(
+                    color: tokens.fg,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                  ),
+                  contentTextStyle: TextStyle(color: tokens.sub, height: 1.4),
+                  shape: ContinuousRectangleBorder(
+                    borderRadius: BorderRadius.circular(64),
+                  ),
+                ),
+                bottomSheetTheme: BottomSheetThemeData(
+                  backgroundColor: sheet,
+                  surfaceTintColor: Colors.transparent,
+                  shape: const ContinuousRectangleBorder(
+                    borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(72),
+                    ),
+                  ),
+                ),
+                snackBarTheme: SnackBarThemeData(
+                  backgroundColor: sheet,
+                  contentTextStyle: TextStyle(
+                    color: tokens.fg,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  actionTextColor: accent,
+                  behavior: SnackBarBehavior.floating,
+                  // Clear the bottom player capsule.
+                  // Capsule top sits 105px from the bottom
+                  // (18 margin + 87 tall); clear it with a gap.
+                  // No nav-inset term here: Scaffold's layout
+                  // already lifts a floating snackbar by
+                  // viewPadding.bottom, matching the capsule's
+                  // own inset shift (adding it here rose the
+                  // snackbar by twice the inset — Pass 19 test).
+                  insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 113),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
+                    side: BorderSide(color: tokens.fg.withValues(alpha: 0.16)),
+                  ),
                 ),
               ),
+              // Cap extreme text scaling so glass rows/capsule
+              // never overflow; 1.6x honours Android large text
+              // (was 1.3x, which silently shrank it back).
+              builder: (context, child) {
+                final mq = MediaQuery.of(context);
+                return MediaQuery(
+                  data: mq.copyWith(
+                    textScaler: mq.textScaler.clamp(
+                      minScaleFactor: 0.85,
+                      maxScaleFactor: 1.6,
+                    ),
+                  ),
+                  child: AnnotatedRegion<SystemUiOverlayStyle>(
+                    value: SystemUiOverlayStyle(
+                      statusBarColor: Colors.transparent,
+                      statusBarIconBrightness: state.isLight
+                          ? Brightness.dark
+                          : Brightness.light,
+                      systemNavigationBarColor: state.baseColor,
+                      systemNavigationBarIconBrightness: state.isLight
+                          ? Brightness.dark
+                          : Brightness.light,
+                    ),
+                    child: child!,
+                  ),
+                );
+              },
               home: Shell(state: state, initialSection: widget.initialSection),
             );
           },
@@ -206,6 +425,14 @@ class _ShellState extends State<Shell> {
       section = state.pill.first;
     }
     final current = state.player.current;
+    // System navigation inset: with 3-button navigation the
+    // bar overlays the bottom 48px or so, and the capsule
+    // (bottom: 18) sat underneath it. Everything anchored to
+    // the capsule — toast, rail reserve, list clearance —
+    // shifts up by the same inset so their relative geometry
+    // is preserved. Gesture nav reports 0 here, so that
+    // geometry is unchanged.
+    final navInset = MediaQuery.viewPaddingOf(context).bottom;
     // Back handling (1.0.5): sections are state, not routes, so
     // without this Android back at the root exited the app from
     // any tab. Player/sheets/dialogs/detail pages are real
@@ -239,35 +466,89 @@ class _ShellState extends State<Shell> {
                 ),
               ),
               Positioned.fill(
-                child: SafeArea(
-                  bottom: false,
-                  child: Padding(
-                    // Full width underneath the floating rail:
-                    // no right-side reserve at all (1.0.3).
-                    padding: const EdgeInsets.only(top: 74),
-                    child: state.loading
-                        ? Center(child: CircularProgressIndicator())
-                        : !state.permission
-                        ? _permission()
-                        : AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 420),
-                            switchInCurve: Curves.easeOutCubic,
-                            switchOutCurve: Curves.easeInCubic,
-                            transitionBuilder: (child, anim) => FadeTransition(
-                              opacity: anim,
-                              child: SlideTransition(
-                                position: Tween(
-                                  begin: const Offset(0, 0.04),
-                                  end: Offset.zero,
-                                ).animate(anim),
-                                child: child,
+                child: Semantics(
+                  container: true,
+                  explicitChildNodes: true,
+                  sortKey: const OrdinalSortKey(2, name: 'shell'),
+                  child: SafeArea(
+                    bottom: false,
+                    child: Padding(
+                      // Full width underneath the floating rail:
+                      // no right-side reserve at all (1.0.3).
+                      padding: const EdgeInsets.only(top: 74),
+                      child: state.loading
+                          ? Center(
+                              child: GlassSurface(
+                                radius: 32,
+                                style: state.glass,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 24,
+                                    vertical: 18,
+                                  ),
+                                  // Loose Flexible: the card still
+                                  // shrink-wraps around the label
+                                  // when it fits, but on narrow
+                                  // screens / large text the label
+                                  // ellipsizes instead of
+                                  // overflowing the row.
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      ExcludeSemantics(
+                                        child: SizedBox(
+                                          width: 20,
+                                          height: 20,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2.5,
+                                            color: context.fg,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 14),
+                                      Flexible(
+                                        fit: FlexFit.loose,
+                                        child: Text(
+                                          'Building your library…',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: context.fg,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            )
+                          : !state.permission
+                          ? _permission()
+                          : AnimatedSwitcher(
+                              duration: motionDuration(
+                                context,
+                                const Duration(milliseconds: 420),
+                              ),
+                              switchInCurve: Curves.easeOutCubic,
+                              switchOutCurve: Curves.easeInCubic,
+                              transitionBuilder: (child, anim) =>
+                                  FadeTransition(
+                                    opacity: anim,
+                                    child: SlideTransition(
+                                      position: Tween(
+                                        begin: const Offset(0, 0.04),
+                                        end: Offset.zero,
+                                      ).animate(anim),
+                                      child: child,
+                                    ),
+                                  ),
+                              child: KeyedSubtree(
+                                key: ValueKey(section),
+                                child: _screen(section),
                               ),
                             ),
-                            child: KeyedSubtree(
-                              key: ValueKey(section),
-                              child: _screen(section),
-                            ),
-                          ),
+                    ),
                   ),
                 ),
               ),
@@ -276,55 +557,68 @@ class _ShellState extends State<Shell> {
                 top: 0,
                 left: 0,
                 right: 0,
-                child: SafeArea(
-                  bottom: false,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-                    child: Row(
-                      children: [
-                        GlassSurface(
-                          radius: 30,
-                          style: state.glass,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 20,
-                              vertical: 13,
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.blur_circular_rounded,
-                                  color: Theme.of(context).colorScheme.primary,
-                                  size: 22,
-                                ),
-                                const SizedBox(width: 10),
-                                Text(
-                                  'Orbital',
-                                  style: TextStyle(
-                                    color: context.fg,
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w900,
-                                    letterSpacing: -0.4,
+                child: Semantics(
+                  container: true,
+                  explicitChildNodes: true,
+                  sortKey: const OrdinalSortKey(1, name: 'shell'),
+                  child: SafeArea(
+                    bottom: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                      child: Row(
+                        children: [
+                          Flexible(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: GlassSurface(
+                                radius: 30,
+                                style: state.glass,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 20,
+                                    vertical: 13,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.blur_circular_rounded,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .primary,
+                                        size: 22,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Text(
+                                        'Orbital',
+                                        style: TextStyle(
+                                          color: context.fg,
+                                          fontSize: 18,
+                                          fontWeight: FontWeight.w900,
+                                          letterSpacing: -0.4,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                              ],
+                              ),
                             ),
                           ),
-                        ),
-                        const Spacer(),
-                        // Studio orb only (1.0.5): the old search orb
-                        // just jumped to Songs, where the search
-                        // field already lives — a duplicate.
-                        GlassOrb(
-                          state: state,
-                          icon: Icons.tune_rounded,
-                          size: 52,
-                          tooltip: 'Studio',
-                          active: section == Section.settings,
-                          onTap: _toggleStudio,
-                        ),
-                      ],
+                          const Spacer(),
+                          // Studio orb only (1.0.5): the old search orb
+                          // just jumped to Songs, where the search
+                          // field already lives — a duplicate.
+                          GlassOrb(
+                            state: state,
+                            icon: Icons.tune_rounded,
+                            size: 52,
+                            tooltip: 'Studio',
+                            active: section == Section.settings,
+                            onTap: _toggleStudio,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -333,12 +627,27 @@ class _ShellState extends State<Shell> {
               Positioned(
                 right: 12,
                 top: 0,
-                bottom: 0,
-                child: Center(
-                  child: _GlassRail(
-                    state: state,
-                    section: section,
-                    onSelect: _select,
+                // Centre the rail in the space above the nav
+                // bar, not the full screen: combined with the
+                // reserve below, the rail's bottom edge rises
+                // by the full inset, matching the capsule.
+                bottom: navInset,
+                child: Semantics(
+                  container: true,
+                  explicitChildNodes: true,
+                  sortKey: const OrdinalSortKey(3, name: 'shell'),
+                  child: Center(
+                    child: _GlassRail(
+                      state: state,
+                      section: section,
+                      onSelect: _select,
+                      // Fit between header and capsule on short
+                      // screens instead of overlapping both.
+                      maxHeight:
+                          MediaQuery.sizeOf(context).height -
+                          (current != null ? 226 : 160) -
+                          navInset,
+                    ),
                   ),
                 ),
               ),
@@ -349,15 +658,20 @@ class _ShellState extends State<Shell> {
                 Positioned(
                   left: 16,
                   right: 16,
-                  bottom: 18,
-                  child: _WaveCapsule(state: state),
+                  bottom: 18 + navInset,
+                  child: Semantics(
+                    container: true,
+                    explicitChildNodes: true,
+                    sortKey: const OrdinalSortKey(4, name: 'shell'),
+                    child: _WaveCapsule(state: state),
+                  ),
                 ),
               // Glass toast: first back press on home.
               if (_exitHint)
                 Positioned(
                   left: 0,
                   right: 0,
-                  bottom: current != null ? 118 : 28,
+                  bottom: (current != null ? 118 : 28) + navInset,
                   child: Center(
                     child: GlassSurface(
                       radius: 24,
@@ -367,12 +681,15 @@ class _ShellState extends State<Shell> {
                           horizontal: 20,
                           vertical: 12,
                         ),
-                        child: Text(
-                          'Press back again to close',
-                          style: TextStyle(
-                            color: context.fg,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            'Press back again to close',
+                            style: TextStyle(
+                              color: context.fg,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ),
                       ),
@@ -387,37 +704,95 @@ class _ShellState extends State<Shell> {
   }
 
   Widget _permission() {
+    final denied = state.permissionRequested && !state.permission;
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.library_music_rounded, color: context.fg, size: 64),
-            const SizedBox(height: 18),
-            Text(
-              'Orbital needs your music',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: context.fg,
-                fontSize: 24,
-                fontWeight: FontWeight.w900,
+        padding: const EdgeInsets.fromLTRB(24, 24, 84, 24),
+        child: GlassSurface(
+          radius: 40,
+          style: state.glass,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(28, 32, 28, 28),
+            // Scrollable: the card overflowed by 164px in
+            // landscape, cutting off the Allow button.
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.library_music_rounded,
+                    color: context.fg,
+                    size: 56,
+                  ),
+                  const SizedBox(height: 18),
+                  Text(
+                    'Orbital needs your music',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: context.fg,
+                      fontSize: 24,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    denied
+                        ? 'Access was not granted. Tap below to try '
+                              'again — if no prompt appears, allow '
+                              'Music and audio for Orbital in system '
+                              'Settings, then come back.'
+                        : 'Allow audio access to build your offline '
+                              'library. Nothing leaves your phone.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: context.sub, height: 1.4),
+                  ),
+                  const SizedBox(height: 18),
+                  for (final line in const [
+                    'Liquid glass that bends with every song',
+                    'Letter-synced lyrics, tap a word to jump',
+                    'No account, no streaming, no tracking',
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.check_circle_rounded,
+                            size: 18,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              line,
+                              style: TextStyle(
+                                color: context.fg,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  const SizedBox(height: 14),
+                  FilledButton.icon(
+                    onPressed: state.requestAndScan,
+                    icon: const Icon(Icons.lock_open_rounded),
+                    label: Text(denied ? 'Try again' : 'Allow access'),
+                  ),
+                  if (denied) ...[
+                    const SizedBox(height: 6),
+                    TextButton.icon(
+                      onPressed: openAppSettings,
+                      icon: const Icon(Icons.settings_rounded, size: 18),
+                      label: const Text('Open system Settings'),
+                    ),
+                  ],
+                ],
               ),
             ),
-            const SizedBox(height: 8),
-            Text(
-              'Allow audio access to build your offline library. '
-              'Nothing leaves your phone.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: context.sub),
-            ),
-            const SizedBox(height: 22),
-            FilledButton.icon(
-              onPressed: state.requestAndScan,
-              icon: const Icon(Icons.lock_open_rounded),
-              label: const Text('Allow access'),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -435,30 +810,59 @@ class _GlassRail extends StatelessWidget {
     required this.state,
     required this.section,
     required this.onSelect,
+    required this.maxHeight,
   });
   final AppState state;
   final Section section;
   final ValueChanged<Section> onSelect;
 
+  /// Height available between header and capsule. On short
+  /// screens (landscape/split) the full-size rail overlapped the
+  /// studio orb and the player capsule, blocking their taps.
+  final double maxHeight;
+
   @override
   Widget build(BuildContext context) {
     final items = state.pill;
     final index = items.indexOf(section);
-    const itemH = 62.0;
     const railW = 64.0;
+    // Total height is itemH*(n-1)+railW (end padding formula
+    // below); solve for the item height that fits maxHeight.
+    // No 34px floor: the floor made fullHeight exceed
+    // maxHeight on short screens, so the centred rail
+    // overlapped the header/capsule it was meant to clear.
+    // Below ~34 the rail is icon-only and the icon shrinks
+    // with the item (see _RailItem) instead of overflowing.
+    final available = maxHeight.clamp(0.0, double.infinity);
+    final perItemCap = items.isEmpty ? 62.0 : available / items.length;
+    final itemH =
+        (items.length < 2 ? 62.0 : (available - railW) / (items.length - 1))
+            .clamp(0.0, perItemCap < 62.0 ? perItemCap : 62.0);
+    final showLabels = itemH >= 44;
     // Lens symmetry (1.0.5): the 52px lens circle sits 6px from
     // every pill edge at the end items, concentric with the pill
     // ends (arc centre 32px from each end). That fixes the end
     // padding at 32 - itemH/2 = 1px; the old 8px padding put the
-    // lens 13px from the end but 6px from the sides.
-    const pad = railW / 2 - itemH / 2;
+    // lens 13px from the end but 6px from the sides. The clamp
+    // only bites when maxHeight < railW (degenerate split
+    // screen), where the symmetric padding alone would exceed
+    // the available height.
+    final pad = (railW / 2 - itemH / 2).clamp(
+      0.0,
+      ((available - itemH * items.length) / 2).clamp(0.0, double.infinity),
+    );
     final fullHeight = itemH * items.length + pad * 2;
     void scrub(double dy) {
+      if (itemH <= 0 || items.isEmpty) return;
       final i = ((dy - pad) / itemH).floor().clamp(0, items.length - 1);
       onSelect(items[i]);
     }
 
     return GestureDetector(
+      // Scrub/long-press are shortcuts; the labelled rail items
+      // (and header Studio orb) are the accessible route. Without
+      // this the detector adds an unlabelled full-height node.
+      excludeFromSemantics: true,
       onLongPress: () {
         HapticFeedback.mediumImpact();
         onSelect(Section.settings);
@@ -466,55 +870,156 @@ class _GlassRail extends StatelessWidget {
       onVerticalDragUpdate: (d) => scrub(d.localPosition.dy),
       child: TweenAnimationBuilder<double>(
         tween: Tween(end: index < 0 ? 0.0 : index.toDouble()),
-        duration: const Duration(milliseconds: 460),
-        curve: Curves.easeOutBack,
+        duration: motionDuration(context, const Duration(milliseconds: 460)),
+        curve: Curves.easeOutCubic, // no lens overshoot past rail ends
         builder: (context, pos, _) {
           return GlassSurface(
             radius: railW / 2,
             style: state.glass,
-            selectedCenter: Offset(railW / 2, pad + itemH * pos + itemH / 2),
-            selectedSize: const Size(railW - 12, railW - 12),
+            // No lens when the current section is not on the
+            // rail (index < 0): parking it on the first item
+            // falsely marked that section as selected.
+            selectedCenter: index < 0
+                ? null
+                : Offset(railW / 2, pad + itemH * pos + itemH / 2),
+            selectedSize: index < 0
+                ? null
+                : Size(
+                    railW - 12,
+                    itemH >= 62
+                        ? railW - 12
+                        : (itemH - 4).clamp(0.0, railW - 12),
+                  ),
             child: SizedBox(
               width: railW,
               height: fullHeight,
               child: Column(
                 children: [
-                  const SizedBox(height: pad),
+                  SizedBox(height: pad),
                   for (final s in items)
-                    SizedBox(
+                    _RailItem(
+                      section: s,
+                      selected: s == section,
                       height: itemH,
-                      child: InkWell(
-                        onTap: () => onSelect(s),
-                        borderRadius: BorderRadius.circular(railW / 2),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              s.icon,
-                              color: s == section ? context.fg : context.sub,
-                              size: 25,
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              s.label,
-                              style: TextStyle(
-                                color: s == section ? context.fg : context.sub,
-                                fontSize: 10,
-                                fontWeight: s == section
-                                    ? FontWeight.w900
-                                    : FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                      showLabel: showLabels,
+                      onTap: () => onSelect(s),
                     ),
-                  const SizedBox(height: pad),
+                  SizedBox(height: pad),
                 ],
               ),
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+/// One rail item. Same labelled-button semantics and keyboard
+/// focus ring as A11yButton, but without its 48dp minimum:
+/// on short screens the rail item height itself is the budget
+/// (icon-only, shrinking with the item), and forcing 48 would
+/// overflow the rail column. Enter/Space activate when focused.
+class _RailItem extends StatefulWidget {
+  const _RailItem({
+    required this.section,
+    required this.selected,
+    required this.height,
+    required this.showLabel,
+    required this.onTap,
+  });
+  final Section section;
+  final bool selected;
+  final double height;
+  final bool showLabel;
+  final VoidCallback onTap;
+
+  @override
+  State<_RailItem> createState() => _RailItemState();
+}
+
+class _RailItemState extends State<_RailItem> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.section;
+    return SizedBox(
+      height: widget.height,
+      child: Semantics(
+        container: true,
+        button: true,
+        selected: widget.selected,
+        label: s.label,
+        onTap: widget.onTap,
+        child: ExcludeSemantics(
+          child: FocusableActionDetector(
+            onShowFocusHighlight: (v) => setState(() => _focused = v),
+            shortcuts: const {
+              SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+              SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+            },
+            actions: {
+              ActivateIntent: CallbackAction<ActivateIntent>(
+                onInvoke: (_) {
+                  widget.onTap();
+                  return null;
+                },
+              ),
+            },
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: widget.onTap,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        s.icon,
+                        color: widget.selected ? context.fg : context.sub,
+                        // Icon-only items can now be shorter
+                        // than 22 on very short screens; shrink
+                        // the icon rather than overflow the item.
+                        size: widget.showLabel
+                            ? 25
+                            : widget.height.clamp(0.0, 22.0),
+                      ),
+                      if (widget.showLabel) const SizedBox(height: 2),
+                      if (widget.showLabel)
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            s.label,
+                            maxLines: 1,
+                            style: TextStyle(
+                              color: widget.selected ? context.fg : context.sub,
+                              fontSize: 10,
+                              fontWeight: widget.selected
+                                  ? FontWeight.w900
+                                  : FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  if (_focused)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(32),
+                            border: Border.all(color: context.fg, width: 2.5),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -530,8 +1035,8 @@ class _WaveCapsule extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final song = state.player.current!;
-    final scheme = Theme.of(context).colorScheme;
     return GestureDetector(
+      excludeFromSemantics: true,
       onTap: () => openPlayer(context, state),
       onVerticalDragEnd: (d) {
         if ((d.primaryVelocity ?? 0) < -250) openPlayer(context, state);
@@ -557,65 +1062,90 @@ class _WaveCapsule extends StatelessWidget {
                   Artwork(song: song, size: 54, radius: 27),
                   const SizedBox(width: 14),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          song.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w900,
+                    child: A11yButton(
+                      label:
+                          'Now playing: ${song.title} by ${song.artist}. '
+                          'Open player',
+                      radius: 20,
+                      ringColor: Colors.white,
+                      onTap: () => openPlayer(context, state),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            song.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w900,
+                            ),
                           ),
-                        ),
-                        Text(
-                          song.artist,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.65),
-                            fontSize: 13,
+                          Text(
+                            song.artist,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.80),
+                              fontSize: 13,
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    icon: Icon(
-                      Icons.skip_previous_rounded,
-                      color: Colors.white,
-                      size: 30,
-                    ),
-                    onPressed: state.player.previous,
-                  ),
-                  StreamBuilder<bool>(
-                    stream: state.player.playing,
-                    builder: (_, snap) => Container(
-                      decoration: BoxDecoration(
-                        color: scheme.primary,
-                        shape: BoxShape.circle,
+                        ],
                       ),
-                      child: IconButton(
-                        icon: Icon(
-                          (snap.data ?? false)
-                              ? Icons.pause_rounded
-                              : Icons.play_arrow_rounded,
+                    ),
+                  ),
+                  Tooltip(
+                    message: 'Previous track',
+                    child: A11yButton(
+                      label: 'Previous track',
+                      radius: 24,
+                      ringColor: Colors.white,
+                      onTap: state.player.previous,
+                      child: const SizedBox(
+                        width: 48,
+                        height: 48,
+                        child: Icon(
+                          Icons.skip_previous_rounded,
                           color: Colors.white,
                           size: 30,
                         ),
-                        onPressed: state.player.toggle,
                       ),
                     ),
                   ),
-                  IconButton(
-                    icon: Icon(
-                      Icons.skip_next_rounded,
-                      color: Colors.white,
-                      size: 30,
+                  // Glass play orb (1.0.10), not a flat solid disc.
+                  StreamBuilder<bool>(
+                    stream: state.player.playing,
+                    builder: (_, snap) => GlassOrb(
+                      state: state,
+                      style: state.navyGlass,
+                      foreground: Colors.white,
+                      icon: (snap.data ?? false)
+                          ? Icons.pause_rounded
+                          : Icons.play_arrow_rounded,
+                      size: 52,
+                      iconSize: 30,
+                      tooltip: (snap.data ?? false) ? 'Pause' : 'Play',
+                      onTap: state.player.toggle,
                     ),
-                    onPressed: state.player.next,
+                  ),
+                  Tooltip(
+                    message: 'Next track',
+                    child: A11yButton(
+                      label: 'Next track',
+                      radius: 24,
+                      ringColor: Colors.white,
+                      onTap: state.player.next,
+                      child: const SizedBox(
+                        width: 48,
+                        height: 48,
+                        child: Icon(
+                          Icons.skip_next_rounded,
+                          color: Colors.white,
+                          size: 30,
+                        ),
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -626,18 +1156,32 @@ class _WaveCapsule extends StatelessWidget {
               child: StreamBuilder<Duration>(
                 stream: state.player.position,
                 builder: (_, snap) {
-                  final total = song.duration.inMilliseconds;
+                  // Decoder duration wins: MediaStore can report
+                  // 0, which pinned the progress line at empty.
+                  final realDur = state.player.player.duration;
+                  final total = (realDur != null && realDur > Duration.zero)
+                      ? realDur.inMilliseconds
+                      : song.duration.inMilliseconds;
                   final frac = total == 0
                       ? 0.0
                       : ((snap.data ?? Duration.zero).inMilliseconds / total)
                             .clamp(0.0, 1.0);
-                  return ClipRRect(
-                    borderRadius: BorderRadius.circular(3),
-                    child: LinearProgressIndicator(
-                      value: frac,
-                      minHeight: 5,
-                      backgroundColor: Colors.white.withValues(alpha: 0.22),
-                      color: scheme.primary,
+                  return Semantics(
+                    container: true,
+                    label: 'Playback progress',
+                    value: '${(frac * 100).round()} percent',
+                    child: ExcludeSemantics(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(3),
+                        child: LinearProgressIndicator(
+                          value: frac,
+                          minHeight: 5,
+                          backgroundColor: Colors.white.withValues(alpha: 0.30),
+                          // Capsule is navy in every theme, so the
+                          // progress accent is the dark-surface one.
+                          color: AppState.contrastAccent(state.seed, false),
+                        ),
+                      ),
                     ),
                   );
                 },

@@ -1,8 +1,16 @@
 import 'package:echoglass/lrc.dart';
+import 'package:echoglass/models.dart';
+import 'package:echoglass/player_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('LRC engine (ported from EchoGlass)', () {
+    test('offset tag and BOM shift lines, clamped at zero', () {
+      final l = parseLrc('\uFEFF[offset:+500]\n[00:01.00]A\n[00:00.20]B');
+      expect(l.lines.first.start, Duration.zero);
+      expect(l.lines.last.start, const Duration(milliseconds: 500));
+    });
+
     test('metadata tags skipped, lines sorted, multi-timestamp expanded', () {
       final l = parseLrc(
         '[ti:Title]\n[ar:Artist]\n[00:03.00]World\n[00:01.50][00:05.00]Hello',
@@ -104,6 +112,91 @@ void main() {
         expect(f - prev, lessThan(0.06));
         prev = f;
       }
+    });
+
+    test('CUE shifted lyrics drop next-track lines', () {
+      final l =
+          parseLrc(
+            '[00:30.00]before\n[01:10.00]inside\n[02:10.00]after',
+            trackDuration: const Duration(seconds: 180),
+          ).shiftedBy(
+            const Duration(seconds: 60),
+            sliceDuration: const Duration(seconds: 60),
+          );
+      expect(l.lines.map((e) => e.text), ['inside']);
+      expect(l.lines.single.start, const Duration(seconds: 10));
+    });
+
+    test('CUE edited/picked whole-file lyrics shift to slice', () {
+      final song = Song(
+        id: '1#cue1',
+        uri: 'content://media/1',
+        path: '/music/album.flac',
+        title: 'Slice',
+        artist: 'Artist',
+        album: 'Album',
+        albumId: 1,
+        durationMs: 180000,
+        folder: '/music',
+        dateAdded: 1700000000,
+        genre: '',
+        year: 2020,
+        cueStartMs: 180000,
+        cueEndMs: 360000,
+      );
+      final whole = parseLyricsForSong(
+        song,
+        '[03:10.00]line\n[06:10.00]next slice',
+        source: 'Edited in Orbital',
+      );
+      expect(whole.lines.map((e) => e.text), ['line']);
+      expect(whole.lines.single.start, const Duration(seconds: 10));
+      // Slice-relative lines written from scratch stay put.
+      final relative = parseLyricsForSong(
+        song,
+        '[00:10.00]line',
+        source: 'Edited in Orbital',
+      );
+      expect(relative.lines.single.start, const Duration(seconds: 10));
+    });
+
+    test('CUE edited lyrics shift only with a line in the slice '
+        'window', () {
+      // Slice [600s, 780s] of the album file.
+      final song = Song(
+        id: '1#cue3',
+        uri: 'content://media/1',
+        path: '/music/album.flac',
+        title: 'Slice',
+        artist: 'Artist',
+        album: 'Album',
+        albumId: 1,
+        durationMs: 180000,
+        folder: '/music',
+        dateAdded: 1700000000,
+        genre: '',
+        year: 2020,
+        cueStartMs: 600000,
+        cueEndMs: 780000,
+      );
+      // Slice-relative lines, one running past the slice end:
+      // the old beyond-slice heuristic shifted by cueStart and
+      // dropped every line. No line in [600, 780] = no shift.
+      final relative = parseLyricsForSong(
+        song,
+        '[00:10.00]a\n[03:10.00]b',
+        source: 'Edited in Orbital',
+      );
+      expect(relative.lines.map((e) => e.text), ['a', 'b']);
+      expect(relative.lines.map((e) => e.start.inSeconds), [10, 190]);
+      // A line at cueStart itself is whole-file evidence.
+      final whole = parseLyricsForSong(
+        song,
+        '[10:00.00]start\n[10:10.00]line\n[13:10.00]next slice',
+        source: 'Edited in Orbital',
+      );
+      expect(whole.lines.map((e) => e.text), ['start', 'line']);
+      expect(whole.lines.map((e) => e.start.inSeconds), [0, 10]);
     });
 
     test('demo lyrics parse synced', () {

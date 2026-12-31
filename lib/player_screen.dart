@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 
 import 'app.dart';
@@ -10,7 +11,38 @@ import 'glass.dart';
 import 'lrc.dart';
 import 'models.dart';
 import 'player.dart';
-import 'screens.dart' show DiscStage;
+import 'screens.dart' show DiscStage, promptName;
+
+/// Parse [text] for [song], applying the CUE slice shift when
+/// the text carries whole-file timings. Sidecar/embedded text
+/// is always whole-file ([wholeFile]); edited/picked text is
+/// shifted only when a line falls inside the slice window
+/// [cueStart, cueStart + duration] — evidence it is the whole
+/// album file (the editor is prefilled with that raw text)
+/// rather than slice-relative lines the user wrote from
+/// scratch for this track. A slice-relative line merely
+/// running past the slice end is not such evidence: shifting
+/// it by cueStart dropped every line.
+Lyrics parseLyricsForSong(
+  Song song,
+  String text, {
+  required String source,
+  bool wholeFile = false,
+}) {
+  final parsed = parseLrc(text, trackDuration: song.duration, source: source);
+  if (!song.isCue || !parsed.synced) return parsed;
+  final cueStart = Duration(milliseconds: song.cueStartMs ?? 0);
+  final inSlice = parsed.lines.any(
+    (l) => l.start >= cueStart && l.start <= cueStart + song.duration,
+  );
+  if (!wholeFile && !inSlice) return parsed;
+  return parsed.shiftedBy(cueStart, sliceDuration: song.duration);
+}
+
+class _SeekStepIntent extends Intent {
+  const _SeekStepIntent(this.seconds);
+  final int seconds;
+}
 
 class PlayerScreen extends StatefulWidget {
   const PlayerScreen({super.key, required this.state});
@@ -26,11 +58,17 @@ class _PlayerScreenState extends State<PlayerScreen>
   Lyrics? lyrics;
   String? rawLyricsText;
   String? lyricsFor;
+  int _lyricsGen = 0;
   bool lyricsLoading = false;
   final ScrollController _lyricsScroll = ScrollController();
   final Map<int, GlobalKey> _lineKeys = {};
   int _lastLine = -999;
   bool _userScrolling = false;
+  // Waveform scrub position while dragging (null = not
+  // scrubbing). The seek itself lands on release: seeking on
+  // every drag update flooded the decoder with seeks.
+  double? _scrubFrac;
+  bool _seekFocused = false;
 
   // Butter-smooth karaoke clock (Maximoff 1.0.2). The player's position
   // stream only ticks every ~50-100ms, which made letters snap. Instead
@@ -126,7 +164,12 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   void _syncLyricTicker() {
-    final shouldRun = showLyrics && _audio.playing;
+    // Reduced motion stills per-letter scale/lift/glow too;
+    // static current-line rendering covers the paused ticker.
+    final shouldRun =
+        showLyrics &&
+        _audio.playing &&
+        !MediaQuery.disableAnimationsOf(context);
     if (shouldRun && !_lyricTicker.isActive) {
       _reanchor(_audio.position, playing: true, speed: _audio.speed);
       _lyricTicker.start();
@@ -171,6 +214,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   /// EchoGlass load order: user-edited > sidecar .lrc > embedded USLT.
   Future<void> _loadLyrics(Song song, {bool force = false}) async {
     if (!force && lyricsFor == song.id) return;
+    final gen = ++_lyricsGen;
     lyricsFor = song.id;
     _lastLine = -999;
     _listLine = -999;
@@ -187,38 +231,48 @@ class _PlayerScreenState extends State<PlayerScreen>
     final edited = state.editedLyrics[song.id];
     if (edited != null && edited.trim().isNotEmpty) {
       raw = edited;
-      found = parseLrc(
-        edited,
-        trackDuration: song.duration,
-        source: 'Edited in Orbital',
-      );
+      found = parseLyricsForSong(song, edited, source: 'Edited in Orbital');
     } else {
       final sidecar = await fetchSidecarLyrics(song);
       if (sidecar != null && sidecar.trim().isNotEmpty) {
         raw = sidecar;
-        found = parseLrc(
+        found = parseLyricsForSong(
+          song,
           sidecar,
-          trackDuration: song.duration,
           source: 'Sidecar .lrc file',
+          wholeFile: true,
         );
       } else {
         final embedded = await fetchEmbeddedLyrics(song);
         if (embedded != null && embedded.trim().isNotEmpty) {
           raw = embedded;
-          found = parseLrc(
+          found = parseLyricsForSong(
+            song,
             embedded,
-            trackDuration: song.duration,
             source: 'Embedded lyrics tag',
+            wholeFile: true,
           );
         }
       }
     }
-    if (!mounted || lyricsFor != song.id) return;
-    setState(() {
-      lyrics = found;
-      rawLyricsText = raw;
-      lyricsLoading = false;
-    });
+    if (!mounted || lyricsFor != song.id || gen != _lyricsGen) return;
+    void apply() {
+      if (!mounted || lyricsFor != song.id || gen != _lyricsGen) return;
+      setState(() {
+        lyrics = found;
+        rawLyricsText = raw;
+        lyricsLoading = false;
+      });
+    }
+
+    // Edited lyrics resolve with no await, so this can run
+    // inside build (called from build) — setState there throws.
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => apply());
+    } else {
+      apply();
+    }
   }
 
   Future<void> _pickLrc(Song song) async {
@@ -227,20 +281,21 @@ class _PlayerScreenState extends State<PlayerScreen>
     if (text != null && text.trim().isNotEmpty) {
       // Picked lyrics persist as this song's edited lyrics.
       state.saveEditedLyrics(song, text);
+      // Track may have advanced while picker was open: never
+      // paint song A's lyrics over song B, and never bump the
+      // generation of B's in-flight load (that stranded B on
+      // "loading" forever: its load aborted, early-return
+      // then blocked every retry).
+      if (state.player.current?.id != song.id) return;
+      _lyricsGen++;
       setState(() {
         rawLyricsText = text;
-        lyrics = parseLrc(
-          text,
-          trackDuration: song.duration,
-          source: 'Picked .lrc file',
-        );
+        lyrics = parseLyricsForSong(song, text, source: 'Picked .lrc file');
         lyricsLoading = false;
       });
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not open that lyrics file.')),
-      );
     }
+    // Null/empty = picker cancelled or unreadable; cancelling
+    // must stay silent (was: error toast on every cancel).
   }
 
   void _centerLine(int index) {
@@ -250,148 +305,153 @@ class _PlayerScreenState extends State<PlayerScreen>
     Scrollable.ensureVisible(
       ctx,
       alignment: 0.42,
-      duration: const Duration(milliseconds: 550),
+      duration: motionDuration(context, const Duration(milliseconds: 550)),
       curve: Curves.easeOutCubic,
     );
   }
 
   void _seekLyric(Song song, Duration t) {
     final target = t - Duration(milliseconds: state.lyricsOffsetMs(song));
-    state.player.player.seek(target.isNegative ? Duration.zero : target);
+    // Decoder duration wins over MediaStore metadata (which
+    // can be short/long for VBR/CUE), and the target lands
+    // just before the end: tapping the last line used to
+    // seek to exactly the duration and skip the track.
+    final realDur = state.player.player.duration;
+    final dur = (realDur != null && realDur > Duration.zero)
+        ? realDur
+        : song.duration;
+    state.player.seekTo(cappedSeekTarget(target, dur));
   }
 
   void _showLyricsTools(Song song) {
     final editor = TextEditingController(text: rawLyricsText ?? '');
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (context, setLocal) => Padding(
-          padding: EdgeInsets.fromLTRB(
-            12,
-            12,
-            12,
-            12 + MediaQuery.viewInsetsOf(context).bottom,
-          ),
-          child: GlassPanel(
-            state: state,
-            radius: 36,
-            padding: const EdgeInsets.all(18),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
+    _showSheet(
+      context,
+      StatefulBuilder(
+        builder: (context, setLocal) => SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Lyrics timing',
+                style: TextStyle(
+                  color: context.fg,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Offset for this song: ${(state.lyricsOffsetMs(song) / 1000).toStringAsFixed(1)}s. Positive makes lyrics appear earlier.',
+                style: TextStyle(color: context.fg.withValues(alpha: 0.85)),
+              ),
+              Slider(
+                value: state.lyricsOffsetMs(song).toDouble(),
+                min: -10000,
+                max: 10000,
+                divisions: 200,
+                label:
+                    '${(state.lyricsOffsetMs(song) / 1000).toStringAsFixed(1)}s',
+                semanticFormatterCallback: (v) =>
+                    'Lyrics offset ${(v / 1000).toStringAsFixed(1)} seconds',
+                onChanged: (v) {
+                  state.setLyricsOffset(song, v.round());
+                  setLocal(() {});
+                },
+              ),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'Lyrics timing',
-                    style: TextStyle(
-                      color: context.fg,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Offset for this song: ${(state.lyricsOffsetMs(song) / 1000).toStringAsFixed(1)}s. Positive makes lyrics appear earlier.',
-                    style: TextStyle(color: context.fg.withValues(alpha: 0.74)),
-                  ),
-                  Slider(
-                    value: state.lyricsOffsetMs(song).toDouble(),
-                    min: -10000,
-                    max: 10000,
-                    divisions: 200,
-                    label:
-                        '${(state.lyricsOffsetMs(song) / 1000).toStringAsFixed(1)}s',
-                    onChanged: (v) {
-                      state.setLyricsOffset(song, v.round());
+                  TextButton(
+                    onPressed: () {
+                      state.setLyricsOffset(song, 0);
                       setLocal(() {});
                     },
+                    child: const Text('Reset offset'),
                   ),
-                  Row(
-                    children: [
-                      TextButton(
-                        onPressed: () {
-                          state.setLyricsOffset(song, 0);
-                          setLocal(() {});
-                        },
-                        child: const Text('Reset offset'),
-                      ),
-                      const Spacer(),
-                      if (state.editedLyrics.containsKey(song.id))
-                        TextButton(
-                          onPressed: () {
-                            state.clearEditedLyrics(song);
-                            Navigator.pop(sheetContext);
-                            _loadLyrics(song, force: true);
-                          },
-                          child: Text('Discard edits'),
-                        ),
-                    ],
-                  ),
-                  Divider(color: context.fg.withValues(alpha: 0.24)),
-                  Text(
-                    'Edit LRC lines',
-                    style: TextStyle(
-                      color: context.fg,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Saved inside Orbital for this song only — your original file is never changed.',
-                    style: TextStyle(
-                      color: context.fg.withValues(alpha: 0.74),
-                      fontSize: 13,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: editor,
-                    maxLines: 10,
-                    minLines: 5,
-                    style: TextStyle(
-                      color: context.fg,
-                      fontFamily: 'monospace',
-                    ),
-                    decoration: InputDecoration(
-                      hintText: '[00:12.50]Lyric line here',
-                      hintStyle: TextStyle(
-                        color: context.fg.withValues(alpha: 0.4),
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(24),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: FilledButton.icon(
+                  if (state.editedLyrics.containsKey(song.id))
+                    TextButton(
                       onPressed: () {
-                        state.saveEditedLyrics(song, editor.text);
-                        setState(() {
-                          rawLyricsText = editor.text;
-                          lyrics = parseLrc(
-                            editor.text,
-                            trackDuration: song.duration,
-                            source: 'Edited in Orbital',
-                          );
-                        });
-                        Navigator.pop(sheetContext);
+                        state.clearEditedLyrics(song);
+                        Navigator.pop(context);
+                        // Only reload if still current; force-
+                        // loading A over B painted A's lyrics.
+                        if (state.player.current?.id == song.id) {
+                          _loadLyrics(song, force: true);
+                        }
                       },
-                      icon: const Icon(Icons.save_rounded),
-                      label: const Text('Save lyrics'),
+                      child: Text('Discard edits'),
                     ),
-                  ),
                 ],
               ),
-            ),
+              Divider(color: context.fg.withValues(alpha: 0.24)),
+              Text(
+                'Edit LRC lines',
+                style: TextStyle(
+                  color: context.fg,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Saved inside Orbital for this song only — your original file is never changed.',
+                style: TextStyle(
+                  color: context.fg.withValues(alpha: 0.85),
+                  fontSize: 13,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Semantics(
+                label: 'Edit LRC lines',
+                child: TextField(
+                  controller: editor,
+                  maxLines: 10,
+                  minLines: 5,
+                  style: TextStyle(color: context.fg, fontFamily: 'monospace'),
+                  decoration: InputDecoration(
+                    hintText: '[00:12.50]Lyric line here',
+                    hintStyle: TextStyle(
+                      color: context.fg.withValues(alpha: 0.65),
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(24),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerRight,
+                child: FilledButton.icon(
+                  onPressed: () {
+                    state.saveEditedLyrics(song, editor.text);
+                    if (state.player.current?.id != song.id) {
+                      Navigator.pop(context);
+                      return;
+                    }
+                    _lyricsGen++;
+                    setState(() {
+                      rawLyricsText = editor.text;
+                      lyrics = parseLyricsForSong(
+                        song,
+                        editor.text,
+                        source: 'Edited in Orbital',
+                      );
+                      lyricsLoading = false;
+                    });
+                    Navigator.pop(context);
+                  },
+                  icon: const Icon(Icons.save_rounded),
+                  label: const Text('Save lyrics'),
+                ),
+              ),
+            ],
           ),
         ),
       ),
-    );
+    ).whenComplete(editor.dispose);
   }
 
   @override
@@ -402,9 +462,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         final song = state.player.current;
         if (song == null) {
           return Scaffold(
-            backgroundColor: state.isLight
-                ? const Color(0xFFEAF0F7)
-                : const Color(0xFF0B0D14),
+            backgroundColor: state.baseColor,
             body: Center(
               child: Text(
                 'Nothing playing',
@@ -415,7 +473,33 @@ class _PlayerScreenState extends State<PlayerScreen>
         }
         if (showLyrics) _loadLyrics(song);
         final scheme = Theme.of(context).colorScheme;
-        final width = MediaQuery.sizeOf(context).width;
+        final size = MediaQuery.sizeOf(context);
+        final width = size.width;
+        // Short screens (landscape, split-screen, small phones):
+        // the fixed column overflowed by ~98px in landscape and
+        // pushed transport/dock off-screen. Compact mode shrinks
+        // chrome/gaps so every control stays reachable; portrait
+        // phones (>=640 tall) are untouched.
+        final compact = size.height < 640;
+        // Tiny heights (landscape phones, split-screen): compact
+        // chrome still overflowed by 28px at 360 tall + 1.6x text
+        // and the lyrics panel overflowed its slot in landscape.
+        // Chrome shrinks a further step (targets stay >=48dp);
+        // >=440 tall is untouched.
+        final tiny = size.height < 440;
+        final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
+        // Dock grows with text: fixed 58px FittedBox-scaled the
+        // 1.6x dock labels back to ~1.2x.
+        final dockHeight = 58 + (scale - 1).clamp(0.0, 0.6) * 14;
+        // Transport orbs fit their fifth of the row: at 320 wide
+        // the slot is 56px, so 58px prev/next rendered as
+        // ellipses. Normal widths keep designed sizes.
+        final transportSlot = (width - 40) / 5;
+        double orbSize(double desired) {
+          final fit = transportSlot - 2;
+          return (fit < desired ? fit : desired).clamp(40.0, desired);
+        }
+
         return Scaffold(
           backgroundColor: Colors.transparent,
           body: GlassBackdrop(
@@ -435,6 +519,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                 Positioned.fill(
                   child: SafeArea(
                     child: GestureDetector(
+                      excludeFromSemantics: true,
                       onVerticalDragEnd: (d) {
                         if ((d.primaryVelocity ?? 0) > 300) {
                           Navigator.pop(context);
@@ -455,8 +540,9 @@ class _PlayerScreenState extends State<PlayerScreen>
                                 GlassOrb(
                                   state: state,
                                   icon: Icons.keyboard_arrow_down_rounded,
-                                  size: 52,
+                                  size: compact ? 44 : 52,
                                   iconSize: 30,
+                                  tooltip: 'Close player',
                                   onTap: () => Navigator.pop(context),
                                 ),
                                 Expanded(
@@ -469,8 +555,12 @@ class _PlayerScreenState extends State<PlayerScreen>
                                   icon: state.player.favorites.contains(song.id)
                                       ? Icons.favorite_rounded
                                       : Icons.favorite_border_rounded,
-                                  size: 52,
+                                  size: compact ? 44 : 52,
+                                  tooltip: 'Favorite',
                                   active: state.player.favorites.contains(
+                                    song.id,
+                                  ),
+                                  toggled: state.player.favorites.contains(
                                     song.id,
                                   ),
                                   onTap: () {
@@ -480,12 +570,15 @@ class _PlayerScreenState extends State<PlayerScreen>
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 10),
+                            SizedBox(height: tiny ? 4 : (compact ? 6 : 10)),
                             // Disc <-> lyrics morph (1.0.3): eased
                             // fade + scale + rise, never a hard cut.
                             Expanded(
                               child: AnimatedSwitcher(
-                                duration: const Duration(milliseconds: 560),
+                                duration: motionDuration(
+                                  context,
+                                  const Duration(milliseconds: 560),
+                                ),
                                 switchInCurve: Curves.easeOutCubic,
                                 switchOutCurve: Curves.easeInCubic,
                                 layoutBuilder: (current, previous) => Stack(
@@ -516,13 +609,24 @@ class _PlayerScreenState extends State<PlayerScreen>
                                 child: !showLyrics
                                     ? KeyedSubtree(
                                         key: const ValueKey('disc'),
-                                        child: Center(
-                                          child: DiscStage(
-                                            state: state,
-                                            song: song,
-                                            size: (width - 90).clamp(
-                                              240.0,
-                                              330.0,
+                                        child: LayoutBuilder(
+                                          builder: (context, c) => Center(
+                                            child: DiscStage(
+                                              state: state,
+                                              song: song,
+                                              // Fit the space actually
+                                              // left: a 240px floor
+                                              // cropped over the title
+                                              // panel on short screens.
+                                              size: math
+                                                  .min(
+                                                    (width - 90).clamp(
+                                                      0.0,
+                                                      330.0,
+                                                    ),
+                                                    c.maxHeight,
+                                                  )
+                                                  .clamp(0.0, 330.0),
                                             ),
                                           ),
                                         ),
@@ -552,7 +656,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                                                       style: TextStyle(
                                                         color: context.fg
                                                             .withValues(
-                                                              alpha: 0.65,
+                                                              alpha: 0.82,
                                                             ),
                                                         fontSize: 12,
                                                         fontWeight:
@@ -585,7 +689,9 @@ class _PlayerScreenState extends State<PlayerScreen>
                                               // lyrics never crowd
                                               // the edit/add orbs
                                               // (Maximoff 1.0.4).
-                                              const SizedBox(height: 16),
+                                              SizedBox(
+                                                height: compact ? 8 : 16,
+                                              ),
                                               Expanded(
                                                 child: _lyricsView(song),
                                               ),
@@ -595,119 +701,172 @@ class _PlayerScreenState extends State<PlayerScreen>
                                       ),
                               ),
                             ),
-                            const SizedBox(height: 14),
-                            // Glass title panel.
-                            GlassPanel(
-                              state: state,
-                              radius: 34,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 22,
-                                vertical: 14,
-                              ),
-                              child: Column(
-                                children: [
-                                  Text(
-                                    song.title,
-                                    maxLines: 2,
-                                    textAlign: TextAlign.center,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: context.fg,
-                                      fontSize: 26,
-                                      height: 1.1,
-                                      fontWeight: FontWeight.w900,
-                                      letterSpacing: -0.6,
+                            SizedBox(height: tiny ? 4 : (compact ? 8 : 14)),
+                            // Glass title panel. Hidden only in
+                            // tiny-height lyrics mode, where it
+                            // starved the lyrics panel into
+                            // overflowing; disc mode keeps it.
+                            if (!(tiny && showLyrics))
+                              GlassPanel(
+                                state: state,
+                                radius: 34,
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: 22,
+                                  vertical: tiny ? 6 : (compact ? 8 : 14),
+                                ),
+                                child: Column(
+                                  children: [
+                                    Semantics(
+                                      header: true,
+                                      child: Text(
+                                        song.title,
+                                        maxLines: compact ? 1 : 2,
+                                        textAlign: TextAlign.center,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: context.fg,
+                                          fontSize: tiny
+                                              ? 20
+                                              : (compact ? 22 : 26),
+                                          height: 1.1,
+                                          fontWeight: FontWeight.w900,
+                                          letterSpacing: -0.6,
+                                        ),
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    song.artist,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: scheme.primary,
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w800,
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      song.artist,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: scheme.primary,
+                                        fontSize: tiny ? 14 : 16,
+                                        fontWeight: FontWeight.w800,
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
+                            SizedBox(height: tiny ? 4 : (compact ? 8 : 14)),
+                            _waveSeek(
+                              song,
+                              height: tiny ? 48 : (compact ? 56 : 78),
                             ),
-                            const SizedBox(height: 14),
-                            _waveSeek(song),
-                            const SizedBox(height: 18),
+                            SizedBox(height: tiny ? 4 : (compact ? 10 : 18)),
                             // Transport hierarchy (1.0.3): play is
                             // the hero, prev/next medium, shuffle/
                             // repeat small and quiet at the edges.
                             Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
-                                GlassOrb(
-                                  state: state,
-                                  icon: Icons.shuffle_rounded,
-                                  size: 44,
-                                  iconSize: 20,
-                                  active: state.player.shuffle,
-                                  tooltip: 'Shuffle',
-                                  onTap: () => state.player.setShuffle(
-                                    !state.player.shuffle,
+                                Expanded(
+                                  child: Center(
+                                    child: GlassOrb(
+                                      state: state,
+                                      icon: Icons.shuffle_rounded,
+                                      size: tiny ? 38 : (compact ? 40 : 44),
+                                      iconSize: 20,
+                                      active: state.player.shuffle,
+                                      toggled: state.player.shuffle,
+                                      tooltip: 'Shuffle',
+                                      onTap: () => state.player.setShuffle(
+                                        !state.player.shuffle,
+                                      ),
+                                    ),
                                   ),
                                 ),
-                                const SizedBox(width: 16),
-                                GlassOrb(
-                                  state: state,
-                                  icon: Icons.skip_previous_rounded,
-                                  size: 58,
-                                  iconSize: 32,
-                                  onTap: state.player.previous,
-                                ),
-                                const SizedBox(width: 16),
-                                StreamBuilder<bool>(
-                                  stream: state.player.playing,
-                                  builder: (_, snap) => GlassOrb(
-                                    state: state,
-                                    style: state.navyGlass,
-                                    foreground: Colors.white,
-                                    icon: (snap.data ?? false)
-                                        ? Icons.pause_rounded
-                                        : Icons.play_arrow_rounded,
-                                    size: 88,
-                                    iconSize: 44,
-                                    onTap: state.player.toggle,
+                                Expanded(
+                                  child: Center(
+                                    child: GlassOrb(
+                                      state: state,
+                                      icon: Icons.skip_previous_rounded,
+                                      tooltip: 'Previous track',
+                                      size: orbSize(
+                                        tiny ? 46 : (compact ? 50 : 58),
+                                      ),
+                                      iconSize: compact ? 28 : 32,
+                                      onTap: state.player.previous,
+                                    ),
                                   ),
                                 ),
-                                const SizedBox(width: 16),
-                                GlassOrb(
-                                  state: state,
-                                  icon: Icons.skip_next_rounded,
-                                  size: 58,
-                                  iconSize: 32,
-                                  onTap: state.player.next,
+                                Expanded(
+                                  child: Center(
+                                    child: LayoutBuilder(
+                                      builder: (context, c) {
+                                        // True circle: an 88 orb in a
+                                        // ~74 slot rendered as a tall
+                                        // ellipse (visual pass).
+                                        final d = c.maxWidth.clamp(
+                                          tiny ? 48.0 : 56.0,
+                                          tiny ? 56.0 : (compact ? 64.0 : 88.0),
+                                        );
+                                        return StreamBuilder<bool>(
+                                          stream: state.player.playing,
+                                          builder: (_, snap) => GlassOrb(
+                                            state: state,
+                                            style: state.playGlass,
+                                            foreground: Colors.white,
+                                            icon: (snap.data ?? false)
+                                                ? Icons.pause_rounded
+                                                : Icons.play_arrow_rounded,
+                                            tooltip: (snap.data ?? false)
+                                                ? 'Pause'
+                                                : 'Play',
+                                            size: d,
+                                            iconSize: d * 0.5,
+                                            onTap: state.player.toggle,
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  ),
                                 ),
-                                const SizedBox(width: 16),
-                                GlassOrb(
-                                  state: state,
-                                  icon: state.player.loop == LoopMode.one
-                                      ? Icons.repeat_one_rounded
-                                      : Icons.repeat_rounded,
-                                  size: 44,
-                                  iconSize: 20,
-                                  active: state.player.loop != LoopMode.off,
-                                  tooltip: 'Repeat',
-                                  onTap: state.player.cycleLoop,
+                                Expanded(
+                                  child: Center(
+                                    child: GlassOrb(
+                                      state: state,
+                                      icon: Icons.skip_next_rounded,
+                                      tooltip: 'Next track',
+                                      size: orbSize(
+                                        tiny ? 46 : (compact ? 50 : 58),
+                                      ),
+                                      iconSize: compact ? 28 : 32,
+                                      onTap: state.player.next,
+                                    ),
+                                  ),
+                                ),
+                                Expanded(
+                                  child: Center(
+                                    child: GlassOrb(
+                                      state: state,
+                                      icon: state.player.loop == LoopMode.one
+                                          ? Icons.repeat_one_rounded
+                                          : Icons.repeat_rounded,
+                                      size: tiny ? 38 : (compact ? 40 : 44),
+                                      iconSize: 20,
+                                      active: state.player.loop != LoopMode.off,
+                                      tooltip: switch (state.player.loop) {
+                                        LoopMode.off => 'Repeat off',
+                                        LoopMode.all => 'Repeat all',
+                                        LoopMode.one => 'Repeat one',
+                                      },
+                                      onTap: state.player.cycleLoop,
+                                    ),
+                                  ),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 18),
+                            SizedBox(height: tiny ? 4 : (compact ? 10 : 18)),
                             // Secondary actions: ONE slim glass
                             // dock, four quiet icon actions with
                             // hairline dividers — not four tiles.
                             GlassSurface(
-                              radius: 29,
+                              radius: dockHeight / 2,
                               style: state.glass,
                               shadow: false,
                               child: SizedBox(
-                                height: 58,
+                                height: dockHeight,
                                 // Exact quarters (1.0.6): dividers
                                 // overlay at 1/4, 1/2, 3/4 instead of
                                 // sitting in the Row, where their
@@ -736,6 +895,11 @@ class _PlayerScreenState extends State<PlayerScreen>
                                           ),
                                           _dockAction(
                                             icon: Icons.bedtime_rounded,
+                                            semanticLabel:
+                                                state.player.sleepEndsAt == null
+                                                ? 'Sleep timer'
+                                                : 'Sleep timer, stops at '
+                                                      '${state.player.sleepEndsAt!.hour.toString().padLeft(2, '0')}:${state.player.sleepEndsAt!.minute.toString().padLeft(2, '0')}',
                                             label:
                                                 state.player.sleepEndsAt == null
                                                 ? 'Sleep'
@@ -747,6 +911,9 @@ class _PlayerScreenState extends State<PlayerScreen>
                                           ),
                                           _dockAction(
                                             icon: Icons.speed_rounded,
+                                            semanticLabel:
+                                                'Speed and pitch, '
+                                                '${state.player.speed.toStringAsFixed(2)} times',
                                             label:
                                                 '${state.player.speed.toStringAsFixed(2)}×',
                                             active: state.player.speed != 1.0,
@@ -762,7 +929,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                                           child: Container(
                                             width: 1,
                                             color: context.fg.withValues(
-                                              alpha: 0.14,
+                                              alpha: 0.24,
                                             ),
                                           ),
                                         ),
@@ -792,12 +959,15 @@ class _PlayerScreenState extends State<PlayerScreen>
     required String label,
     required VoidCallback onTap,
     bool active = false,
+    String? semanticLabel,
   }) {
     final scheme = Theme.of(context).colorScheme;
     final color = active ? scheme.primary : context.fg.withValues(alpha: 0.88);
     return Expanded(
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: A11yButton(
+        label: semanticLabel ?? label,
+        selected: active ? true : null,
+        radius: 24,
         onTap: onTap,
         // Active dock action: one clean soft pill, no lens streaks.
         child: Container(
@@ -809,32 +979,37 @@ class _PlayerScreenState extends State<PlayerScreen>
                   border: Border.all(color: context.fg.withValues(alpha: 0.30)),
                 )
               : null,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 21, color: color),
-              const SizedBox(height: 3),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: color,
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w800,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+          // Scale down at large text: icon+label+dot overflowed
+          // the fixed 58px dock by 3px at 1.3x text scaling.
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 21, color: color),
+                const SizedBox(height: 3),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: color,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 2),
-              Container(
-                width: 4,
-                height: 4,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: active ? scheme.primary : Colors.transparent,
+                const SizedBox(height: 2),
+                Container(
+                  width: 4,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: active ? scheme.primary : Colors.transparent,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -844,23 +1019,33 @@ class _PlayerScreenState extends State<PlayerScreen>
   /// Waveform seek in a glass capsule, flanked by elapsed/total
   /// time in their own small glass boxes OUTSIDE the wave box
   /// (Maximoff 1.0.3), equal width, symmetrical. Tap/drag to seek.
-  Widget _waveSeek(Song song) {
+  Widget _waveSeek(Song song, {double height = 78}) {
     Widget timeBox(String text, {bool bright = false}) {
+      final box = height >= 78 ? 52.0 : 44.0;
       return SizedBox(
-        width: 52,
-        height: 52,
+        width: box,
+        height: box,
         child: GlassSurface(
           radius: 20,
           style: state.glass,
           shadow: false,
           child: Center(
-            child: Text(
-              text,
-              style: TextStyle(
-                color: bright ? context.fg : context.fg.withValues(alpha: 0.72),
-                fontSize: 13,
-                fontWeight: FontWeight.w900,
-                fontFeatures: const [FontFeature.tabularFigures()],
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Text(
+                  text,
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: bright
+                        ? context.fg
+                        : context.fg.withValues(alpha: 0.85),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w900,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
               ),
             ),
           ),
@@ -872,76 +1057,174 @@ class _PlayerScreenState extends State<PlayerScreen>
       stream: state.player.position,
       builder: (_, snap) {
         final pos = snap.data ?? Duration.zero;
-        final total = song.duration.inMilliseconds == 0
-            ? const Duration(seconds: 1)
-            : song.duration;
-        final frac = (pos.inMilliseconds / total.inMilliseconds).clamp(
+        // The decoder's duration wins over MediaStore's (which
+        // can be 0 or wrong for VBR/CUE): with a 0 duration the
+        // old code showed a 1-second track and every seek
+        // landed at the start.
+        final realDur = state.player.player.duration;
+        final total = (realDur != null && realDur > Duration.zero)
+            ? realDur
+            : (song.duration.inMilliseconds == 0
+                  ? const Duration(seconds: 1)
+                  : song.duration);
+        final playFrac = (pos.inMilliseconds / total.inMilliseconds).clamp(
           0.0,
           1.0,
         );
+        final frac = _scrubFrac ?? playFrac;
+        final shownPos = _scrubFrac == null
+            ? pos
+            : Duration(
+                milliseconds: (_scrubFrac! * total.inMilliseconds).round(),
+              );
         final scheme = Theme.of(context).colorScheme;
         void seekAt(double dx, double width) {
           final f = (dx / width).clamp(0.0, 1.0);
-          state.player.player.seek(
-            Duration(milliseconds: (f * total.inMilliseconds).round()),
-          );
+          // Land just before the end so a full-right scrub
+          // doesn't complete/skip the track.
+          final ms = (f * total.inMilliseconds).round();
+          final capped = total.inMilliseconds > 1000
+              ? ms.clamp(0, total.inMilliseconds - 500)
+              : ms;
+          state.player.seekTo(Duration(milliseconds: capped));
         }
 
-        return Row(
-          children: [
-            timeBox(fmtDuration(pos), bright: true),
-            const SizedBox(width: 8),
-            Expanded(
-              child: SizedBox(
-                height: 78,
-                child: GlassSurface(
-                  radius: 39,
-                  style: state.glass,
-                  shadow: false,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 18),
-                    child: LayoutBuilder(
-                      builder: (context, c) => GestureDetector(
-                        onTapDown: (d) =>
-                            seekAt(d.localPosition.dx, c.maxWidth),
-                        onHorizontalDragUpdate: (d) =>
-                            seekAt(d.localPosition.dx, c.maxWidth),
-                        child: SizedBox(
-                          height: 78,
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              for (var i = 0; i < 36; i++) ...[
-                                Expanded(
-                                  child: Container(
-                                    height:
-                                        10 +
-                                        46 *
-                                            ((song.id.hashCode + i * 37) %
-                                                100) /
-                                            100,
-                                    decoration: BoxDecoration(
-                                      color: i / 36 <= frac
-                                          ? scheme.primary
-                                          : context.fg.withValues(alpha: 0.30),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
+        // TalkBack/switch: the waveform is a slider adjustable
+        // in 10-second steps; time boxes are folded into its
+        // value instead of separate stops.
+        Duration clamped(Duration d) =>
+            d < Duration.zero ? Duration.zero : (d > total ? total : d);
+        void step(int seconds) => state.player.seekTo(
+          seconds > 0
+              ? cappedSeekTarget(pos + Duration(seconds: seconds), total)
+              : clamped(pos + Duration(seconds: seconds)),
+        );
+        // Keyboard path: Tab reaches the waveform, arrows step
+        // 10s like the TalkBack slider actions, ring shows focus.
+        return FocusableActionDetector(
+          shortcuts: const {
+            SingleActivator(LogicalKeyboardKey.arrowRight): _SeekStepIntent(10),
+            SingleActivator(LogicalKeyboardKey.arrowLeft): _SeekStepIntent(-10),
+          },
+          actions: {
+            _SeekStepIntent: CallbackAction<_SeekStepIntent>(
+              onInvoke: (intent) {
+                step(intent.seconds);
+                return null;
+              },
+            ),
+          },
+          onShowFocusHighlight: (v) => setState(() => _seekFocused = v),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(height / 2),
+              border: _seekFocused
+                  ? Border.all(color: context.fg, width: 2.5)
+                  : null,
+            ),
+            child: Semantics(
+              container: true,
+              slider: true,
+              label: 'Seek',
+              value: '${fmtDuration(shownPos)} of ${fmtDuration(total)}',
+              increasedValue:
+                  '${fmtDuration(clamped(shownPos + const Duration(seconds: 10)))} '
+                  'of ${fmtDuration(total)}',
+              decreasedValue:
+                  '${fmtDuration(clamped(shownPos - const Duration(seconds: 10)))} '
+                  'of ${fmtDuration(total)}',
+              // Capped just before the end like the drag scrub:
+              // stepping to exactly the duration completed/skipped
+              // the track instead of playing its last seconds.
+              onIncrease: () => step(10),
+              onDecrease: () => step(-10),
+              child: ExcludeSemantics(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    timeBox(fmtDuration(shownPos), bright: true),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: SizedBox(
+                        height: height,
+                        child: GlassSurface(
+                          radius: height / 2,
+                          style: state.glass,
+                          shadow: false,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 18),
+                            child: LayoutBuilder(
+                              builder: (context, c) => GestureDetector(
+                                onTapDown: (d) =>
+                                    seekAt(d.localPosition.dx, c.maxWidth),
+                                onHorizontalDragStart: (d) => setState(
+                                  () => _scrubFrac =
+                                      (d.localPosition.dx / c.maxWidth).clamp(
+                                        0.0,
+                                        1.0,
+                                      ),
+                                ),
+                                onHorizontalDragUpdate: (d) => setState(
+                                  () => _scrubFrac =
+                                      (d.localPosition.dx / c.maxWidth).clamp(
+                                        0.0,
+                                        1.0,
+                                      ),
+                                ),
+                                onHorizontalDragEnd: (d) {
+                                  final f = _scrubFrac;
+                                  setState(() => _scrubFrac = null);
+                                  if (f != null) {
+                                    seekAt(f * c.maxWidth, c.maxWidth);
+                                  }
+                                },
+                                onHorizontalDragCancel: () =>
+                                    setState(() => _scrubFrac = null),
+                                child: SizedBox(
+                                  height: height,
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.center,
+                                    children: [
+                                      for (var i = 0; i < 36; i++) ...[
+                                        Expanded(
+                                          child: Container(
+                                            height:
+                                                10 +
+                                                (height - 32) *
+                                                    ((song.id.hashCode +
+                                                            i * 37) %
+                                                        100) /
+                                                    100,
+                                            decoration: BoxDecoration(
+                                              color: i / 36 <= frac
+                                                  ? scheme.primary
+                                                  : context.fg.withValues(
+                                                      alpha: 0.48,
+                                                    ),
+                                              borderRadius:
+                                                  BorderRadius.circular(4),
+                                            ),
+                                          ),
+                                        ),
+                                        if (i < 35) const SizedBox(width: 3),
+                                      ],
+                                    ],
                                   ),
                                 ),
-                                if (i < 35) const SizedBox(width: 3),
-                              ],
-                            ],
+                              ),
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
+                    const SizedBox(width: 8),
+                    timeBox(fmtDuration(total)),
+                  ],
                 ),
               ),
             ),
-            const SizedBox(width: 8),
-            timeBox(fmtDuration(total)),
-          ],
+          ),
         );
       },
     );
@@ -954,45 +1237,61 @@ class _PlayerScreenState extends State<PlayerScreen>
   /// letter/word/line to seek there.
   Widget _lyricsView(Song song) {
     if (lyricsLoading) {
-      return const Center(child: CircularProgressIndicator());
+      return Center(
+        child: Semantics(
+          label: 'Loading lyrics',
+          child: ExcludeSemantics(child: CircularProgressIndicator()),
+        ),
+      );
     }
     final lrc = lyrics;
     if (lrc == null || lrc.lines.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.lyrics_rounded,
-                color: Theme.of(context).colorScheme.primary,
-                size: 48,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'No lyrics found for this song',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: context.fg,
-                  fontSize: 19,
-                  fontWeight: FontWeight.w800,
+      // Scrollable: landscape/tiny split leaves ~70px here,
+      // the fixed column overflowed and clipped the chip.
+      return LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.lyrics_rounded,
+                      color: Theme.of(context).colorScheme.primary,
+                      size: 48,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'No lyrics found for this song',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: context.fg,
+                        fontSize: 19,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Orbital looks for a .lrc file with the same name as the song, and for lyrics embedded in the file tags. You can also pick an .lrc file yourself.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: context.fg.withValues(alpha: 0.88),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    GlassChip(
+                      state: state,
+                      label: 'Pick .lrc file',
+                      icon: Icons.folder_open_rounded,
+                      onTap: () => _pickLrc(song),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 8),
-              Text(
-                'Orbital looks for a .lrc file with the same name as the song, and for lyrics embedded in the file tags. You can also pick an .lrc file yourself.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: context.fg.withValues(alpha: 0.75)),
-              ),
-              const SizedBox(height: 16),
-              GlassChip(
-                state: state,
-                label: 'Pick .lrc file',
-                icon: Icons.folder_open_rounded,
-                onTap: () => _pickLrc(song),
-              ),
-            ],
+            ),
           ),
         ),
       );
@@ -1082,87 +1381,8 @@ class _PlayerScreenState extends State<PlayerScreen>
   // captured and refracted by a frosted glass panel — real liquid
   // glass, readable text, no bleed-through. Shader untouched.
 
-  GlassStyle get _sheetGlass => GlassStyle(
-    // Frosted enough to read over any song theme, still glass.
-    intensity: math.max(state.glassIntensity, 0.72),
-    tint: state.isLight
-        ? Colors.white
-        : Color.lerp(state.seed, Colors.black, 0.55)!,
-    tintAmount: state.isLight ? 0.55 : 0.92,
-    tintStrength: state.isLight ? 0.30 : 0.0,
-    light: state.isLight,
-  );
-
-  void _showSheet(BuildContext context, Widget child) {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.62),
-      isScrollControlled: true,
-      builder: (sheetContext) => SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.80,
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(36),
-              child: GlassBackdrop(
-                captureKey: Object.hash(
-                  state.seed,
-                  state.player.current?.artist,
-                ),
-                child: Stack(
-                  children: [
-                    // Capture ONLY backdrop shapes + dim (1.0.6).
-                    Positioned.fill(
-                      child: GlassCaptureArea(
-                        child: Stack(
-                          children: [
-                            Positioned.fill(
-                              child: OrbitalBackdrop(
-                                seed: state.seed,
-                                visual: state.background,
-                                word: state.player.current?.artist ?? '',
-                              ),
-                            ),
-                            // Dim the themed backdrop so frosted
-                            // glass stays readable over any colours.
-                            Positioned.fill(
-                              child: ColoredBox(
-                                color:
-                                    (state.isLight
-                                            ? Colors.white
-                                            : Colors.black)
-                                        .withValues(
-                                          alpha: state.isLight ? 0.35 : 0.48,
-                                        ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    GlassSurface(
-                      radius: 36,
-                      style: _sheetGlass,
-                      shadow: false,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
-                        child: child,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Future<void> _showSheet(BuildContext context, Widget child) =>
+      showGlassSheet(context, state, child);
 
   Widget _sheetHeader(
     BuildContext context, {
@@ -1182,6 +1402,9 @@ class _PlayerScreenState extends State<PlayerScreen>
           ),
         ),
         const SizedBox(height: 14),
+        // Symmetric header: 48px orb + 14px gap on BOTH sides
+        // (close orb was 44 with no gap, so the title column sat
+        // off-centre and long subtitles touched the close orb).
         Row(
           children: [
             GlassOrb(
@@ -1197,13 +1420,18 @@ class _PlayerScreenState extends State<PlayerScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      color: context.fg,
-                      fontSize: 21,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 0.2,
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: context.fg,
+                        fontSize: 21,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 0.2,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 1),
@@ -1212,7 +1440,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: context.fg.withValues(alpha: 0.66),
+                      color: context.fg.withValues(alpha: 0.82),
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
                     ),
@@ -1220,11 +1448,13 @@ class _PlayerScreenState extends State<PlayerScreen>
                 ],
               ),
             ),
+            const SizedBox(width: 14),
             GlassOrb(
               state: state,
               icon: Icons.close_rounded,
-              size: 44,
+              size: 48,
               iconSize: 22,
+              tooltip: 'Close',
               onTap: () => Navigator.pop(context),
             ),
           ],
@@ -1234,109 +1464,252 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   void _queueSheet(BuildContext context) {
-    final queue = state.player.queueSongs;
-    final seed = state.seed;
+    final accent = state.accent;
+    // One controller for the sheet's life: recreating it in the
+    // builder reset scroll on every remove. Rows are in play
+    // order, so under shuffle the sheet shows what will
+    // actually play next, not list order.
+    final startOrder = state.player.playOrderIndices;
+    final startPos = startOrder.indexOf(state.player.currentIndex);
+    // Exact row stride, derived from the text scale the rows
+    // will actually render at: the old fixed 74px assumed the
+    // 48px artwork always set the height, so at large text the
+    // sheet opened rows away from the playing track. Row height
+    // = 20 padding + max(artwork, two text lines); +8 gap.
+    final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
+    // 1.55 = line-height headroom over the font sizes; at 1.25
+    // the two lines overflowed their row at 1.6x text.
+    final textBlock = (15.5 + 13) * 1.55 * scale + 2;
+    final rowHeight = 20 + (textBlock > 48 ? textBlock : 48.0);
+    final stride = rowHeight + 8;
+    final scroll = ScrollController(
+      initialScrollOffset: startPos > 2 ? (startPos - 2) * stride : 0,
+    );
     _showSheet(
       context,
-      Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _sheetHeader(
-            context,
-            icon: Icons.layers_rounded,
-            title: 'Queue',
-            subtitle: '${queue.length} tracks • tap to play',
-          ),
-          const SizedBox(height: 16),
-          Flexible(
-            child: ListView.builder(
-              shrinkWrap: true,
-              itemCount: queue.length,
-              itemBuilder: (_, i) {
-                final s = queue[i];
-                final isCurrent = s.id == state.player.current?.id;
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: GestureDetector(
-                    onTap: () {
-                      state.player.player.seek(Duration.zero, index: i);
-                      Navigator.pop(context);
-                    },
-                    child: Container(
-                      decoration: ShapeDecoration(
-                        color: isCurrent
-                            ? seed.withValues(alpha: 0.34)
-                            : context.fg.withValues(alpha: 0.07),
-                        shape: ContinuousRectangleBorder(
-                          borderRadius: BorderRadius.circular(26),
-                          side: BorderSide(
-                            color: context.fg.withValues(
-                              alpha: isCurrent ? 0.35 : 0.10,
+      StatefulBuilder(
+        builder: (context, setSheetState) {
+          final queue = state.player.queueSongs;
+          final order = state.player.playOrderIndices;
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _sheetHeader(
+                context,
+                icon: Icons.layers_rounded,
+                title: 'Queue',
+                subtitle: queue.isEmpty
+                    ? 'Nothing queued'
+                    : '${queue.length} tracks • tap to play • '
+                          'long-press to remove',
+              ),
+              const SizedBox(height: 16),
+              if (queue.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 18),
+                  child: Text(
+                    'Play a song and the queue will appear here.',
+                    style: TextStyle(color: context.sub),
+                  ),
+                )
+              else
+                Flexible(
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    // Open at the playing track, not the top.
+                    // itemExtent pins every row to the stride the
+                    // initial offset was computed from.
+                    controller: scroll,
+                    itemExtent: stride,
+                    itemCount: order.length,
+                    itemBuilder: (_, row) {
+                      final i = order[row];
+                      final s = queue[i];
+                      final isCurrent = i == state.player.currentIndex;
+                      Future<void> remove() async {
+                        await state.player.removeFromQueue(i, expectedId: s.id);
+                        setSheetState(() {});
+                      }
+
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: A11yButton(
+                          label:
+                              '${s.title} by ${s.artist}'
+                              '${isCurrent ? ', now playing' : ', ${fmtDuration(s.duration)}'}',
+                          selected: isCurrent ? true : null,
+                          radius: 26,
+                          onTap: () {
+                            // Tap-to-play: also starts playback
+                            // when paused, restores faded volume.
+                            state.player.playQueueItem(i, expectedId: s.id);
+                            Navigator.pop(context);
+                          },
+                          onLongPress: isCurrent ? null : remove,
+                          customActions: isCurrent
+                              ? const {}
+                              : {'Remove from queue': remove},
+                          // Real glass like every other row (was a
+                          // flat fg-tint fill — the one non-glass
+                          // surface in the sheet). Current track
+                          // keeps its accent wash + ring inside
+                          // the glass. Fixed metrics: 48 artwork,
+                          // 12 gap, 54 trailing slot so durations
+                          // and the playing icon share a right edge.
+                          child: GlassSurface(
+                            radius: 26,
+                            style: state.glass,
+                            shadow: false,
+                            child: Container(
+                              height: rowHeight,
+                              decoration: ShapeDecoration(
+                                color: isCurrent
+                                    ? accent.withValues(alpha: 0.24)
+                                    : Colors.transparent,
+                                shape: ContinuousRectangleBorder(
+                                  borderRadius: BorderRadius.circular(26),
+                                  side: BorderSide(
+                                    color: context.fg.withValues(
+                                      alpha: isCurrent ? 0.35 : 0.10,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              padding: const EdgeInsets.fromLTRB(
+                                10,
+                                10,
+                                14,
+                                10,
+                              ),
+                              child: Row(
+                                children: [
+                                  Artwork(song: s, size: 48, radius: 17),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          s.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: context.fg,
+                                            fontSize: 15.5,
+                                            fontWeight: isCurrent
+                                                ? FontWeight.w900
+                                                : FontWeight.w700,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          s.artist,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: context.fg.withValues(
+                                              alpha: 0.80,
+                                            ),
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  SizedBox(
+                                    width: 54,
+                                    child: Align(
+                                      alignment: Alignment.centerRight,
+                                      child: isCurrent
+                                          ? Icon(
+                                              Icons.graphic_eq_rounded,
+                                              color: context.fg,
+                                              size: 22,
+                                            )
+                                          : Text(
+                                              fmtDuration(s.duration),
+                                              maxLines: 1,
+                                              textAlign: TextAlign.right,
+                                              style: TextStyle(
+                                                color: context.fg.withValues(
+                                                  alpha: 0.78,
+                                                ),
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.w700,
+                                                fontFeatures: const [
+                                                  FontFeature.tabularFigures(),
+                                                ],
+                                              ),
+                                            ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      padding: const EdgeInsets.fromLTRB(10, 9, 14, 9),
-                      child: Row(
-                        children: [
-                          Artwork(song: s, size: 48, radius: 17),
-                          const SizedBox(width: 13),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  s.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: context.fg,
-                                    fontSize: 15.5,
-                                    fontWeight: isCurrent
-                                        ? FontWeight.w900
-                                        : FontWeight.w700,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  s.artist,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: context.fg.withValues(alpha: 0.62),
-                                    fontSize: 13,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          if (isCurrent)
-                            Icon(
-                              Icons.graphic_eq_rounded,
-                              color: context.fg,
-                              size: 22,
-                            )
-                          else
-                            Text(
-                              fmtDuration(s.duration),
-                              style: TextStyle(
-                                color: context.fg.withValues(alpha: 0.55),
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                        ],
-                      ),
+                      );
+                    },
+                  ),
+                ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: GlassChip(
+                      state: state,
+                      expand: true,
+                      label: 'Clear up next',
+                      icon: Icons.playlist_remove_rounded,
+                      onTap: () async {
+                        await state.player.clearUpNext();
+                        setSheetState(() {});
+                      },
                     ),
                   ),
-                );
-              },
-            ),
-          ),
-        ],
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: GlassChip(
+                      state: state,
+                      expand: true,
+                      label: 'Save queue',
+                      icon: Icons.bookmark_add_rounded,
+                      onTap: queue.isEmpty
+                          ? null
+                          : () async {
+                              final name = await promptName(
+                                context,
+                                state,
+                                title: 'Save queue',
+                                hint: 'Queue name',
+                              );
+                              if (name == null) return;
+                              state.saveCurrentQueue(name);
+                              if (context.mounted) {
+                                // Pop the queue sheet first: the
+                                // snackbar renders on the shell
+                                // Scaffold, behind the modal sheet.
+                                Navigator.pop(context);
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('Queue “$name” saved'),
+                                  ),
+                                );
+                              }
+                            },
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          );
+        },
       ),
-    );
+    ).whenComplete(scroll.dispose);
   }
 
   void _sleepSheet(BuildContext context) {
@@ -1357,49 +1730,51 @@ class _PlayerScreenState extends State<PlayerScreen>
 
     _showSheet(
       context,
-      Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _sheetHeader(
-            context,
-            icon: Icons.bedtime_rounded,
-            title: 'Sleep timer',
-            subtitle: ends == null
-                ? 'Music fades out gently'
-                : 'Stops at ${ends.hour.toString().padLeft(2, '0')}:${ends.minute.toString().padLeft(2, '0')}',
-          ),
-          const SizedBox(height: 18),
-          for (final row in [
-            [5, 10, 15],
-            [30, 45, 60],
-          ]) ...[
+      SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _sheetHeader(
+              context,
+              icon: Icons.bedtime_rounded,
+              title: 'Sleep timer',
+              subtitle: ends == null
+                  ? 'Music fades out gently'
+                  : 'Stops at ${ends.hour.toString().padLeft(2, '0')}:${ends.minute.toString().padLeft(2, '0')}',
+            ),
+            const SizedBox(height: 18),
+            for (final row in [
+              [5, 10, 15],
+              [30, 45, 60],
+            ]) ...[
+              Row(
+                children: [
+                  for (var j = 0; j < row.length; j++) ...[
+                    if (j > 0) const SizedBox(width: 10),
+                    tile(
+                      '${row[j]} min',
+                      Icons.nightlight_round,
+                      selected == row[j],
+                      () {
+                        state.player.setSleepTimer(Duration(minutes: row[j]));
+                        Navigator.pop(context);
+                      },
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 10),
+            ],
             Row(
               children: [
-                for (var j = 0; j < row.length; j++) ...[
-                  if (j > 0) const SizedBox(width: 10),
-                  tile(
-                    '${row[j]} min',
-                    Icons.nightlight_round,
-                    selected == row[j],
-                    () {
-                      state.player.setSleepTimer(Duration(minutes: row[j]));
-                      Navigator.pop(context);
-                    },
-                  ),
-                ],
+                tile('Off', Icons.alarm_off_rounded, ends == null, () {
+                  state.player.setSleepTimer(null);
+                  Navigator.pop(context);
+                }),
               ],
             ),
-            const SizedBox(height: 10),
           ],
-          Row(
-            children: [
-              tile('Off', Icons.alarm_off_rounded, ends == null, () {
-                state.player.setSleepTimer(null);
-                Navigator.pop(context);
-              }),
-            ],
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -1412,68 +1787,70 @@ class _PlayerScreenState extends State<PlayerScreen>
       StatefulBuilder(
         builder: (context, setSheet) {
           double snap(double v) => (v - 1).abs() < 0.03 ? 1.0 : v;
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _sheetHeader(
-                context,
-                icon: Icons.speed_rounded,
-                title: 'Speed & pitch',
-                subtitle: 'Drag the sliders — applies live',
-              ),
-              const SizedBox(height: 20),
-              _rateSlider(
-                label: 'Music speed',
-                icon: Icons.play_circle_fill_rounded,
-                value: speed,
-                min: 0.5,
-                max: 2.0,
-                onChanged: (v) {
-                  setSheet(() => speed = snap(v));
-                  state.player.setSpeed(speed);
-                },
-                onReset: () {
-                  setSheet(() => speed = 1.0);
-                  state.player.setSpeed(1.0);
-                },
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  for (var j = 0; j < 4; j++) ...[
-                    if (j > 0) const SizedBox(width: 10),
-                    Expanded(
-                      child: GlassChip(
-                        expand: true,
-                        state: state,
-                        label: '${[0.75, 1.0, 1.25, 1.5][j]}×',
-                        active: speed == [0.75, 1.0, 1.25, 1.5][j],
-                        onTap: () {
-                          setSheet(() => speed = [0.75, 1.0, 1.25, 1.5][j]);
-                          state.player.setSpeed(speed);
-                        },
+          return SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _sheetHeader(
+                  context,
+                  icon: Icons.speed_rounded,
+                  title: 'Speed & pitch',
+                  subtitle: 'Drag the sliders — applies live',
+                ),
+                const SizedBox(height: 20),
+                _rateSlider(
+                  label: 'Music speed',
+                  icon: Icons.play_circle_fill_rounded,
+                  value: speed,
+                  min: 0.5,
+                  max: 2.0,
+                  onChanged: (v) {
+                    setSheet(() => speed = snap(v));
+                    state.player.setSpeed(speed);
+                  },
+                  onReset: () {
+                    setSheet(() => speed = 1.0);
+                    state.player.setSpeed(1.0);
+                  },
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    for (var j = 0; j < 4; j++) ...[
+                      if (j > 0) const SizedBox(width: 10),
+                      Expanded(
+                        child: GlassChip(
+                          expand: true,
+                          state: state,
+                          label: '${[0.75, 1.0, 1.25, 1.5][j]}×',
+                          active: speed == [0.75, 1.0, 1.25, 1.5][j],
+                          onTap: () {
+                            setSheet(() => speed = [0.75, 1.0, 1.25, 1.5][j]);
+                            state.player.setSpeed(speed);
+                          },
+                        ),
                       ),
-                    ),
+                    ],
                   ],
-                ],
-              ),
-              const SizedBox(height: 20),
-              _rateSlider(
-                label: 'Pitch',
-                icon: Icons.graphic_eq_rounded,
-                value: pitch,
-                min: 0.75,
-                max: 1.25,
-                onChanged: (v) {
-                  setSheet(() => pitch = snap(v));
-                  state.player.setPitch(pitch);
-                },
-                onReset: () {
-                  setSheet(() => pitch = 1.0);
-                  state.player.setPitch(1.0);
-                },
-              ),
-            ],
+                ),
+                const SizedBox(height: 20),
+                _rateSlider(
+                  label: 'Pitch',
+                  icon: Icons.graphic_eq_rounded,
+                  value: pitch,
+                  min: 0.75,
+                  max: 1.25,
+                  onChanged: (v) {
+                    setSheet(() => pitch = snap(v));
+                    state.player.setPitch(pitch);
+                  },
+                  onReset: () {
+                    setSheet(() => pitch = 1.0);
+                    state.player.setPitch(1.0);
+                  },
+                ),
+              ],
+            ),
           );
         },
       ),
@@ -1492,8 +1869,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     required ValueChanged<double> onChanged,
     required VoidCallback onReset,
   }) {
-    final seed = state.seed;
-    final accent = Color.lerp(seed, context.fg, 0.35)!;
+    final accent = state.accent;
     return Container(
       decoration: ShapeDecoration(
         color: context.fg.withValues(alpha: 0.07),
@@ -1529,7 +1905,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                   vertical: 6,
                 ),
                 decoration: ShapeDecoration(
-                  color: seed.withValues(alpha: 0.42),
+                  color: accent.withValues(alpha: 0.30),
                   shape: ContinuousRectangleBorder(
                     borderRadius: BorderRadius.circular(20),
                     side: BorderSide(color: context.fg.withValues(alpha: 0.30)),
@@ -1551,7 +1927,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                 icon: Icons.restart_alt_rounded,
                 size: 40,
                 iconSize: 20,
-                tooltip: 'Reset to 1.00×',
+                tooltip: 'Reset $label to 1.00×',
                 onTap: onReset,
               ),
             ],
@@ -1574,28 +1950,40 @@ class _PlayerScreenState extends State<PlayerScreen>
               value: value.clamp(min, max),
               min: min,
               max: max,
+              semanticFormatterCallback: (v) =>
+                  '$label ${v.toStringAsFixed(2)} times',
               onChanged: onChanged,
             ),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                for (final t in [
-                  '${min.toStringAsFixed(2)}×',
-                  '1.00×',
-                  '${max.toStringAsFixed(2)}×',
-                ])
-                  Text(
-                    t,
-                    style: TextStyle(
-                      color: context.fg.withValues(alpha: 0.55),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                // 1.00x tick sits at its true slider position
+                // (33% for speed 0.5-2.0), not centred.
+                final frac = ((1.0 - min) / (max - min)).clamp(0.0, 1.0);
+                final style = TextStyle(
+                  color: context.fg.withValues(alpha: 0.78),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                );
+                return Stack(
+                  children: [
+                    Text('${min.toStringAsFixed(2)}×', style: style),
+                    Positioned(
+                      left: (constraints.maxWidth * frac - 18).clamp(
+                        0.0,
+                        constraints.maxWidth - 36,
+                      ),
+                      child: Text('1.00×', style: style),
                     ),
-                  ),
-              ],
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Text('${max.toStringAsFixed(2)}×', style: style),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         ],
@@ -1656,16 +2044,23 @@ class _LyricLineView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scale = isCurrent ? 1.0 : (distance == 1 ? 0.84 : 0.74);
-    final opacity = isCurrent ? 1.0 : (distance == 1 ? 0.66 : 0.48);
+    final opacity = isCurrent ? 1.0 : (distance == 1 ? 0.88 : 0.78);
     final listenable = positionListenable;
-    return GestureDetector(
+    // One button per line: letters are separate Text widgets,
+    // so TalkBack otherwise spells the line out letter by letter.
+    return A11yButton(
+      label:
+          '${line.text.isEmpty ? 'Instrumental' : line.text}, '
+          'seek to ${fmtDuration(line.start)}',
+      selected: isCurrent ? true : null,
+      radius: 16,
       onTap: () => onSeek(line.start),
       child: AnimatedOpacity(
-        duration: const Duration(milliseconds: 500),
+        duration: motionDuration(context, const Duration(milliseconds: 500)),
         curve: Curves.easeOutCubic,
         opacity: opacity,
         child: AnimatedScale(
-          duration: const Duration(milliseconds: 550),
+          duration: motionDuration(context, const Duration(milliseconds: 550)),
           curve: Curves.easeOutCubic,
           scale: scale,
           alignment: Alignment.center,

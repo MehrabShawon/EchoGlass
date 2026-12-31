@@ -15,10 +15,7 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.shawon.echoglass"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
@@ -33,9 +30,35 @@ android {
         create("release") {
             // Permanent release key, supplied via environment (GitHub Actions
             // secrets). When the env vars are absent (local dev), the release
-            // build type falls back to debug signing below.
+            // build type falls back to debug signing below — but never in
+            // CI, and never with a half-supplied key: a missing/renamed
+            // secret used to produce a silently debug-signed "release"
+            // that would not install over the permanent-key build.
             val keystorePath = System.getenv("KEYSTORE_PATH")
+            val signingEnv = listOf(
+                "KEYSTORE_PATH", "KEYSTORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD"
+            )
+            val supplied = signingEnv.count {
+                !System.getenv(it).isNullOrBlank()
+            }
+            if (supplied in 1 until signingEnv.size) {
+                throw org.gradle.api.GradleException(
+                    "Release signing env is incomplete: set all of " +
+                        signingEnv.joinToString(", ") + " or none."
+                )
+            }
+            if (supplied == 0 && System.getenv("CI") == "true") {
+                throw org.gradle.api.GradleException(
+                    "CI release build without signing env would fall " +
+                        "back to debug signing; refusing."
+                )
+            }
             if (!keystorePath.isNullOrBlank()) {
+                if (!file(keystorePath).isFile) {
+                    throw org.gradle.api.GradleException(
+                        "KEYSTORE_PATH does not point at a file."
+                    )
+                }
                 storeFile = file(keystorePath)
                 storePassword = System.getenv("KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("KEY_ALIAS")
@@ -46,6 +69,13 @@ android {
 
     buildTypes {
         release {
+            // R8/minify stays OFF deliberately: the widget addresses
+            // audio_service's MediaButtonReceiver by class-name string
+            // and Flutter plugins register reflectively, so shrinking
+            // needs keep rules + on-device proof before it ships.
+            // APK is ~18.7 MB arm64 without it.
+            isMinifyEnabled = false
+            isShrinkResources = false
             signingConfig = if (!System.getenv("KEYSTORE_PATH").isNullOrBlank()) {
                 signingConfigs.getByName("release")
             } else {
@@ -65,6 +95,14 @@ kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
+}
+
+dependencies {
+    // MainActivity uses AndroidX Core directly (ActivityCompat /
+    // ContextCompat); declare it instead of relying on plugins'
+    // transitive copy. Same version audio_service/audio_session
+    // already resolve, so this changes no resolved version.
+    implementation("androidx.core:core:1.13.1")
 }
 
 flutter {

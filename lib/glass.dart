@@ -85,6 +85,7 @@ class GlassBackdropState extends State<GlassBackdrop> {
   final Set<_RenderGlass> _surfaces = {};
   final List<Timer> _timers = [];
   bool _captureQueued = false;
+  bool _scrollRepaintQueued = false;
 
   @override
   void initState() {
@@ -112,12 +113,21 @@ class GlassBackdropState extends State<GlassBackdrop> {
     _later(460, repaintSurfaces);
   }
 
+  final Set<String> _pendingLater = {};
   void _later(int ms, void Function() fn) {
+    // Coalesce: didUpdateWidget fires on every rebuild; without
+    // this, timers pile up unbounded during playback/theme morphs.
+    final key = '$ms/${fn.hashCode}';
+    if (!_pendingLater.add(key)) return;
     _timers.add(
       Timer(Duration(milliseconds: ms), () {
+        _pendingLater.remove(key);
         if (mounted) fn();
       }),
     );
+    if (_timers.length > 32) {
+      _timers.removeWhere((t) => !t.isActive);
+    }
   }
 
   void _queueCapture() {
@@ -164,8 +174,23 @@ class GlassBackdropState extends State<GlassBackdrop> {
   void requestRecapture() => _queueCapture();
 
   void repaintSurfaces() {
+    final boundary =
+        boundaryKey.currentContext?.findRenderObject() as RenderBox?;
     for (final s in List.of(_surfaces)) {
-      if (s.attached) s.markNeedsPaint();
+      if (!s.attached || !s.hasSize) continue;
+      // Skip offscreen surfaces (long lists): repainting every
+      // row's shader per scroll frame is wasted GPU work.
+      if (boundary != null && boundary.hasSize) {
+        final pos =
+            s.localToGlobal(Offset.zero) - boundary.localToGlobal(Offset.zero);
+        if (pos.dy + s.size.height < -80 ||
+            pos.dy > boundary.size.height + 80 ||
+            pos.dx + s.size.width < -80 ||
+            pos.dx > boundary.size.width + 80) {
+          continue;
+        }
+      }
+      s.markNeedsPaint();
     }
   }
 
@@ -174,6 +199,7 @@ class GlassBackdropState extends State<GlassBackdrop> {
     for (final t in _timers) {
       t.cancel();
     }
+    image.value?.dispose();
     image.dispose();
     super.dispose();
   }
@@ -186,7 +212,16 @@ class GlassBackdropState extends State<GlassBackdrop> {
     // so it is cheap enough per scroll frame.
     return NotificationListener<ScrollNotification>(
       onNotification: (_) {
-        repaintSurfaces();
+        // Coalesce to one repaint pass per frame: scroll
+        // notifications can fire several times per frame and
+        // each pass walks every glass surface (visual pass).
+        if (!_scrollRepaintQueued) {
+          _scrollRepaintQueued = true;
+          SchedulerBinding.instance.addPostFrameCallback((_) {
+            _scrollRepaintQueued = false;
+            if (mounted) repaintSurfaces();
+          });
+        }
         return false;
       },
       child: _GlassScope(state: this, child: widget.child),
@@ -233,10 +268,23 @@ class GlassStyle {
   final double tintStrength;
   final bool light;
 
+  /// Frost radius for the intensity slider. Anchored so the
+  /// approved ends do not move: 5% is Morphe-clear (0), the
+  /// sheet floor at 72% keeps its exact old radius, and 100%
+  /// keeps the old maximum. Between 5% and 35% the old mapping
+  /// returned 0 — a dead zone where the slider changed nothing
+  /// on screen; it now ramps smoothly into light frost, and
+  /// the whole range is strictly monotonic. Refraction,
+  /// dispersion and Fresnel are untouched: only u_frost moves.
   double get frostRadius {
-    if (intensity <= 0.35) return 0; // Morphe: blur 0
-    final t = (intensity - 0.35) / 0.65;
-    return 18 * t * t;
+    final i = intensity.isFinite ? intensity.clamp(0.05, 1.0) : 0.05;
+    if (i <= 0.35) {
+      final s = (i - 0.05) / 0.30;
+      return 2.4 * s * s * (3 - 2 * s); // smoothstep 0 -> 2.4
+    }
+    if (i <= 0.72) return 2.4 + 3.432 * (i - 0.35) / 0.37; // -> 5.832
+    final s = (i - 0.72) / 0.28;
+    return 5.832 + 12.168 * s * s; // -> 18
   }
 }
 
@@ -483,7 +531,10 @@ class _RenderGlass extends RenderBox {
       final rect = offset & size;
       canvas.drawRRect(
         RRect.fromRectAndRadius(rect, Radius.circular(_radius)),
-        Paint()..color = _style.light ? const Color(0xE6FFFFFF) : const Color(0xCC1A1C22),
+        Paint()
+          ..color = _style.light
+              ? const Color(0xE6FFFFFF)
+              : const Color(0xCC1A1C22),
       );
       canvas.drawRRect(
         RRect.fromRectAndRadius(rect.deflate(0.5), Radius.circular(_radius)),
