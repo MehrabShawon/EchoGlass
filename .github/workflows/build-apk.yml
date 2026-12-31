@@ -171,7 +171,7 @@ jobs:
         run: |
           TAG="$RELEASE_TAG"
           FILE="orbital-${TAG}-arm64-release.apk"
-          NOTES="Equalizer, ReplayGain and widget. Liquid Glass everywhere. Playback fixes."
+          NOTES="Liquid Glass player over your album art. Symmetrical dock and settings icon. Theme-matched player."
           # Re-check the tag ref (not just the release): a tag
           # created during the build, or one left without a
           # release, would be reused by gh release create and
