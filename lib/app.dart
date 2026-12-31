@@ -66,6 +66,8 @@ enum BackgroundVisual {
   aurora,
   lightGlass,
   sunsetVinyl,
+  amoled,
+  solidLight,
 }
 
 extension BackgroundVisualX on BackgroundVisual {
@@ -75,20 +77,28 @@ extension BackgroundVisualX on BackgroundVisual {
     BackgroundVisual.aurora => 'Aurora',
     BackgroundVisual.lightGlass => 'Light Glass',
     BackgroundVisual.sunsetVinyl => 'Sunset Vinyl',
+    BackgroundVisual.amoled => 'AMOLED Black',
+    BackgroundVisual.solidLight => 'Solid Light',
   };
   bool get isLight =>
       this == BackgroundVisual.lightGlass ||
-      this == BackgroundVisual.sunsetVinyl;
+      this == BackgroundVisual.sunsetVinyl ||
+      this == BackgroundVisual.solidLight;
+  bool get isSolid =>
+      this == BackgroundVisual.amoled ||
+      this == BackgroundVisual.solidLight;
 }
 
 const lightBackgrounds = [
   BackgroundVisual.lightGlass,
   BackgroundVisual.sunsetVinyl,
+  BackgroundVisual.solidLight,
 ];
 const darkBackgrounds = [
   BackgroundVisual.darkOrbital,
   BackgroundVisual.midnightMono,
   BackgroundVisual.aurora,
+  BackgroundVisual.amoled,
 ];
 
 /// Foreground tokens resolved from the active background, so light
@@ -240,6 +250,8 @@ class AppState extends ChangeNotifier {
   AppearanceMode appearanceMode = AppearanceMode.dark;
   BackgroundVisual lightBackground = BackgroundVisual.lightGlass;
   BackgroundVisual darkBackground = BackgroundVisual.darkOrbital;
+  BackgroundVisual glassLightBackground = BackgroundVisual.lightGlass;
+  BackgroundVisual glassDarkBackground = BackgroundVisual.darkOrbital;
   bool perSongTheming = true;
   Color? fixedAccent; // null = Auto
   Brightness get resolvedBrightness => switch (appearanceMode) {
@@ -257,6 +269,8 @@ class AppState extends ChangeNotifier {
     BackgroundVisual.midnightMono => Colors.white,
     BackgroundVisual.aurora => const Color(0xFF2DD4BF),
     BackgroundVisual.darkOrbital => player.seed,
+    BackgroundVisual.amoled => const Color(0xFF7C3AED),
+    BackgroundVisual.solidLight => const Color(0xFF2563EB),
   };
 
   /// Effective seed: fixed accent wins. Per-song theming drives
@@ -338,7 +352,7 @@ class AppState extends ChangeNotifier {
   /// glass is near-clear, so secondary text over a saturated
   /// shape is text on that shape (visual pass 3).
   static OrbitalTokens tokensFor(BackgroundVisual bg) => switch (bg) {
-    BackgroundVisual.lightGlass => const OrbitalTokens(
+    BackgroundVisual.lightGlass || BackgroundVisual.solidLight => const OrbitalTokens(
       fg: Color(0xFF14202E),
       sub: Color(0xFF46586A),
       brightness: Brightness.light,
@@ -365,6 +379,8 @@ class AppState extends ChangeNotifier {
   /// must match the active background, not a fixed blue-grey).
   static Color baseColorFor(BackgroundVisual bg) => switch (bg) {
     BackgroundVisual.lightGlass => const Color(0xFFEAF0F7),
+    BackgroundVisual.solidLight => const Color(0xFFF4F4F6),
+    BackgroundVisual.amoled => Colors.black,
     BackgroundVisual.sunsetVinyl => const Color(0xFFFFE8D2),
     BackgroundVisual.midnightMono => const Color(0xFF050506),
     BackgroundVisual.aurora => const Color(0xFF03141A),
@@ -376,6 +392,8 @@ class AppState extends ChangeNotifier {
   /// sheets were blue-white, aurora/mono shared one grey).
   static Color sheetColorFor(BackgroundVisual bg) => switch (bg) {
     BackgroundVisual.lightGlass => const Color(0xFFF4F7FB),
+    BackgroundVisual.solidLight => Colors.white,
+    BackgroundVisual.amoled => const Color(0xFF101012),
     BackgroundVisual.sunsetVinyl => const Color(0xFFFFF6EA),
     BackgroundVisual.midnightMono => const Color(0xFF101013),
     BackgroundVisual.aurora => const Color(0xFF07231F),
@@ -407,14 +425,22 @@ class AppState extends ChangeNotifier {
   /// AROUND it — only the tint COLOUR follows the active
   /// background family; every parameter is the 1.0.6 value
   /// (tintAmount 0.35, no tint floor). Do not retune.
-  GlassStyle get glass =>
-      GlassStyle(intensity: glassIntensity, tint: seed, tintAmount: 0.35);
+  Color? get _solidSurface => switch (background) {
+    BackgroundVisual.amoled => const Color(0xFF101012),
+    BackgroundVisual.solidLight => Colors.white,
+    _ => null,
+  };
+  GlassStyle get glass => _solidSurface != null
+      ? GlassStyle(solidColor: _solidSurface)
+      : GlassStyle(intensity: glassIntensity, tint: seed, tintAmount: 0.35);
 
   /// Deep glass (1.0.6 navyGlass params: tintAmount 1.0,
   /// tintStrength 0.8): bottom capsule + player play/pause.
   /// Tint colour follows the theme family so capsule/player
   /// match the app theme; parameters are untouched 1.0.6.
-  GlassStyle get navyGlass => GlassStyle(
+  GlassStyle get navyGlass => _solidSurface != null
+      ? GlassStyle(solidColor: background == BackgroundVisual.amoled ? const Color(0xFF1A1A1E) : const Color(0xFF1D4ED8))
+      : GlassStyle(
     intensity: glassIntensity,
     tint: switch (background) {
       BackgroundVisual.lightGlass => const Color(0xFF0A1E4A),
@@ -422,6 +448,8 @@ class AppState extends ChangeNotifier {
       BackgroundVisual.midnightMono => const Color(0xFF0A0A0C),
       BackgroundVisual.aurora => const Color(0xFF043B33),
       BackgroundVisual.darkOrbital => const Color(0xFF0A1E4A),
+      BackgroundVisual.amoled => const Color(0xFF1A1A1E),
+      BackgroundVisual.solidLight => const Color(0xFF1D4ED8),
     },
     tintAmount: 1.0,
     tintStrength: 0.8,
@@ -429,7 +457,19 @@ class AppState extends ChangeNotifier {
 
   /// Player play/pause: same deep glass as the capsule
   /// (1.0.6), theme tint colour.
-  GlassStyle get playGlass => navyGlass;
+  GlassStyle get playGlass => _solidSurface != null
+      ? GlassStyle(
+          solidColor: background == BackgroundVisual.amoled
+              ? const Color(0xFF7C3AED)
+              : const Color(0xFF1D4ED8),
+        )
+      : GlassStyle(
+          intensity: glassIntensity,
+          tint: navyGlass.tint,
+          tintAmount: 1.0,
+          tintStrength: 0.55,
+          clarity: 1.0,
+        );
 
   /// Navigation rail: plain 1.0.6 glass, no special recipe.
   GlassStyle get railGlass => glass;
@@ -437,7 +477,14 @@ class AppState extends ChangeNotifier {
   /// Player panels/orbs/dock: plain 1.0.6 glass everywhere.
   /// The scenery behind them (artwork + theme shapes) is
   /// what changed, not the glass.
-  GlassStyle get playerGlass => glass;
+  GlassStyle get playerGlass => _solidSurface != null
+      ? GlassStyle(solidColor: _solidSurface)
+      : GlassStyle(
+          intensity: glassIntensity,
+          tint: seed,
+          tintAmount: 0.15,
+          clarity: 1.0,
+        );
 
   /// Bottom capsule: deep glass (1.0.6 navyGlass).
   GlassStyle get capsuleGlass => navyGlass;
@@ -446,7 +493,9 @@ class AppState extends ChangeNotifier {
   /// intensity floor 0.72, tintAmount 0.85; tint colour is
   /// the theme seed darkened, light themes lighten instead
   /// so sheet text stays readable — colour, not glass).
-  GlassStyle get sheetGlass => GlassStyle(
+  GlassStyle get sheetGlass => _solidSurface != null
+      ? GlassStyle(solidColor: _solidSurface)
+      : GlassStyle(
     intensity: math.max(glassIntensity, 0.72),
     tint: isLight
         ? Color.lerp(seed, Colors.white, 0.72)!
@@ -510,6 +559,20 @@ class AppState extends ChangeNotifier {
             .where((e) => e.name == _ps('darkBackground'))
             .firstOrNull ??
         BackgroundVisual.darkOrbital;
+    glassLightBackground =
+        lightBackgrounds
+            .where((e) => e.name == _ps('glassLightBackground') && !e.isSolid)
+            .firstOrNull ??
+        (lightBackground.isSolid
+            ? BackgroundVisual.lightGlass
+            : lightBackground);
+    glassDarkBackground =
+        darkBackgrounds
+            .where((e) => e.name == _ps('glassDarkBackground') && !e.isSolid)
+            .firstOrNull ??
+        (darkBackground.isSolid
+            ? BackgroundVisual.darkOrbital
+            : darkBackground);
     perSongTheming = _pb('perSongTheming') ?? true;
     hideShortTracks = _pb('hideShortTracks') ?? false;
     final fa = _pi('fixedAccent');
@@ -873,6 +936,15 @@ class AppState extends ChangeNotifier {
   }
 
   void setBackground(BackgroundVisual b) {
+    if (!b.isSolid) {
+      if (b.isLight) {
+        glassLightBackground = b;
+        _prefs?.setString('glassLightBackground', b.name);
+      } else {
+        glassDarkBackground = b;
+        _prefs?.setString('glassDarkBackground', b.name);
+      }
+    }
     if (b.isLight) {
       lightBackground = b;
       _prefs?.setString('lightBackground', b.name);
@@ -880,6 +952,54 @@ class AppState extends ChangeNotifier {
       darkBackground = b;
       _prefs?.setString('darkBackground', b.name);
     }
+    notifyListeners();
+  }
+
+  /// Appearance top level (Maximoff): Light (solid), Dark
+  /// (AMOLED black solid), Liquid Glass (variants expand).
+  void selectSolidLight() {
+    appearanceMode = AppearanceMode.light;
+    lightBackground = BackgroundVisual.solidLight;
+    _prefs?.setString('appearanceMode', appearanceMode.name);
+    _prefs?.setString('lightBackground', lightBackground.name);
+    notifyListeners();
+  }
+
+  void selectAmoled() {
+    appearanceMode = AppearanceMode.dark;
+    darkBackground = BackgroundVisual.amoled;
+    _prefs?.setString('appearanceMode', appearanceMode.name);
+    _prefs?.setString('darkBackground', darkBackground.name);
+    notifyListeners();
+  }
+
+  void selectLiquidGlass() {
+    if (!background.isSolid) return;
+    if (isLight) {
+      lightBackground = glassLightBackground;
+      _prefs?.setString('lightBackground', lightBackground.name);
+    } else {
+      darkBackground = glassDarkBackground;
+      _prefs?.setString('darkBackground', darkBackground.name);
+    }
+    notifyListeners();
+  }
+
+  void selectLiquidVariant(BackgroundVisual b) {
+    assert(!b.isSolid);
+    appearanceMode = b.isLight ? AppearanceMode.light : AppearanceMode.dark;
+    if (b.isLight) {
+      lightBackground = b;
+      glassLightBackground = b;
+      _prefs?.setString('lightBackground', b.name);
+      _prefs?.setString('glassLightBackground', b.name);
+    } else {
+      darkBackground = b;
+      glassDarkBackground = b;
+      _prefs?.setString('darkBackground', b.name);
+      _prefs?.setString('glassDarkBackground', b.name);
+    }
+    _prefs?.setString('appearanceMode', appearanceMode.name);
     notifyListeners();
   }
 
@@ -1019,6 +1139,8 @@ class AppState extends ChangeNotifier {
       'appearanceMode': appearanceMode.name,
       'lightBackground': lightBackground.name,
       'darkBackground': darkBackground.name,
+      'glassLightBackground': glassLightBackground.name,
+      'glassDarkBackground': glassDarkBackground.name,
       'perSongTheming': perSongTheming,
       'hideShortTracks': hideShortTracks,
       'fixedAccent': fixedAccent?.toARGB32(),
@@ -1100,6 +1222,20 @@ class AppState extends ChangeNotifier {
             .where((e) => e.name == str_('darkBackground'))
             .firstOrNull ??
         darkBackground;
+    glassLightBackground =
+        lightBackgrounds
+            .where((e) => e.name == str_('glassLightBackground') && !e.isSolid)
+            .firstOrNull ??
+        (lightBackground.isSolid
+            ? BackgroundVisual.lightGlass
+            : lightBackground);
+    glassDarkBackground =
+        darkBackgrounds
+            .where((e) => e.name == str_('glassDarkBackground') && !e.isSolid)
+            .firstOrNull ??
+        (darkBackground.isSolid
+            ? BackgroundVisual.darkOrbital
+            : darkBackground);
     perSongTheming = bool_('perSongTheming') ?? perSongTheming;
     hideShortTracks = bool_('hideShortTracks') ?? hideShortTracks;
     _visibleSongs = null;
@@ -1206,6 +1342,8 @@ class AppState extends ChangeNotifier {
     _prefs?.setString('appearanceMode', appearanceMode.name);
     _prefs?.setString('lightBackground', lightBackground.name);
     _prefs?.setString('darkBackground', darkBackground.name);
+    _prefs?.setString('glassLightBackground', glassLightBackground.name);
+    _prefs?.setString('glassDarkBackground', glassDarkBackground.name);
     _prefs?.setBool('perSongTheming', perSongTheming);
     _prefs?.setBool('hideShortTracks', hideShortTracks);
     if (fixedAccent == null) {
@@ -1438,6 +1576,8 @@ class OrbitalBackdrop extends StatelessWidget {
       Color(0xFF0F766E),
     ],
     BackgroundVisual.darkOrbital => const [Color(0xFF0B0D14)],
+    BackgroundVisual.amoled => const [Colors.black, Color(0xFF101012), Color(0xFF1A1A1E)],
+    BackgroundVisual.solidLight => const [Color(0xFFF4F4F6), Colors.white, Color(0xFFE4E4E7)],
   };
 
   /// Picker swatches: shape colours, except Dark Orbital whose
@@ -1759,6 +1899,8 @@ class OrbitalBackdrop extends StatelessWidget {
         Colors.white.withValues(alpha: 0.08),
       ),
       BackgroundVisual.darkOrbital => (Colors.black, <Widget>[], Colors.white),
+      BackgroundVisual.amoled => (Colors.black, <Widget>[], Colors.white),
+      BackgroundVisual.solidLight => (const Color(0xFFF4F4F6), <Widget>[], Colors.black),
     };
     return ExcludeSemantics(
       child: AnimatedContainer(
@@ -2124,9 +2266,10 @@ class _SymmetricalTunePainter extends CustomPainter {
       canvas.drawCircle(Offset(w * cx, h * cy), w * 0.115, knobFill);
     }
 
+    // All knobs dead-centre: offset slider knobs read as
+    // asymmetrical even when mirror-paired (Maximoff).
     knob(0.50, rows[0]);
-    knob(0.30, rows[1]);
-    knob(0.70, rows[1]);
+    knob(0.50, rows[1]);
     knob(0.50, rows[2]);
   }
 

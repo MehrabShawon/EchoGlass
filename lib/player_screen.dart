@@ -2238,6 +2238,9 @@ class _PlayerSceneryState extends State<_PlayerScenery> {
     final song = widget.song;
     final art = song.artwork;
     final light = state.isLight;
+    if (state.background.isSolid) {
+      return ColoredBox(color: state.baseColor);
+    }
     // Theme shape colours: concept palettes for the four
     // concept backgrounds, seed-built shapes for Dark Orbital.
     // Light Glass pastel shapes are too pale to refract
@@ -2263,7 +2266,7 @@ class _PlayerSceneryState extends State<_PlayerScenery> {
       _ => OrbitalBackdrop.shapeColors(state.background),
     };
     Color shape(int i) =>
-        shapes[i % shapes.length].withValues(alpha: light ? 0.78 : 0.60);
+        shapes[i % shapes.length].withValues(alpha: light ? 0.90 : 0.88);
     return LayoutBuilder(
       builder: (context, c) {
         final w = c.maxWidth, h = c.maxHeight;
@@ -2334,7 +2337,7 @@ class _PlayerSceneryState extends State<_PlayerScenery> {
               if (art != null && art.isNotEmpty)
                 Positioned.fill(
                   child: Opacity(
-                    opacity: light ? 0.34 : 0.42,
+                    opacity: light ? 0.55 : 0.72,
                     child: Image.memory(
                       art,
                       fit: BoxFit.cover,
@@ -2345,7 +2348,7 @@ class _PlayerSceneryState extends State<_PlayerScenery> {
                 ),
               Positioned.fill(
                 child: ColoredBox(
-                  color: state.baseColor.withValues(alpha: light ? 0.28 : 0.38),
+                  color: state.baseColor.withValues(alpha: light ? 0.10 : 0.12),
                 ),
               ),
               // Theme shapes crossing every glass zone, so no

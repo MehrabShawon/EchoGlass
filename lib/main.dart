@@ -610,6 +610,7 @@ class _ShellState extends State<Shell> {
                           // just jumped to Songs, where the search
                           // field already lives — a duplicate.
                           GlassOrb(
+                            key: const ValueKey('studio-orb'),
                             state: state,
                             icon: Icons.settings_rounded,
                             iconWidget: (size, color) =>
@@ -627,7 +628,7 @@ class _ShellState extends State<Shell> {
               ),
               // Vertical glass navigation rail, right edge, drag to scrub.
               Positioned(
-                right: 12,
+                right: 16,
                 top: 0,
                 // Centre the rail in the space above the nav
                 // bar, not the full screen: combined with the
@@ -639,7 +640,9 @@ class _ShellState extends State<Shell> {
                   explicitChildNodes: true,
                   sortKey: const OrdinalSortKey(3, name: 'shell'),
                   child: Center(
-                    child: _GlassRail(
+                    child: KeyedSubtree(
+                      key: const ValueKey('glass-rail'),
+                      child: _GlassRail(
                       state: state,
                       section: section,
                       onSelect: _select,
@@ -649,6 +652,7 @@ class _ShellState extends State<Shell> {
                           MediaQuery.sizeOf(context).height -
                           (current != null ? 226 : 160) -
                           navInset,
+                      ),
                     ),
                   ),
                 ),

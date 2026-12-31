@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:echoglass/app.dart';
 import 'package:echoglass/glass.dart';
+import 'package:echoglass/main.dart';
 import 'package:echoglass/models.dart';
 import 'package:echoglass/player.dart';
 import 'package:echoglass/player_screen.dart';
@@ -75,20 +76,30 @@ void main() {
             : AppearanceMode.dark;
         state.setBackground(bg);
         expect(state.background, bg);
-        // 1.0.6 glass params restored exactly, every theme.
-        expect(state.playerGlass.tintAmount, 0.35, reason: '$bg');
-        expect(state.playerGlass.tintStrength, 0.0, reason: '$bg');
-        expect(state.glass.tintAmount, 0.35, reason: '$bg');
-        expect(state.capsuleGlass.tintAmount, 1.0, reason: '$bg');
-        expect(state.capsuleGlass.tintStrength, 0.8, reason: '$bg');
+        if (bg.isSolid) {
+          expect(state.playerGlass.solidColor, isNotNull, reason: '$bg');
+          expect(state.glass.solidColor, isNotNull, reason: '$bg');
+          expect(state.capsuleGlass.solidColor, isNotNull, reason: '$bg');
+        } else {
+          expect(state.playerGlass.tintAmount, 0.15, reason: '$bg');
+          expect(state.playerGlass.clarity, 1.0, reason: '$bg');
+          expect(state.playerGlass.tintStrength, 0.0, reason: '$bg');
+          expect(state.glass.tintAmount, 0.35, reason: '$bg');
+          expect(state.capsuleGlass.tintAmount, 1.0, reason: '$bg');
+          expect(state.capsuleGlass.tintStrength, 0.8, reason: '$bg');
+        }
         // Capsule: deep theme colour, distinct per family
         // (fixed navy everywhere was the mismatch).
-        capsuleTints.add(state.capsuleGlass.tint);
-        expect(
-          state.capsuleGlass.tint,
-          state.playGlass.tint,
-          reason: 'capsule and play button share theme family: $bg',
+        capsuleTints.add(
+          state.capsuleGlass.solidColor ?? state.capsuleGlass.tint,
         );
+        if (!bg.isSolid) {
+          expect(
+            state.capsuleGlass.tint,
+            state.playGlass.tint,
+            reason: 'capsule and play button share theme family: $bg',
+          );
+        }
       }
       expect(
         capsuleTints.length,
@@ -200,4 +211,21 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
     });
   }
+
+  testWidgets('studio orb aligns with rail and capsule right edge',
+      (tester) async {
+    final state = await setup(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(extensions: [state.tokens]),
+        home: EchoGlassApp(state: state),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 700));
+    final orb = tester.getRect(find.byKey(const ValueKey('studio-orb')));
+    final rail = tester.getRect(find.byKey(const ValueKey('glass-rail')));
+    expect((orb.right - rail.right).abs(), lessThan(1.0),
+        reason: 'settings orb right edge must align with navigation rail');
+    expect(412 - rail.right, closeTo(16, 1));
+  });
 }

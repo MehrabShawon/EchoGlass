@@ -824,7 +824,8 @@ class _DiscStageState extends State<DiscStage>
                   widget.state.player.current?.id == widget.song.id;
               return GlassOrb(
                 state: widget.state,
-                // 1.0.6 glass centre orb: plain liquid glass
+                style: widget.state.playerGlass,
+                // Clear glass centre orb over artwork/rings.
                 // over the artwork scenery capture.
                 icon: playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
                 tooltip: playing ? 'Pause' : 'Play ${widget.song.title}',
@@ -2548,6 +2549,101 @@ class PlaylistsScreen extends StatelessWidget {
   }
 }
 
+
+/// Appearance top level: Light (solid), Dark (AMOLED black),
+/// Liquid Glass -> light/dark glass variants expand.
+class _AppearanceChoices extends StatefulWidget {
+  const _AppearanceChoices({required this.state});
+  final AppState state;
+  @override
+  State<_AppearanceChoices> createState() => _AppearanceChoicesState();
+}
+
+class _AppearanceChoicesState extends State<_AppearanceChoices> {
+  bool? _expanded;
+  @override
+  Widget build(BuildContext context) {
+    final state = widget.state;
+    final bg = state.background;
+    final expanded = _expanded ?? !bg.isSolid;
+    Widget variants(String title, List<BackgroundVisual> list) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 16),
+        Kicker(title),
+        const SizedBox(height: 10),
+        _FixedRows(
+          columns: 3,
+          largeTextColumns: 1,
+          minHeight: 84,
+          children: [
+            for (final b in list)
+              GlassChip(
+                state: state,
+                label: b.label,
+                active: bg == b,
+                expand: true,
+                swatches: OrbitalBackdrop.swatchColors(b),
+                onTap: () => state.selectLiquidVariant(b),
+              ),
+          ],
+        ),
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _FixedRows(
+          columns: 3,
+          largeTextColumns: 1,
+          children: [
+            GlassChip(
+              state: state,
+              label: 'Light',
+              active: bg == BackgroundVisual.solidLight,
+              expand: true,
+              onTap: () {
+                setState(() => _expanded = false);
+                state.selectSolidLight();
+              },
+            ),
+            GlassChip(
+              state: state,
+              label: 'Dark',
+              active: bg == BackgroundVisual.amoled,
+              expand: true,
+              onTap: () {
+                setState(() => _expanded = false);
+                state.selectAmoled();
+              },
+            ),
+            GlassChip(
+              state: state,
+              label: 'Liquid Glass',
+              active: !bg.isSolid,
+              expand: true,
+              onTap: () {
+                setState(() => _expanded = true);
+                state.selectLiquidGlass();
+              },
+            ),
+          ],
+        ),
+        if (expanded) ...[
+          variants(
+            'Light liquid glass',
+            lightBackgrounds.where((b) => !b.isSolid).toList(),
+          ),
+          variants(
+            'Dark liquid glass',
+            darkBackgrounds.where((b) => !b.isSolid).toList(),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, required this.state});
   final AppState state;
@@ -2569,7 +2665,7 @@ class SettingsScreen extends StatelessWidget {
     return ListView(
       padding: EdgeInsets.only(bottom: capsuleClearance(context)),
       children: [
-        orbitTitle(context, 'Orbital v1.0.11', 'Studio'),
+        orbitTitle(context, 'Orbital v1.0.12', 'Studio'),
         const SizedBox(height: 18),
 
         panel(
@@ -2577,40 +2673,7 @@ class SettingsScreen extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _FixedRows(
-                columns: 3,
-                largeTextColumns: 1,
-                children: [
-                  for (final m in AppearanceMode.values)
-                    GlassChip(
-                      state: state,
-                      label: m.name[0].toUpperCase() + m.name.substring(1),
-                      active: state.appearanceMode == m,
-                      expand: true,
-                      onTap: () => state.setAppearanceMode(m),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Kicker(state.isLight ? 'Light background' : 'Dark background'),
-              const SizedBox(height: 10),
-              _FixedRows(
-                columns: 3,
-                largeTextColumns: 1,
-                minHeight: 84,
-                children: [
-                  for (final b
-                      in (state.isLight ? lightBackgrounds : darkBackgrounds))
-                    GlassChip(
-                      state: state,
-                      label: b.label,
-                      active: state.background == b,
-                      expand: true,
-                      swatches: OrbitalBackdrop.swatchColors(b),
-                      onTap: () => state.setBackground(b),
-                    ),
-                ],
-              ),
+              _AppearanceChoices(state: state),
               const SizedBox(height: 8),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,

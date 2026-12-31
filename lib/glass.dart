@@ -96,6 +96,11 @@ class GlassBackdropState extends State<GlassBackdrop> {
     // are recomputed at the resting position.
     _later(460, repaintSurfaces);
     _later(950, repaintSurfaces);
+    // A failed first capture (route transition) must not leave
+    // opaque fallback slabs forever (1.0.11 player): retry.
+    _later(500, _captureIfMissing);
+    _later(1100, _captureIfMissing);
+    _later(2000, _captureIfMissing);
   }
 
   @override
@@ -172,6 +177,7 @@ class GlassBackdropState extends State<GlassBackdrop> {
   /// Backdrop area resized (rotation, sheet height): recapture so
   /// the texture size matches the shapes on screen.
   void requestRecapture() => _queueCapture();
+  void _captureIfMissing() { if (image.value == null) _captureNow(); }
 
   void repaintSurfaces() {
     final boundary =
@@ -257,6 +263,8 @@ class GlassStyle {
     this.tint = const Color(0xFF1A1C22),
     this.tintAmount = 0.0,
     this.tintStrength = 0.0,
+    this.clarity = 0.0,
+    this.solidColor,
   });
   final double intensity;
   final Color tint;
@@ -265,6 +273,11 @@ class GlassStyle {
   /// Floor for tint opacity (0 = Morphe recipe). Deep-navy
   /// surfaces set ~0.8 so they read navy over any backdrop.
   final double tintStrength;
+  /// 1 = clear large-panel glass (player): veil nearly gone,
+  /// wider bevel, stronger rim. 0 = 1.0.6 orb recipe.
+  final double clarity;
+  /// Non-null = solid surface, no shader (AMOLED / solid light).
+  final Color? solidColor;
 
   double get frostRadius {
     if (intensity <= 0.35) return 0; // Morphe: blur 0
@@ -325,6 +338,23 @@ class _GlassSurfaceState extends State<GlassSurface> {
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(widget.radius);
+    final solid = widget.style.solidColor;
+    if (solid != null) {
+      final dark = solid.computeLuminance() < 0.5;
+      return Material(
+        color: solid,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: BorderSide(
+            color: dark
+                ? Colors.white.withValues(alpha: 0.14)
+                : Colors.black.withValues(alpha: 0.10),
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: widget.child,
+      );
+    }
     return Container(
       decoration: widget.shadow
           ? BoxDecoration(
@@ -451,7 +481,9 @@ class _RenderGlass extends RenderBox {
     if (_style.intensity == v.intensity &&
         _style.tint == v.tint &&
         _style.tintAmount == v.tintAmount &&
-        _style.tintStrength == v.tintStrength) {
+        _style.tintStrength == v.tintStrength &&
+        _style.clarity == v.clarity &&
+        _style.solidColor == v.solidColor) {
       return;
     }
     _style = v;
@@ -515,7 +547,7 @@ class _RenderGlass extends RenderBox {
       final rect = offset & size;
       canvas.drawRRect(
         RRect.fromRectAndRadius(rect, Radius.circular(_radius)),
-        Paint()..color = const Color(0xCC1A1C22),
+        Paint()..color = _style.tint.withValues(alpha: 0.22),
       );
       canvas.drawRRect(
         RRect.fromRectAndRadius(rect.deflate(0.5), Radius.circular(_radius)),
@@ -547,6 +579,7 @@ class _RenderGlass extends RenderBox {
     f(_style.tint.g);
     f(_style.tint.b); // u_tint_rgb
     f(_style.tintStrength); // u_tint_strength
+    f(_style.clarity); // u_clarity
     shader.setImageSampler(0, _image!);
     canvas.save();
     canvas.translate(offset.dx, offset.dy);

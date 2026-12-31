@@ -373,9 +373,10 @@ void main() {
       await snap(tester, 'player-${bg.name}');
     });
   }
-  testWidgets('appearance picker filtered by mode', (tester) async {
+  testWidgets('appearance picker: Light / Dark / Liquid Glass', (
+    tester,
+  ) async {
     final state = await setup(tester);
-    state.appearanceMode = AppearanceMode.light;
     await tester.pumpWidget(
       RepaintBoundary(
         key: const ValueKey('preview-root'),
@@ -383,13 +384,20 @@ void main() {
       ),
     );
     await tester.pump(const Duration(milliseconds: 600));
+    // Top level three options; glass variants expanded.
+    expect(find.text('Light'), findsWidgets);
+    expect(find.text('Dark'), findsWidgets);
+    expect(find.text('Liquid Glass'), findsWidgets);
     expect(find.text('Light Glass'), findsWidgets);
-    expect(find.text('Sunset Vinyl'), findsWidgets);
-    expect(find.text('Aurora'), findsNothing);
-    state.setAppearanceMode(AppearanceMode.dark);
-    await tester.pump(const Duration(milliseconds: 600));
     expect(find.text('Aurora'), findsWidgets);
-    expect(find.text('Light Glass'), findsNothing);
+    await tester.tap(find.text('Dark'));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(state.background, BackgroundVisual.amoled);
+    expect(find.text('Aurora'), findsNothing);
+    await tester.tap(find.text('Liquid Glass'));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(state.background.isSolid, isFalse);
+    expect(find.text('Aurora'), findsWidgets);
     await snap(tester, 'appearance-picker-dark');
     await tester.pump(const Duration(milliseconds: 2600));
   });

@@ -361,6 +361,8 @@ void main() {
         BackgroundVisual.midnightMono => Colors.white,
         BackgroundVisual.aurora => const Color(0xFF2DD4BF),
         BackgroundVisual.darkOrbital => Colors.black,
+        BackgroundVisual.amoled => const Color(0xFF7C3AED),
+        BackgroundVisual.solidLight => const Color(0xFF2563EB),
       };
       final accent = AppState.contrastAccent(seed, bg.isLight);
       for (final shape in OrbitalBackdrop.shapeColors(bg)) {
