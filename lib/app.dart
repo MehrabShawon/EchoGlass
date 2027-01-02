@@ -270,7 +270,7 @@ class AppState extends ChangeNotifier {
     BackgroundVisual.midnightMono => Colors.white,
     BackgroundVisual.aurora => const Color(0xFF2DD4BF),
     BackgroundVisual.darkOrbital => player.seed,
-    BackgroundVisual.amoled => const Color(0xFF7C3AED),
+    BackgroundVisual.amoled => const Color(0xFF3B3573),
     BackgroundVisual.solidLight => const Color(0xFF2563EB),
   };
 
@@ -461,7 +461,7 @@ class AppState extends ChangeNotifier {
   GlassStyle get playGlass => _solidSurface != null
       ? GlassStyle(
           solidColor: background == BackgroundVisual.amoled
-              ? const Color(0xFF7C3AED)
+              ? const Color(0xFF3B3573)
               : const Color(0xFF1D4ED8),
         )
       : GlassStyle(
@@ -1554,8 +1554,17 @@ class _OrbitalBackdropState extends State<OrbitalBackdrop>
     with SingleTickerProviderStateMixin {
   late final AnimationController _phase = AnimationController(
     vsync: this,
-    duration: const Duration(seconds: 28),
-  );
+    duration: const Duration(seconds: 48),
+  )..addListener(_onPhaseTick);
+
+  /// Quantized phase (~20fps): scenery rebuilds at 20fps, not
+  /// display rate — motion stays smooth at this drift speed
+  /// and the frame budget goes to scrolling/springs (1.0.15).
+  final ValueNotifier<double> _phaseQ = ValueNotifier(0);
+  void _onPhaseTick() {
+    final q = (_phase.value * 960).floor() / 960;
+    if (q != _phaseQ.value) _phaseQ.value = q;
+  }
 
   Color get seed => widget.seed;
   String get word => widget.word;
@@ -1575,7 +1584,9 @@ class _OrbitalBackdropState extends State<OrbitalBackdrop>
 
   void _syncPhase() {
     final shouldRun =
-        widget.living && !MediaQuery.disableAnimationsOf(context);
+        widget.living &&
+        TickerMode.of(context) &&
+        !MediaQuery.disableAnimationsOf(context);
     if (shouldRun && !_phase.isAnimating) {
       _phase.repeat();
     } else if (!shouldRun && _phase.isAnimating) {
@@ -1585,7 +1596,9 @@ class _OrbitalBackdropState extends State<OrbitalBackdrop>
 
   @override
   void dispose() {
+    _phase.removeListener(_onPhaseTick);
     _phase.dispose();
+    _phaseQ.dispose();
     super.dispose();
   }
 
@@ -1594,12 +1607,12 @@ class _OrbitalBackdropState extends State<OrbitalBackdrop>
   /// still. [amp] scales with playing (breathe) vs paused.
   Offset _drift(int i, double phase, double amp) {
     final a = 2 * math.pi * (phase * (1 + (i % 3)) + i * 0.37);
-    final r = (7 + (i % 4) * 4) * amp;
+    final r = (4 + (i % 4) * 2.5) * amp;
     return Offset(math.cos(a) * r, math.sin(a * 0.9) * r * 0.8);
   }
 
   double _pulse(int i, double phase, double amp) =>
-      1 + 0.028 * amp * math.sin(2 * math.pi * phase * 22 + i * 1.7);
+      1 + 0.014 * amp * math.sin(2 * math.pi * phase * 10 + i * 1.7);
 
   Widget _livingWrap(Widget scene, double phase, double amp) {
     final glass = GlassBackdrop.of(context);
@@ -1607,14 +1620,14 @@ class _OrbitalBackdropState extends State<OrbitalBackdrop>
     // section and springs between them on navigation.
     final (dx, dy, rot) = switch (widget.section) {
       Section.home => (0.0, 0.0, 0.0),
-      Section.music => (-34.0, 22.0, -0.045),
-      Section.albums => (30.0, -18.0, 0.04),
-      Section.artists => (-22.0, -30.0, 0.06),
-      Section.playlists => (26.0, 30.0, -0.06),
-      Section.folders => (-40.0, -8.0, 0.03),
-      Section.genres => (18.0, 14.0, -0.035),
-      Section.settings => (0.0, 42.0, 0.0),
-      null => (0.0, -12.0, 0.0),
+      Section.music => (-16.0, 10.0, -0.02),
+      Section.albums => (14.0, -8.0, 0.018),
+      Section.artists => (-10.0, -14.0, 0.025),
+      Section.playlists => (12.0, 14.0, -0.025),
+      Section.folders => (-18.0, -4.0, 0.014),
+      Section.genres => (8.0, 6.0, -0.016),
+      Section.settings => (0.0, 18.0, 0.0),
+      null => (0.0, -6.0, 0.0),
     };
     Widget composed = ButterSpring(
       target: dx,
@@ -1642,18 +1655,28 @@ class _OrbitalBackdropState extends State<OrbitalBackdrop>
           // Scroll-linked parallax: smooth cyclic shift, so
           // refraction under rail/capsule changes as you scroll.
           offset: Offset(
-            math.cos(px / 340) * 14 - 14,
-            math.sin(px / 220) * 36,
+            math.cos(px / 420) * 7 - 7,
+            math.sin(px / 300) * 16,
           ),
           child: child,
         ),
         child: composed,
       );
     }
+    // Full-bleed base + overscanned scene (1.0.15): section
+    // offsets/rotation/scroll parallax can never expose black
+    // corners — the base fills edge-to-edge and the scene is
+    // scaled past every edge before it moves.
+    final base = visual == BackgroundVisual.darkOrbital
+        ? darkOrbitalShapes(seed).first
+        : shapeColors(visual).first;
     return Stack(
       clipBehavior: Clip.hardEdge,
       children: [
-        Positioned.fill(child: composed),
+        Positioned.fill(child: ColoredBox(color: base)),
+        Positioned.fill(
+          child: Transform.scale(scale: 1.14, child: composed),
+        ),
         if (widget.living) ...[
           _sectionExtras(phase, amp),
           _lightSweep(phase),
@@ -1693,7 +1716,7 @@ class _OrbitalBackdropState extends State<OrbitalBackdrop>
     final palette = visual == BackgroundVisual.darkOrbital
         ? OrbitalBackdrop.darkOrbitalShapes(seed)
         : OrbitalBackdrop.shapeColors(visual);
-    Color c(int i) => palette[i % palette.length].withValues(alpha: 0.88);
+    Color c(int i) => palette[i % palette.length].withValues(alpha: 0.52);
     final size = MediaQuery.sizeOf(context);
     Widget bar(Color col, double w, double h, double angle, double x, double y) {
       final d = _drift(x.round() % 7, phase, amp);
@@ -1731,14 +1754,14 @@ class _OrbitalBackdropState extends State<OrbitalBackdrop>
     final kids = switch (widget.section) {
       Section.music => <Widget>[
         // Diagonal rhythm stripes crossing rail + capsule.
-        for (var i = 0; i < 5; i++)
-          bar(c(2 + i), w * 0.9, 26, -0.5, w * 0.25, h * (0.18 + i * 0.19)),
+        for (var i = 0; i < 3; i++)
+          bar(c(2 + i), w * 0.85, 15, -0.42, w * 0.3, h * (0.24 + i * 0.27)),
         dot(c(5), 26, w * 0.82, h * 0.42, 70, 3),
       ],
       Section.albums => <Widget>[
         // Squircle tile field behind the rail.
-        for (var i = 0; i < 6; i++)
-          bar(c(2 + i), 92, 92, 0.12 * (i.isEven ? 1 : -1),
+        for (var i = 0; i < 4; i++)
+          bar(c(2 + i), 76, 76, 0.12 * (i.isEven ? 1 : -1),
               w - 120 + (i % 2) * 54, h * 0.16 + i * h * 0.13),
         dot(c(4), 20, w * 0.2, h * 0.8, 90, 2),
       ],
@@ -1749,8 +1772,8 @@ class _OrbitalBackdropState extends State<OrbitalBackdrop>
       ],
       Section.playlists || Section.folders || Section.genres => <Widget>[
         // Stacked list pills sliding behind capsule/rail.
-        for (var i = 0; i < 4; i++)
-          bar(c(2 + i), w * 0.72, 54, 0.03 * (i - 1.5), w * 0.34,
+        for (var i = 0; i < 3; i++)
+          bar(c(2 + i), w * 0.68, 38, 0.03 * (i - 1.5), w * 0.34,
               h * (0.55 + i * 0.13)),
         dot(c(4), 24, w * 0.85, h * 0.25, 60, 3),
       ],
@@ -1790,7 +1813,7 @@ class _OrbitalBackdropState extends State<OrbitalBackdrop>
               gradient: LinearGradient(
                 colors: [
                   Colors.white.withValues(alpha: 0),
-                  Colors.white.withValues(alpha: visual.isLight ? 0.28 : 0.10),
+                  Colors.white.withValues(alpha: visual.isLight ? 0.16 : 0.05),
                   Colors.white.withValues(alpha: 0),
                 ],
               ),
@@ -1824,7 +1847,7 @@ class _OrbitalBackdropState extends State<OrbitalBackdrop>
     BackgroundVisual.sunsetVinyl => const [
       Color(0xFFFFE8D2),
       Color(0xFFFB923C),
-      Color(0xFFF472B6),
+      Color(0xFFE8A0B4),
       Color(0xFFFCD34D),
       Color(0xFFEA580C),
       Color(0xFFD97706),
@@ -1848,11 +1871,11 @@ class _OrbitalBackdropState extends State<OrbitalBackdrop>
     BackgroundVisual.aurora => const [
       Color(0xFF03141A),
       Color(0xFF084C40),
-      Color(0xFF0B5C4D),
-      Color(0xFF0E7C66),
-      Color(0xFF5B21B6),
-      Color(0xFF7C3AED),
-      Color(0xFF0F766E),
+      Color(0xFF09473C),
+      Color(0xFF084C40),
+      Color(0xFF2E2A5E),
+      Color(0xFF3B3573),
+      Color(0xFF0B4F45),
     ],
     BackgroundVisual.darkOrbital => const [Color(0xFF0B0D14)],
     BackgroundVisual.amoled => const [Colors.black, Color(0xFF101012), Color(0xFF1A1A1E)],
@@ -1863,7 +1886,7 @@ class _OrbitalBackdropState extends State<OrbitalBackdrop>
   /// shapes are seed-built — show its default colour family.
   static List<Color> swatchColors(BackgroundVisual bg) =>
       bg == BackgroundVisual.darkOrbital
-      ? const [Color(0xFF7C3AED), Color(0xFFEC4899), Color(0xFFF59E0B)]
+      ? const [Color(0xFF3B3573), Color(0xFFEC4899), Color(0xFFF59E0B)]
       : shapeColors(bg).skip(1).take(3).toList();
 
   /// Dark Orbital shape colours for a seed, in paint order.
@@ -1879,41 +1902,41 @@ class _OrbitalBackdropState extends State<OrbitalBackdrop>
           .withSaturation(sat.clamp(0.0, 1.0))
           .withLightness(v.clamp(0.0, 1.0))
           .toColor();
-      while (at(l).computeLuminance() > 0.14 && l > 0.04) {
+      while (at(l).computeLuminance() > 0.075 && l > 0.04) {
         l -= 0.02;
       }
       return at(l);
     }
 
     return [
-      shift(0, 0.5, 0.05), // base
-      shift(0, 0.85, 0.30),
-      shift(32, 0.85, 0.36),
-      shift(-34, 0.82, 0.26),
-      shift(64, 0.85, 0.42),
-      shift(52, 0.80, 0.28),
-      shift(-58, 0.85, 0.40),
-      shift(84, 0.85, 0.38),
-      shift(-72, 0.85, 0.40),
-      shift(60, 0.85, 0.45),
-      shift(-52, 0.82, 0.30),
-      shift(72, 0.82, 0.34),
-      shift(18, 0.80, 0.26),
+      shift(0, 0.38, 0.09), // base
+      shift(0, 0.55, 0.20),
+      shift(18, 0.52, 0.24),
+      shift(-20, 0.50, 0.17),
+      shift(34, 0.50, 0.27),
+      shift(28, 0.48, 0.19),
+      shift(-32, 0.52, 0.26),
+      shift(42, 0.48, 0.24),
+      shift(-40, 0.50, 0.25),
+      shift(30, 0.48, 0.28),
+      shift(-28, 0.50, 0.20),
+      shift(38, 0.48, 0.22),
+      shift(10, 0.48, 0.17),
     ];
   }
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _phase,
-      builder: (context, _) => TweenAnimationBuilder<double>(
+    return ValueListenableBuilder<double>(
+      valueListenable: _phaseQ,
+      builder: (context, _, _) => TweenAnimationBuilder<double>(
         // Playing breathes, paused settles — amplitude eases
         // between them instead of snapping.
         tween: Tween(end: widget.playing ? 1.0 : 0.35),
         duration: motionDuration(context, const Duration(milliseconds: 900)),
         curve: Curves.easeOutCubic,
         builder: (context, amp, _) {
-          final phase = widget.living ? _phase.value : 0.0;
+          final phase = widget.living ? _phaseQ.value : 0.0;
           final a = widget.living ? amp : 0.0;
           return visual != BackgroundVisual.darkOrbital
               ? _concept(context, phase, a)
@@ -2009,7 +2032,7 @@ class _OrbitalBackdropState extends State<OrbitalBackdrop>
         bottom: b,
         child: drifted(
           Transform.rotate(
-            angle: angle + phase * 0.6 * amp,
+            angle: angle + phase * 0.25 * amp,
             child: AnimatedContainer(
             duration: dur,
             curve: Curves.easeInOut,
@@ -2160,7 +2183,7 @@ class _OrbitalBackdropState extends State<OrbitalBackdrop>
       bottom: b,
       child: drifted(
         Transform.rotate(
-          angle: a + phase * 0.6 * amp,
+          angle: a + phase * 0.25 * amp,
           child: Container(
           width: size,
           height: size,
@@ -2193,7 +2216,7 @@ class _OrbitalBackdropState extends State<OrbitalBackdrop>
         const Color(0xFFFFE8D2),
         <Widget>[
           disc(const Color(0xFFFB923C), 480, r: -200, t: -220),
-          disc(const Color(0xFFF472B6), 360, r: -140, t: -160),
+          disc(const Color(0xFFE8A0B4), 360, r: -140, t: -160),
           disc(const Color(0xFFFCD34D), 240, r: -80, t: -100),
           ring(const Color(0xFFEA580C), 600, 16, r: -260, t: -280),
           disc(const Color(0xFFD97706), 340, l: -170, b: -130),
@@ -2223,11 +2246,11 @@ class _OrbitalBackdropState extends State<OrbitalBackdrop>
         const Color(0xFF03141A),
         <Widget>[
           squircle(const Color(0xFF084C40), 620, 0.6, l: -260, t: -320),
-          squircle(const Color(0xFF0B5C4D), 520, 0.6, l: -180, t: -300),
-          squircle(const Color(0xFF0E7C66), 380, 0.6, l: -90, t: -290),
-          squircle(const Color(0xFF5B21B6), 560, -0.5, r: -300, b: -260),
-          squircle(const Color(0xFF7C3AED), 420, -0.5, r: -220, b: -240),
-          disc(const Color(0xFF0F766E), 180, r: -60, t: 360),
+          squircle(const Color(0xFF09473C), 520, 0.6, l: -180, t: -300),
+          squircle(const Color(0xFF084C40), 380, 0.6, l: -90, t: -290),
+          squircle(const Color(0xFF2E2A5E), 560, -0.5, r: -300, b: -260),
+          squircle(const Color(0xFF3B3573), 420, -0.5, r: -220, b: -240),
+          disc(const Color(0xFF0B4F45), 180, r: -60, t: 360),
           disc(Colors.white, 5, l: 70, t: 240),
           disc(Colors.white54, 4, r: 90, t: 300),
           disc(Colors.white54, 6, l: 150, b: 330),

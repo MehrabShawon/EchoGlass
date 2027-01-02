@@ -72,13 +72,17 @@ class GlassBackdrop extends StatefulWidget {
   final Widget child;
   final Object? captureKey;
 
-  /// Living scenery (1.0.14): the backdrop shapes drift/pulse,
-  /// so the captured texture refreshes on a throttled async
-  /// schedule (~9fps, in-flight guarded, paused when the app
-  /// is backgrounded or reduced-motion is on). Glass therefore
-  /// refracts moving scenery, not a frozen wallpaper. Solid
-  /// themes pass false and stay calm.
+  /// Living scenery: the backdrop shapes drift/pulse, so the
+  /// captured texture refreshes on a throttled async schedule.
+  /// 1.0.15 performance pass (Maximoff: background laggy):
+  /// ~4fps at 1.0x resolution, paused while scrolling, when
+  /// backgrounded, offscreen (TickerMode) or reduced-motion.
+  /// Drift is slow, so 4fps refraction still reads alive while
+  /// scroll/springs keep the frame budget. Solid themes calm.
   final bool living;
+
+  static const livingCaptureInterval = Duration(milliseconds: 240);
+  static const livingCapturePixelRatio = 1.0;
 
   static GlassBackdropState? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_GlassScope>()?.state;
@@ -114,6 +118,7 @@ class GlassBackdropState extends State<GlassBackdrop> {
   final ValueNotifier<(Offset, double)> touchLight =
       ValueNotifier((Offset.zero, 0.0));
   Timer? _touchFade;
+  DateTime _lastScrollAt = DateTime.fromMillisecondsSinceEpoch(0);
 
   @override
   void initState() {
@@ -144,7 +149,7 @@ class GlassBackdropState extends State<GlassBackdrop> {
   void _livingFrame(Duration stamp) {
     _livingFrameQueued = false;
     if (!mounted || !widget.living) return;
-    if (stamp - _lastLivingCapture >= const Duration(milliseconds: 110)) {
+    if (stamp - _lastLivingCapture >= GlassBackdrop.livingCaptureInterval) {
       _lastLivingCapture = stamp;
       _livingCapture();
     }
@@ -154,6 +159,12 @@ class GlassBackdropState extends State<GlassBackdrop> {
   Future<void> _livingCapture() async {
     if (!mounted || _livingInFlight) return;
     if (MediaQuery.disableAnimationsOf(context)) return;
+    if (!TickerMode.of(context)) return;
+    // Never compete with an active scroll for the frame.
+    if (DateTime.now().difference(_lastScrollAt) <
+        const Duration(milliseconds: 200)) {
+      return;
+    }
     final life = WidgetsBinding.instance.lifecycleState;
     if (life != null && life != AppLifecycleState.resumed) return;
     final boundary =
@@ -164,7 +175,7 @@ class GlassBackdropState extends State<GlassBackdrop> {
     }
     _livingInFlight = true;
     try {
-      final dpr = MediaQuery.devicePixelRatioOf(context).clamp(1.0, 1.5);
+      const dpr = GlassBackdrop.livingCapturePixelRatio;
       final captured = await boundary.toImage(pixelRatio: dpr);
       if (!mounted) {
         captured.dispose();
@@ -312,6 +323,7 @@ class GlassBackdropState extends State<GlassBackdrop> {
       onNotification: (n) {
         if (n.metrics.axis == Axis.vertical) {
           scrollPixels.value = n.metrics.pixels;
+          _lastScrollAt = DateTime.now();
         }
         // Coalesce to one repaint pass per frame: scroll
         // notifications can fire several times per frame and
@@ -475,7 +487,9 @@ class _GlassSurfaceState extends State<GlassSurface>
   }
 
   void _onImage() {
-    if (mounted) setState(() {});
+    // No setState: _RenderGlass listens to the image notifier
+    // and repaints shader-only. Rebuilding every glass row on
+    // each living capture was a major lag source (1.0.15).
   }
 
   @override
@@ -534,6 +548,7 @@ class _GlassSurfaceState extends State<GlassSurface>
               child: _GlassPaint(
                 backdrop: _backdrop,
                 image: _backdrop?.image.value,
+                imageNotifier: _backdrop?.image,
                 imageSize: _backdrop?.imageSize ?? Size.zero,
                 radius: widget.radius,
                 style: widget.style,
@@ -555,6 +570,7 @@ class _GlassPaint extends LeafRenderObjectWidget {
   const _GlassPaint({
     required this.backdrop,
     required this.image,
+    required this.imageNotifier,
     required this.imageSize,
     required this.radius,
     required this.style,
@@ -565,6 +581,7 @@ class _GlassPaint extends LeafRenderObjectWidget {
 
   final GlassBackdropState? backdrop;
   final ui.Image? image;
+  final ValueNotifier<ui.Image?>? imageNotifier;
   final Size imageSize;
   final double radius;
   final GlassStyle style;
@@ -576,6 +593,7 @@ class _GlassPaint extends LeafRenderObjectWidget {
   RenderObject createRenderObject(BuildContext context) => _RenderGlass(
     backdrop: backdrop,
     image: image,
+    imageNotifier: imageNotifier,
     imageSize: imageSize,
     radius: radius,
     style: style,
@@ -589,6 +607,7 @@ class _GlassPaint extends LeafRenderObjectWidget {
     renderObject
       ..backdrop = backdrop
       ..image = image
+      ..imageNotifier = imageNotifier
       ..imageSize = imageSize
       ..radius = radius
       ..style = style
@@ -602,6 +621,7 @@ class _RenderGlass extends RenderBox {
   _RenderGlass({
     required this._backdrop,
     required this._image,
+    required this._imageNotifier,
     required this._imageSize,
     required this._radius,
     required this._style,
@@ -625,6 +645,16 @@ class _RenderGlass extends RenderBox {
     _backdrop?._surfaces.remove(this);
     _backdrop = v;
     if (attached) _backdrop?._surfaces.add(this);
+    markNeedsPaint();
+  }
+
+  ValueNotifier<ui.Image?>? _imageNotifier;
+  set imageNotifier(ValueNotifier<ui.Image?>? v) {
+    if (_imageNotifier == v) return;
+    if (attached) _imageNotifier?.removeListener(markNeedsPaint);
+    _imageNotifier = v;
+    if (attached) _imageNotifier?.addListener(markNeedsPaint);
+    if (v?.value != null) _image = v!.value;
     markNeedsPaint();
   }
 
@@ -682,11 +712,13 @@ class _RenderGlass extends RenderBox {
     super.attach(owner);
     _backdrop?._surfaces.add(this);
     _contact.addListener(markNeedsPaint);
+    _imageNotifier?.addListener(markNeedsPaint);
   }
 
   @override
   void detach() {
     _contact.removeListener(markNeedsPaint);
+    _imageNotifier?.removeListener(markNeedsPaint);
     _backdrop?._surfaces.remove(this);
     super.detach();
   }
@@ -716,6 +748,7 @@ class _RenderGlass extends RenderBox {
         _backdrop?.requestRecapture();
       }
     }
+    _image = _imageNotifier?.value ?? _image;
     if (program == null || _image == null || _imageSize.isEmpty) {
       // Pre-capture / shader-load fallback: dark translucent + rim.
       // Only ever visible for the first frame.
