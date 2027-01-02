@@ -21,6 +21,22 @@
 // unlike ImageFilter.shader backdrop filters, which silently did not
 // run on the target device in v1.x (pill rendered transparent).
 //
+// 1.0.13 — large-panel ("clarity") path reworked with mechanisms
+// studied in LiquidDroid (NiladriHazra/LiquidDroid, Apache-2.0,
+// library/glass/src/lens.wgsl + material.rs), translated, not
+// copied: size-matched recipes (their Clear Large for broad panes
+// vs Regular Small/Medium orbs), circular-sag rim rolloff with a
+// capped peak displacement so bending concentrates at the lip and
+// the interior stays calm, a wide 4-tap scatter sample mixed under
+// the sharp sample, a narrow edge-gloss strip that strengthens at
+// the sides, luminance/chroma-separated grading (gentle saturation,
+// small white lift on dark scenes), and a press-contact light spot
+// that brightens the transmitted colour and deepens refraction
+// near the finger. Their live recorded backdrop (Compose layer
+// recording, Android 15+) does not transfer to Flutter — the
+// captured-backdrop route above stays. Clarity 0 (orbs, rail,
+// chips) is the untouched 1.0.6 Morphe recipe.
+//
 // Uniform layout (floats in order):
 //   u_size      widget size (logical px)
 //   u_img_size  captured image size (logical px)
@@ -42,6 +58,9 @@ uniform float u_tint;
 uniform vec3 u_tint_rgb;
 uniform float u_tint_strength;
 uniform float u_clarity;
+// Press contact: xy = centre in widget px, z = intensity 0..1
+// (LiquidDroid contact spot). Zero when not pressed.
+uniform vec3 u_contact;
 uniform sampler2D u_texture;
 
 out vec4 frag_color;
@@ -60,8 +79,19 @@ float snellBend(float sinT, float cosT, float ior) {
 }
 
 vec3 sampleAt(vec2 widgetP) {
-  vec2 uv = (widgetP + u_offset) / u_img_size;
-  return texture(u_texture, clamp(uv, vec2(0.001), vec2(0.999))).rgb;
+  // Clamp in image pixels (LiquidDroid clamps to its clip rect so a
+  // pane never samples a stale texel; our capture is the full
+  // backdrop, so the image edge is the honest bound).
+  vec2 px = clamp(widgetP + u_offset, vec2(0.5), u_img_size - 0.5);
+  return texture(u_texture, px / u_img_size).rgb;
+}
+
+// Circular sag from the inside of the boundary (LiquidDroid
+// rolloff): 1 at the lip, easing to 0 at bevel depth with a
+// lens-like profile — steep only right at the rim.
+float sagRolloff(float inside, float bevel) {
+  float v = 1.0 - clamp(inside / max(bevel, 0.0001), 0.0, 1.0);
+  return v * v / (1.0 + sqrt(max(0.0, 1.0 - v * v)));
 }
 
 void main() {
@@ -72,9 +102,28 @@ void main() {
   float inside = max(-d, 0.0);
 
   // Morphe BAR band: min(44% of height, 30.8dp).
-  float bevelMax = mix(30.8, 52.0, u_clarity);
-  float bevel = clamp(min(u_size.y * mix(0.44, 0.62, u_clarity), bevelMax), 6.0, bevelMax);
+  // Clarity (LiquidDroid Clear Large): bevel min(half-short, 20dp)
+  // — a narrow lip on a broad pane, so bending concentrates at the
+  // rim instead of lensing the whole panel (1.0.12's 52dp band).
+  float halfShort = min(center.x, center.y);
+  float bevelOrb = clamp(min(u_size.y * 0.44, 30.8), 6.0, 30.8);
+  float bevelClear = clamp(min(halfShort * 0.5, 20.0), 6.0, 20.0);
+  float bevel = mix(bevelOrb, bevelClear, u_clarity);
   float e = clamp(inside / bevel, 0.0, 1.0); // 0 rim, 1 interior
+
+  // Press-contact spot (LiquidDroid): a soft gaussian disk at the
+  // finger; `front` weights the rim facing the contact, where
+  // reflected light and refraction deepen together.
+  float spot = 0.0;
+  float front = 0.0;
+  vec2 contactDelta = u_contact.xy - p;
+  float contactReach = max(0.5, min(1.5 * halfShort, 80.0));
+  if (u_contact.z > 0.001) {
+    float d2 = dot(contactDelta, contactDelta) /
+               (contactReach * contactReach);
+    spot = u_contact.z * exp2(-0.564 * d2) *
+           (1.0 - smoothstep(3.5, 5.0, d2));
+  }
 
   float eps = 2.0;
   vec2 grad = vec2(
@@ -83,6 +132,7 @@ void main() {
       sdRoundBox(p + vec2(0.0, eps) - center, center, r) -
           sdRoundBox(p - vec2(0.0, eps) - center, center, r));
   vec2 n = grad / max(length(grad), 0.001);
+  front = spot * clamp(0.5 - dot(n, contactDelta) / contactReach, 0.0, 1.0);
 
   // Superellipse bevel profile -> slope -> Snell (Morphe/Apple model).
   float pp = 3.0;
@@ -98,11 +148,21 @@ void main() {
   // Physics: displacement = tan(theta - theta') * glass thickness.
   // Morphe peak shift 19dp at rim; peak Snell bend ~1.14 at grazing
   // incidence, so effective glass thickness = 19 / 1.14 = 16.7dp.
-  float thickness = mix(20.0, 34.0, u_clarity);
+  float thickness = 20.0;
   float shift = thickness;
   vec2 dispG = n * bendG * shift;
   vec2 dispR = n * bendR * shift;
   vec2 dispB = n * bendB * shift;
+
+  // Clarity displacement (LiquidDroid Clear Large): circular-sag
+  // profile, peak capped by pane size (their min(60, half-short),
+  // scaled to our captured backdrop), per-channel spread keeps
+  // real dispersion at the lip. Press deepens it near the finger.
+  float sag = sagRolloff(inside, bevel);
+  float peak = clamp(halfShort * 0.6, 20.0, 36.0) * (1.0 + front * 0.17);
+  dispG = mix(dispG, n * peak * sag, u_clarity);
+  dispR = mix(dispR, n * peak * sag * 0.955, u_clarity);
+  dispB = mix(dispB, n * peak * sag * 1.045, u_clarity);
 
   // Droplet pull (Morphe pullY ~0.055): slight interior magnification.
   float pullY = 0.055;
@@ -162,11 +222,23 @@ void main() {
   } else {
     // Dispersion: each channel at its own refracted position.
     col = vec3(sampleAt(pR).r, sampleAt(pG).g, sampleAt(pB).b);
+    // Wide scatter sample (LiquidDroid Clear): four diagonal taps
+    // mixed under the sharp sample keep low frequencies soft
+    // without blurring fine detail. Large panes only.
+    if (u_clarity > 0.5 && halfShort > 28.0) {
+      vec2 delta = vec2(4.1, 1.9);
+      vec2 diag = vec2(delta.y, -delta.x);
+      vec3 wide = 0.25 * (sampleAt(pG + delta) + sampleAt(pG - delta) +
+                          sampleAt(pG + diag) + sampleAt(pG - diag));
+      col = mix(col, wide, 0.27 * u_clarity);
+    }
   }
 
-  // Vibrance 124% (Morphe).
+  // Vibrance 124% (Morphe orbs). Clarity grades gentler
+  // (LiquidDroid Clear saturation ~1.06-1.18, luminance/chroma
+  // separated) so large panes keep the scene's colour honest.
   float lum = dot(col, vec3(0.299, 0.587, 0.114));
-  col = mix(vec3(lum), col, mix(1.24, 1.42, u_clarity));
+  col = mix(vec3(lum), col, mix(1.24, 1.18, u_clarity));
 
   // Dark tint #1A1C22 at 20%, contrast rise where backdrop is bright
   // (Morphe contrastTint 0.55), blended toward the song-theme tint.
@@ -177,6 +249,35 @@ void main() {
   tintA = max(tintA, u_tint_strength * mix(1.0, 0.55, u_clarity));
   vec3 tintCol = mix(vec3(0.102, 0.110, 0.133), u_tint_rgb, u_tint);
   col = mix(col, tintCol, tintA);
+
+  // Clarity white lift (LiquidDroid Clear veil): a whisper toward
+  // white, strongest over dark scenes, so a broad pane reads as
+  // glass over the backdrop instead of a dark slab. Never ash:
+  // capped at 5% and only on the clarity path.
+  col = mix(col, vec3(1.0), u_clarity * 0.05 * (1.0 - lum));
+
+  // Edge gloss (LiquidDroid): a narrow specular strip straddling
+  // the silhouette, stronger at the sides, over a diffuse return
+  // on the light-facing shoulder. Brightens the transmitted
+  // colour rather than painting an opaque perimeter.
+  float glossStrip = (1.0 - smoothstep(0.0, 1.5, inside)) *
+                     max(0.667, (abs(n.x) + 0.5) * 0.667);
+  float glossDiffuse = (1.0 - smoothstep(0.0, 8.0, inside)) *
+                       clamp((abs(n.y) - 0.616) / 0.384, 0.0, 1.0);
+  float edgeGloss = min(1.0, glossStrip + glossDiffuse * 0.35);
+  vec3 exposed = col * 1.267 + vec3(0.20);
+  col = mix(col, exposed, edgeGloss * u_clarity * 0.35);
+
+  // Press-contact light (LiquidDroid): the spot dodges the
+  // transmitted colour up; the rim facing the finger glints.
+  float rimBand = pow(1.0 - e, 2.0);
+  float lit = clamp(spot * 0.14 +
+                    front * (0.29 * rimBand * rimBand + 0.23 * edgeGloss),
+                    0.0, 1.0);
+  if (lit > 0.0) {
+    col = mix(col, clamp(col * 1.35 + vec3(0.08), vec3(0.0), vec3(1.2)),
+              lit);
+  }
 
   // Selected bubble white fill 0.07 + dome gloss.
   col = mix(col, vec3(0.96, 0.97, 0.99), selMask * 0.07);
@@ -210,7 +311,7 @@ void main() {
   // Top-dome gloss + bottom bounce (Morphe, in-shader).
   float relY = clamp(p.y / max(u_size.y, 1.0), 0.0, 1.0);
   float topDome = 1.0 - smoothstep(0.0, 0.40, relY);
-  col = mix(col, vec3(1.0), topDome * topDome * mix(0.07, 0.16, u_clarity) * 0.92);
+  col = mix(col, vec3(1.0), topDome * topDome * mix(0.07, 0.09, u_clarity) * 0.92);
   float botT = smoothstep(0.70, 1.0, relY);
   col += vec3(0.92, 0.94, 0.98) * botT * botT * 0.06 * 0.92;
 

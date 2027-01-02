@@ -311,8 +311,41 @@ class GlassSurface extends StatefulWidget {
   State<GlassSurface> createState() => _GlassSurfaceState();
 }
 
-class _GlassSurfaceState extends State<GlassSurface> {
+class _GlassSurfaceState extends State<GlassSurface>
+    with SingleTickerProviderStateMixin {
   GlassBackdropState? _backdrop;
+
+  /// Press-contact light (LiquidDroid mechanism, 1.0.13): while a
+  /// finger is down on the glass, the shader brightens a soft spot
+  /// at the contact and deepens rim refraction facing it. Passive
+  /// Listener — never competes with the child's gestures. Resting
+  /// glass is byte-for-byte the approved recipe.
+  final ValueNotifier<(Offset, double)> _contact =
+      ValueNotifier((Offset.zero, 0.0));
+  late final AnimationController _contactAnim = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 140),
+    reverseDuration: const Duration(milliseconds: 380),
+  )..addListener(_pushContact);
+  Offset _contactAt = Offset.zero;
+
+  void _pushContact() {
+    _contact.value = (_contactAt, Curves.easeOut.transform(_contactAnim.value));
+  }
+
+  void _onPointerDown(PointerDownEvent e) {
+    if (MediaQuery.disableAnimationsOf(context)) return;
+    _contactAt = e.localPosition;
+    _contactAnim.forward();
+  }
+
+  void _onPointerMove(PointerMoveEvent e) {
+    if (_contactAnim.value == 0) return;
+    _contactAt = e.localPosition;
+    _pushContact();
+  }
+
+  void _onPointerEnd(PointerEvent e) => _contactAnim.reverse();
 
   @override
   void didChangeDependencies() {
@@ -331,6 +364,8 @@ class _GlassSurfaceState extends State<GlassSurface> {
 
   @override
   void dispose() {
+    _contactAnim.dispose();
+    _contact.dispose();
     _backdrop?.image.removeListener(_onImage);
     super.dispose();
   }
@@ -355,7 +390,13 @@ class _GlassSurfaceState extends State<GlassSurface> {
         child: widget.child,
       );
     }
-    return Container(
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: _onPointerDown,
+      onPointerMove: _onPointerMove,
+      onPointerUp: _onPointerEnd,
+      onPointerCancel: _onPointerEnd,
+      child: Container(
       decoration: widget.shadow
           ? BoxDecoration(
               borderRadius: radius,
@@ -382,11 +423,13 @@ class _GlassSurfaceState extends State<GlassSurface> {
                 style: widget.style,
                 selectedCenter: widget.selectedCenter,
                 selectedSize: widget.selectedSize,
+                contact: _contact,
               ),
             ),
             widget.child,
           ],
         ),
+      ),
       ),
     );
   }
@@ -401,6 +444,7 @@ class _GlassPaint extends LeafRenderObjectWidget {
     required this.style,
     required this.selectedCenter,
     required this.selectedSize,
+    required this.contact,
   });
 
   final GlassBackdropState? backdrop;
@@ -410,6 +454,7 @@ class _GlassPaint extends LeafRenderObjectWidget {
   final GlassStyle style;
   final Offset? selectedCenter;
   final Size? selectedSize;
+  final ValueNotifier<(Offset, double)> contact;
 
   @override
   RenderObject createRenderObject(BuildContext context) => _RenderGlass(
@@ -420,6 +465,7 @@ class _GlassPaint extends LeafRenderObjectWidget {
     style: style,
     selectedCenter: selectedCenter,
     selectedSize: selectedSize,
+    contact: contact,
   );
 
   @override
@@ -431,7 +477,8 @@ class _GlassPaint extends LeafRenderObjectWidget {
       ..radius = radius
       ..style = style
       ..selectedCenter = selectedCenter
-      ..selectedSize = selectedSize;
+      ..selectedSize = selectedSize
+      ..contact = contact;
   }
 }
 
@@ -444,7 +491,17 @@ class _RenderGlass extends RenderBox {
     required this._style,
     required this._selectedCenter,
     required this._selectedSize,
+    required this._contact,
   });
+
+  ValueNotifier<(Offset, double)> _contact;
+  set contact(ValueNotifier<(Offset, double)> v) {
+    if (_contact == v) return;
+    if (attached) _contact.removeListener(markNeedsPaint);
+    _contact = v;
+    if (attached) _contact.addListener(markNeedsPaint);
+    markNeedsPaint();
+  }
 
   GlassBackdropState? _backdrop;
   set backdrop(GlassBackdropState? v) {
@@ -508,10 +565,12 @@ class _RenderGlass extends RenderBox {
   void attach(PipelineOwner owner) {
     super.attach(owner);
     _backdrop?._surfaces.add(this);
+    _contact.addListener(markNeedsPaint);
   }
 
   @override
   void detach() {
+    _contact.removeListener(markNeedsPaint);
     _backdrop?._surfaces.remove(this);
     super.detach();
   }
@@ -580,6 +639,10 @@ class _RenderGlass extends RenderBox {
     f(_style.tint.b); // u_tint_rgb
     f(_style.tintStrength); // u_tint_strength
     f(_style.clarity); // u_clarity
+    final contact = _contact.value;
+    f(contact.$1.dx);
+    f(contact.$1.dy);
+    f(contact.$2); // u_contact
     shader.setImageSampler(0, _image!);
     canvas.save();
     canvas.translate(offset.dx, offset.dy);

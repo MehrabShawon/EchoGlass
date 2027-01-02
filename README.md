@@ -39,3 +39,5 @@ Get the latest APK from
 
 Liquid-glass shader adapted from
 [Morphe](https://github.com/MorpheApp/morphe-patches) (GPL-3.0).
+Large-panel glass mechanisms studied from
+[LiquidDroid](https://github.com/NiladriHazra/LiquidDroid) (Apache-2.0).
