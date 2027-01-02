@@ -171,7 +171,7 @@ jobs:
         run: |
           TAG="$RELEASE_TAG"
           FILE="orbital-${TAG}-arm64-release.apk"
-          NOTES="Clear Liquid Glass player. AMOLED black and solid Light themes. Symmetrical settings icon."
+          NOTES="Liquid Glass player, clearer panels and press light. AMOLED and solid Light themes."
           # Re-check the tag ref (not just the release): a tag
           # created during the build, or one left without a
           # release, would be reused by gh release create and
