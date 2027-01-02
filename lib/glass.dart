@@ -63,9 +63,22 @@ Future<void> preloadGlass() {
 /// word change (song seed + artist) so captures stay deterministic:
 /// no scroll captures, no per-rebuild captures.
 class GlassBackdrop extends StatefulWidget {
-  const GlassBackdrop({super.key, required this.child, this.captureKey});
+  const GlassBackdrop({
+    super.key,
+    required this.child,
+    this.captureKey,
+    this.living = false,
+  });
   final Widget child;
   final Object? captureKey;
+
+  /// Living scenery (1.0.14): the backdrop shapes drift/pulse,
+  /// so the captured texture refreshes on a throttled async
+  /// schedule (~9fps, in-flight guarded, paused when the app
+  /// is backgrounded or reduced-motion is on). Glass therefore
+  /// refracts moving scenery, not a frozen wallpaper. Solid
+  /// themes pass false and stay calm.
+  final bool living;
 
   static GlassBackdropState? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_GlassScope>()?.state;
@@ -86,6 +99,21 @@ class GlassBackdropState extends State<GlassBackdrop> {
   final List<Timer> _timers = [];
   bool _captureQueued = false;
   bool _scrollRepaintQueued = false;
+  bool _livingFrameQueued = false;
+  Duration _lastLivingCapture = Duration.zero;
+  bool _livingInFlight = false;
+
+  /// Scroll position of the nearest scrollable, for
+  /// scroll-linked scenery shift (refraction changes while
+  /// scrolling, 1.0.14).
+  final ValueNotifier<double> scrollPixels = ValueNotifier(0);
+
+  /// Last touch point in backdrop coordinates + strength,
+  /// for the touch light the scenery paints (and glass
+  /// refracts) near the finger.
+  final ValueNotifier<(Offset, double)> touchLight =
+      ValueNotifier((Offset.zero, 0.0));
+  Timer? _touchFade;
 
   @override
   void initState() {
@@ -101,11 +129,62 @@ class GlassBackdropState extends State<GlassBackdrop> {
     _later(500, _captureIfMissing);
     _later(1100, _captureIfMissing);
     _later(2000, _captureIfMissing);
+    _syncLiving();
+  }
+
+  void _syncLiving() {
+    if (!widget.living || _livingFrameQueued) return;
+    _livingFrameQueued = true;
+    SchedulerBinding.instance.scheduleFrameCallback(_livingFrame);
+  }
+
+  // Frame-driven throttle (~9fps): scenery animates every
+  // frame anyway, and no periodic timer keeps the app (or
+  // tests) awake when nothing is moving.
+  void _livingFrame(Duration stamp) {
+    _livingFrameQueued = false;
+    if (!mounted || !widget.living) return;
+    if (stamp - _lastLivingCapture >= const Duration(milliseconds: 110)) {
+      _lastLivingCapture = stamp;
+      _livingCapture();
+    }
+    _syncLiving();
+  }
+
+  Future<void> _livingCapture() async {
+    if (!mounted || _livingInFlight) return;
+    if (MediaQuery.disableAnimationsOf(context)) return;
+    final life = WidgetsBinding.instance.lifecycleState;
+    if (life != null && life != AppLifecycleState.resumed) return;
+    final boundary =
+        boundaryKey.currentContext?.findRenderObject()
+            as RenderRepaintBoundary?;
+    if (boundary == null || !boundary.hasSize || boundary.size.isEmpty) {
+      return;
+    }
+    _livingInFlight = true;
+    try {
+      final dpr = MediaQuery.devicePixelRatioOf(context).clamp(1.0, 1.5);
+      final captured = await boundary.toImage(pixelRatio: dpr);
+      if (!mounted) {
+        captured.dispose();
+        return;
+      }
+      final old = image.value;
+      imageSize = boundary.size;
+      image.value = captured;
+      if (old != null) _retireLater(old);
+    } catch (_) {
+      // Mid-layout capture failure: next tick retries.
+    } finally {
+      _livingInFlight = false;
+    }
   }
 
   @override
   void didUpdateWidget(GlassBackdrop oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.living != widget.living) _syncLiving();
     if (oldWidget.captureKey != widget.captureKey) {
       // Song/theme change: backdrop colours morph over 900ms.
       // Shapes never move, so recapturing through the morph only
@@ -163,15 +242,19 @@ class GlassBackdropState extends State<GlassBackdrop> {
       final old = image.value;
       imageSize = boundary.size;
       image.value = captured;
-      if (old != null) {
-        // Retire late: already-recorded layer pictures may still
-        // reference the old texture for a frame or two.
-        Timer(const Duration(seconds: 2), old.dispose);
-      }
+      if (old != null) _retireLater(old);
     } catch (_) {
       // Capture can fail mid-layout; the next scheduled capture
       // (morph steps / resize) retries.
     }
+  }
+
+  void _retireLater(ui.Image old) {
+    // Retire after two frames: already-recorded layer pictures
+    // may still reference the old texture briefly.
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      SchedulerBinding.instance.addPostFrameCallback((_) => old.dispose());
+    });
   }
 
   /// Backdrop area resized (rotation, sheet height): recapture so
@@ -202,6 +285,9 @@ class GlassBackdropState extends State<GlassBackdrop> {
 
   @override
   void dispose() {
+    _touchFade?.cancel();
+    scrollPixels.dispose();
+    touchLight.dispose();
     for (final t in _timers) {
       t.cancel();
     }
@@ -216,8 +302,17 @@ class GlassBackdropState extends State<GlassBackdrop> {
     // (layer offsets shift), which would freeze their sampled
     // backdrop offset. Repainting is shader-only — no capture —
     // so it is cheap enough per scroll frame.
-    return NotificationListener<ScrollNotification>(
-      onNotification: (_) {
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: _onTouch,
+      onPointerMove: _onTouch,
+      onPointerUp: (_) => _fadeTouch(),
+      onPointerCancel: (_) => _fadeTouch(),
+      child: NotificationListener<ScrollNotification>(
+      onNotification: (n) {
+        if (n.metrics.axis == Axis.vertical) {
+          scrollPixels.value = n.metrics.pixels;
+        }
         // Coalesce to one repaint pass per frame: scroll
         // notifications can fire several times per frame and
         // each pass walks every glass surface (visual pass).
@@ -231,7 +326,28 @@ class GlassBackdropState extends State<GlassBackdrop> {
         return false;
       },
       child: _GlassScope(state: this, child: widget.child),
+      ),
     );
+  }
+
+  void _onTouch(PointerEvent e) {
+    if (!widget.living) return;
+    if (MediaQuery.disableAnimationsOf(context)) return;
+    final boundary =
+        boundaryKey.currentContext?.findRenderObject() as RenderBox?;
+    if (boundary == null || !boundary.hasSize) return;
+    _touchFade?.cancel();
+    touchLight.value = (
+      e.position - boundary.localToGlobal(Offset.zero),
+      1.0,
+    );
+  }
+
+  void _fadeTouch() {
+    _touchFade?.cancel();
+    _touchFade = Timer(const Duration(milliseconds: 650), () {
+      if (mounted) touchLight.value = (touchLight.value.$1, 0.0);
+    });
   }
 }
 

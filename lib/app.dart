@@ -10,6 +10,7 @@ import 'package:just_audio/just_audio.dart' show LoopMode;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'glass.dart';
+import 'motion.dart';
 import 'models.dart';
 import 'player.dart';
 import 'replay_gain.dart';
@@ -1508,20 +1509,298 @@ class AppState extends ChangeNotifier {
   }
 }
 
-/// v2.1 "Orbital" backdrop: concentric solid colour rings + discs +
-/// a giant rotated word, all morphing with each song's artwork seed.
-/// Hard circular edges everywhere give the liquid glass definite
-/// curves to bend. No gradients, no ash.
-class OrbitalBackdrop extends StatelessWidget {
+/// Living backdrop (1.0.14): concentric rings + discs + giant
+/// word morphing with each song's artwork seed — and now MOVING.
+/// Maximoff's diagnosis: the background was a solid wallpaper,
+/// same on home/songs/settings, nothing for the glass to
+/// interact with, already known how it would look. So shapes
+/// drift on individual orbits, satellite dots circle the rings,
+/// a light sweep crosses periodically, scenery composition
+/// changes per section, scroll shifts it, touch lights it, and
+/// playing makes it breathe while paused settles. The captured
+/// texture refreshes throttled (GlassBackdrop.living) so glass
+/// refracts the motion. Solid themes stay still and calm.
+class OrbitalBackdrop extends StatefulWidget {
   const OrbitalBackdrop({
     super.key,
     required this.seed,
     this.word = '',
     this.visual = BackgroundVisual.darkOrbital,
+    this.section,
+    this.playing = false,
   });
   final Color seed;
   final String word;
   final BackgroundVisual visual;
+
+  /// Scenery composition per section; null = player/generic.
+  final Section? section;
+  final bool playing;
+
+  bool get living => !visual.isSolid;
+
+  static List<Color> shapeColors(BackgroundVisual bg) =>
+      _OrbitalBackdropState.shapeColors(bg);
+  static List<Color> swatchColors(BackgroundVisual bg) =>
+      _OrbitalBackdropState.swatchColors(bg);
+  static List<Color> darkOrbitalShapes(Color seed) =>
+      _OrbitalBackdropState.darkOrbitalShapes(seed);
+
+  @override
+  State<OrbitalBackdrop> createState() => _OrbitalBackdropState();
+}
+
+class _OrbitalBackdropState extends State<OrbitalBackdrop>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _phase = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 28),
+  );
+
+  Color get seed => widget.seed;
+  String get word => widget.word;
+  BackgroundVisual get visual => widget.visual;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncPhase();
+  }
+
+  @override
+  void didUpdateWidget(OrbitalBackdrop old) {
+    super.didUpdateWidget(old);
+    _syncPhase();
+  }
+
+  void _syncPhase() {
+    final shouldRun =
+        widget.living && !MediaQuery.disableAnimationsOf(context);
+    if (shouldRun && !_phase.isAnimating) {
+      _phase.repeat();
+    } else if (!shouldRun && _phase.isAnimating) {
+      _phase.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _phase.dispose();
+    super.dispose();
+  }
+
+  /// Per-shape drift: each shape orbits its home position on
+  /// its own period/phase, so edges crossing glass never sit
+  /// still. [amp] scales with playing (breathe) vs paused.
+  Offset _drift(int i, double phase, double amp) {
+    final a = 2 * math.pi * (phase * (1 + (i % 3)) + i * 0.37);
+    final r = (7 + (i % 4) * 4) * amp;
+    return Offset(math.cos(a) * r, math.sin(a * 0.9) * r * 0.8);
+  }
+
+  double _pulse(int i, double phase, double amp) =>
+      1 + 0.028 * amp * math.sin(2 * math.pi * phase * 22 + i * 1.7);
+
+  Widget _livingWrap(Widget scene, double phase, double amp) {
+    final glass = GlassBackdrop.of(context);
+    // Section composition: scenery focal point/tilt differs per
+    // section and springs between them on navigation.
+    final (dx, dy, rot) = switch (widget.section) {
+      Section.home => (0.0, 0.0, 0.0),
+      Section.music => (-34.0, 22.0, -0.045),
+      Section.albums => (30.0, -18.0, 0.04),
+      Section.artists => (-22.0, -30.0, 0.06),
+      Section.playlists => (26.0, 30.0, -0.06),
+      Section.folders => (-40.0, -8.0, 0.03),
+      Section.genres => (18.0, 14.0, -0.035),
+      Section.settings => (0.0, 42.0, 0.0),
+      null => (0.0, -12.0, 0.0),
+    };
+    Widget composed = ButterSpring(
+      target: dx,
+      spring: Butter.settle,
+      builder: (_, vx, child) => ButterSpring(
+        target: dy,
+        spring: Butter.settle,
+        builder: (_, vy, child2) => ButterSpring(
+          target: rot,
+          spring: Butter.settle,
+          builder: (_, vr, child3) => Transform.translate(
+            offset: Offset(vx, vy),
+            child: Transform.rotate(angle: vr, child: child3),
+          ),
+          child: child2,
+        ),
+        child: child,
+      ),
+      child: scene,
+    );
+    if (glass != null && widget.living) {
+      composed = ValueListenableBuilder<double>(
+        valueListenable: glass.scrollPixels,
+        builder: (_, px, child) => Transform.translate(
+          // Scroll-linked parallax: smooth cyclic shift, so
+          // refraction under rail/capsule changes as you scroll.
+          offset: Offset(
+            math.cos(px / 340) * 14 - 14,
+            math.sin(px / 220) * 36,
+          ),
+          child: child,
+        ),
+        child: composed,
+      );
+    }
+    return Stack(
+      clipBehavior: Clip.hardEdge,
+      children: [
+        Positioned.fill(child: composed),
+        if (widget.living) ...[
+          _sectionExtras(phase, amp),
+          _lightSweep(phase),
+          if (glass != null)
+            ValueListenableBuilder<(Offset, double)>(
+              valueListenable: glass.touchLight,
+              builder: (_, v, _) => v.$2 == 0
+                  ? const SizedBox.shrink()
+                  : Positioned(
+                      left: v.$1.dx - 150,
+                      top: v.$1.dy - 150,
+                      child: IgnorePointer(
+                        child: Container(
+                          width: 300,
+                          height: 300,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: RadialGradient(
+                              colors: [
+                                Colors.white.withValues(alpha: 0.20),
+                                Colors.white.withValues(alpha: 0.0),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+            ),
+        ],
+      ],
+    );
+  }
+
+  /// Exciting elements per section, deliberately crossing the
+  /// rail (right edge) and capsule (bottom) glass zones.
+  Widget _sectionExtras(double phase, double amp) {
+    final palette = visual == BackgroundVisual.darkOrbital
+        ? OrbitalBackdrop.darkOrbitalShapes(seed)
+        : OrbitalBackdrop.shapeColors(visual);
+    Color c(int i) => palette[i % palette.length].withValues(alpha: 0.88);
+    final size = MediaQuery.sizeOf(context);
+    Widget bar(Color col, double w, double h, double angle, double x, double y) {
+      final d = _drift(x.round() % 7, phase, amp);
+      return Positioned(
+        left: x + d.dx,
+        top: y + d.dy,
+        child: Transform.rotate(
+          angle: angle,
+          child: Container(
+            width: w,
+            height: h,
+            decoration: BoxDecoration(
+              color: col,
+              borderRadius: BorderRadius.circular(h / 2),
+            ),
+          ),
+        ),
+      );
+    }
+
+    Widget dot(Color col, double s, double cx, double cy, double orbit, double speed) {
+      final a = 2 * math.pi * (phase * speed);
+      return Positioned(
+        left: cx + math.cos(a) * orbit - s / 2,
+        top: cy + math.sin(a) * orbit - s / 2,
+        child: Container(
+          width: s,
+          height: s,
+          decoration: BoxDecoration(color: col, shape: BoxShape.circle),
+        ),
+      );
+    }
+
+    final w = size.width, h = size.height;
+    final kids = switch (widget.section) {
+      Section.music => <Widget>[
+        // Diagonal rhythm stripes crossing rail + capsule.
+        for (var i = 0; i < 5; i++)
+          bar(c(2 + i), w * 0.9, 26, -0.5, w * 0.25, h * (0.18 + i * 0.19)),
+        dot(c(5), 26, w * 0.82, h * 0.42, 70, 3),
+      ],
+      Section.albums => <Widget>[
+        // Squircle tile field behind the rail.
+        for (var i = 0; i < 6; i++)
+          bar(c(2 + i), 92, 92, 0.12 * (i.isEven ? 1 : -1),
+              w - 120 + (i % 2) * 54, h * 0.16 + i * h * 0.13),
+        dot(c(4), 20, w * 0.2, h * 0.8, 90, 2),
+      ],
+      Section.artists => <Widget>[
+        dot(c(3), 34, w * 0.28, h * 0.3, 130, 2),
+        dot(c(5), 22, w * 0.28, h * 0.3, 190, 1),
+        bar(c(6), w * 0.8, 34, 0.35, w * 0.3, h * 0.78),
+      ],
+      Section.playlists || Section.folders || Section.genres => <Widget>[
+        // Stacked list pills sliding behind capsule/rail.
+        for (var i = 0; i < 4; i++)
+          bar(c(2 + i), w * 0.72, 54, 0.03 * (i - 1.5), w * 0.34,
+              h * (0.55 + i * 0.13)),
+        dot(c(4), 24, w * 0.85, h * 0.25, 60, 3),
+      ],
+      Section.settings => <Widget>[
+        dot(c(3), 28, w * 0.5, h * 0.88, 150, 2),
+        dot(c(5), 18, w * 0.5, h * 0.88, 220, 1),
+        bar(c(6), w * 0.7, 24, -0.3, w * 0.2, h * 0.22),
+      ],
+      _ => <Widget>[
+        // Home/player: moons orbiting, crossing header/rail.
+        dot(c(4), 30, w * 0.78, h * 0.2, 110, 2),
+        dot(c(6), 20, w * 0.78, h * 0.2, 165, 1),
+        dot(c(5), 24, w * 0.16, h * 0.82, 95, 3),
+        bar(c(7), w * 0.65, 22, 0.42, w * 0.55, h * 0.66),
+      ],
+    };
+    return Positioned.fill(
+      child: Stack(clipBehavior: Clip.hardEdge, children: kids),
+    );
+  }
+
+  Widget _lightSweep(double phase) {
+    final size = MediaQuery.sizeOf(context);
+    // One sweep per phase cycle, parked off-screen most of it.
+    final t = (phase * 3) % 1;
+    final x = -size.width * 0.7 + t * size.width * 2.0;
+    return Positioned(
+      left: x,
+      top: -size.height * 0.3,
+      child: IgnorePointer(
+        child: Transform.rotate(
+          angle: 0.5,
+          child: Container(
+            width: 130,
+            height: size.height * 1.7,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  Colors.white.withValues(alpha: 0),
+                  Colors.white.withValues(alpha: visual.isLight ? 0.28 : 0.10),
+                  Colors.white.withValues(alpha: 0),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
 
   /// Every large shape colour of a concept background (base
   /// first). Text sits on these through near-clear glass, so
@@ -1625,10 +1904,40 @@ class OrbitalBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (visual != BackgroundVisual.darkOrbital) return _concept(context);
+    return AnimatedBuilder(
+      animation: _phase,
+      builder: (context, _) => TweenAnimationBuilder<double>(
+        // Playing breathes, paused settles — amplitude eases
+        // between them instead of snapping.
+        tween: Tween(end: widget.playing ? 1.0 : 0.35),
+        duration: motionDuration(context, const Duration(milliseconds: 900)),
+        curve: Curves.easeOutCubic,
+        builder: (context, amp, _) {
+          final phase = widget.living ? _phase.value : 0.0;
+          final a = widget.living ? amp : 0.0;
+          return visual != BackgroundVisual.darkOrbital
+              ? _concept(context, phase, a)
+              : _darkOrbital(context, phase, a);
+        },
+      ),
+    );
+  }
+
+  Widget _darkOrbital(BuildContext context, double phase, double amp) {
     final shapes = darkOrbitalShapes(seed);
     Color shift(int i) => shapes[i];
     final dur = motionDuration(context, const Duration(milliseconds: 900));
+    var idx = 0;
+    Widget drifted(Widget child, {bool pulse = false}) {
+      final i = idx++;
+      return Transform.translate(
+        offset: _drift(i, phase, amp),
+        child: pulse
+            ? Transform.scale(scale: _pulse(i, phase, amp), child: child)
+            : child,
+      );
+    }
+
     Widget disc(
       Color c,
       double size, {
@@ -1642,12 +1951,15 @@ class OrbitalBackdrop extends StatelessWidget {
         top: t,
         right: r,
         bottom: b,
-        child: AnimatedContainer(
-          duration: dur,
-          curve: Curves.easeInOut,
-          width: size,
-          height: size,
-          decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+        child: drifted(
+          AnimatedContainer(
+            duration: dur,
+            curve: Curves.easeInOut,
+            width: size,
+            height: size,
+            decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+          ),
+          pulse: true,
         ),
       );
     }
@@ -1666,14 +1978,16 @@ class OrbitalBackdrop extends StatelessWidget {
         top: t,
         right: r,
         bottom: b,
-        child: AnimatedContainer(
-          duration: dur,
-          curve: Curves.easeInOut,
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(color: c, width: width),
+        child: drifted(
+          AnimatedContainer(
+            duration: dur,
+            curve: Curves.easeInOut,
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: c, width: width),
+            ),
           ),
         ),
       );
@@ -1693,9 +2007,10 @@ class OrbitalBackdrop extends StatelessWidget {
         top: t,
         right: r,
         bottom: b,
-        child: Transform.rotate(
-          angle: angle,
-          child: AnimatedContainer(
+        child: drifted(
+          Transform.rotate(
+            angle: angle + phase * 0.6 * amp,
+            child: AnimatedContainer(
             duration: dur,
             curve: Curves.easeInOut,
             width: size,
@@ -1706,16 +2021,18 @@ class OrbitalBackdrop extends StatelessWidget {
                 borderRadius: BorderRadius.circular(size * 0.42),
               ),
             ),
+            ),
           ),
         ),
       );
     }
 
     return ExcludeSemantics(
-      child: AnimatedContainer(
-        duration: dur,
-        curve: Curves.easeInOut,
-        color: shift(0),
+      child: _livingWrap(
+        AnimatedContainer(
+          duration: dur,
+          curve: Curves.easeInOut,
+          color: shift(0),
         child: Stack(
           clipBehavior: Clip.hardEdge,
           children: [
@@ -1762,14 +2079,27 @@ class OrbitalBackdrop extends StatelessWidget {
                 ),
               ),
           ],
+          ),
         ),
+        phase,
+        amp,
       ),
     );
   }
 
   /// Greenlit concept backdrops (1.0.7) — same shape language as
   /// the rendered concepts Maximoff approved.
-  Widget _concept(BuildContext context) {
+  Widget _concept(BuildContext context, double phase, double amp) {
+    var idx = 0;
+    Widget drifted(Widget child, {bool pulse = false}) {
+      final i = idx++;
+      return Transform.translate(
+        offset: _drift(i, phase, amp),
+        child: pulse
+            ? Transform.scale(scale: _pulse(i, phase, amp), child: child)
+            : child,
+      );
+    }
     Widget disc(
       Color c,
       double size, {
@@ -1782,10 +2112,13 @@ class OrbitalBackdrop extends StatelessWidget {
       top: t,
       right: r,
       bottom: b,
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+      child: drifted(
+        Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+        ),
+        pulse: true,
       ),
     );
     Widget ring(
@@ -1801,12 +2134,14 @@ class OrbitalBackdrop extends StatelessWidget {
       top: t,
       right: r,
       bottom: b,
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(color: c, width: w),
+      child: drifted(
+        Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: c, width: w),
+          ),
         ),
       ),
     );
@@ -1823,9 +2158,10 @@ class OrbitalBackdrop extends StatelessWidget {
       top: t,
       right: r,
       bottom: b,
-      child: Transform.rotate(
-        angle: a,
-        child: Container(
+      child: drifted(
+        Transform.rotate(
+          angle: a + phase * 0.6 * amp,
+          child: Container(
           width: size,
           height: size,
           decoration: ShapeDecoration(
@@ -1833,6 +2169,7 @@ class OrbitalBackdrop extends StatelessWidget {
             shape: ContinuousRectangleBorder(
               borderRadius: BorderRadius.circular(size * 0.42),
             ),
+          ),
           ),
         ),
       ),
@@ -1903,10 +2240,11 @@ class OrbitalBackdrop extends StatelessWidget {
       BackgroundVisual.solidLight => (const Color(0xFFF4F4F6), <Widget>[], Colors.black),
     };
     return ExcludeSemantics(
-      child: AnimatedContainer(
-        duration: motionDuration(context, const Duration(milliseconds: 900)),
-        curve: Curves.easeInOut,
-        color: base,
+      child: _livingWrap(
+        AnimatedContainer(
+          duration: motionDuration(context, const Duration(milliseconds: 900)),
+          curve: Curves.easeInOut,
+          color: base,
         child: Stack(
           clipBehavior: Clip.hardEdge,
           children: [
@@ -1935,7 +2273,10 @@ class OrbitalBackdrop extends StatelessWidget {
                 ),
               ),
           ],
+          ),
         ),
+        phase,
+        amp,
       ),
     );
   }
@@ -2359,6 +2700,7 @@ class GlassOrb extends StatelessWidget {
     // Decorative orb (sheet-header icon, Studio preview): not a
     // button, nothing for TalkBack to land on.
     if (onTap == null) return ExcludeSemantics(child: orb);
+    final squishy = PressSquish(child: orb);
     // Visual orb keeps its designed size; the tap/semantics
     // target is at least 48x48 (40/44px orbs were under it).
     final target = math.max(size, 48.0);
@@ -2374,7 +2716,7 @@ class GlassOrb extends StatelessWidget {
         child: SizedBox(
           width: target,
           height: target,
-          child: Center(child: orb),
+          child: Center(child: squishy),
         ),
       ),
     );
@@ -2442,7 +2784,14 @@ class _GlassChipState extends State<GlassChip> {
       if (mounted) _measure();
     });
     final size = _size;
-    return A11yButton(
+    return PressSquish(
+      squish: 0.96,
+      child: ButterSpring(
+        target: active ? 1.035 : 1.0,
+        spring: Butter.pop,
+        builder: (_, scale, child) =>
+            Transform.scale(scale: scale, child: child),
+        child: A11yButton(
       label: label,
       selected: active ? true : null,
       disabled: widget.onTap == null && !widget.info,
@@ -2562,6 +2911,8 @@ class _GlassChipState extends State<GlassChip> {
               ),
             ),
           ),
+        ),
+        ),
         ),
       ),
     );
@@ -2741,6 +3092,7 @@ Future<void> showGlassSheet(
             child: ClipRRect(
               borderRadius: BorderRadius.circular(36),
               child: GlassBackdrop(
+                living: !state.background.isSolid,
                 captureKey: Object.hash(
                   state.background,
                   state.seed,

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'app.dart';
 import 'glass.dart';
+import 'motion.dart';
 import 'models.dart';
 import 'player.dart';
 import 'player_screen.dart';
@@ -804,13 +805,20 @@ class _DiscStageState extends State<DiscStage>
                   !MediaQuery.disableAnimationsOf(context);
               if (playing && !_spin.isAnimating) _spin.forward();
               if (!playing && _spin.isAnimating) _spin.stop();
-              return RotationTransition(
+              return ButterSpring(
+                // Disc breathes out on play, settles on pause.
+                target: playing ? 1.035 : 1.0,
+                spring: Butter.settle,
+                builder: (_, scale, child) =>
+                    Transform.scale(scale: scale, child: child),
+                child: RotationTransition(
                 turns: _spin,
                 child: Artwork(
                   song: widget.song,
                   alternates: widget.alternates,
                   size: size - 44,
                   radius: (size - 44) / 2,
+                ),
                 ),
               );
             },
@@ -1867,6 +1875,7 @@ class _SongListScreenState extends State<SongListScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: GlassBackdrop(
+        living: !state.background.isSolid,
         captureKey: Object.hash(state.background, state.seed, title),
         child: Stack(
           children: [
@@ -3360,6 +3369,7 @@ Widget _glassPage(
   return Scaffold(
     backgroundColor: Colors.transparent,
     body: GlassBackdrop(
+      living: !state.background.isSolid,
       captureKey: Object.hash(state.background, state.seed, word),
       child: Stack(
         children: [

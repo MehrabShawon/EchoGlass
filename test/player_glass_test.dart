@@ -152,7 +152,10 @@ void main() {
     await tester.pumpWidget(playerApp(state));
     await tester.pump(const Duration(milliseconds: 700));
     await tester.tap(find.text('Lyrics'));
-    await tester.pump(const Duration(milliseconds: 700));
+    // Dock lens is a spring now: pump frames until it settles.
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     // The dock is the GlassSurface carrying a selected lens.
     final surfaces = tester
         .widgetList<GlassSurface>(find.byType(GlassSurface))

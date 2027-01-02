@@ -9,6 +9,7 @@ import 'package:just_audio/just_audio.dart';
 
 import 'app.dart';
 import 'glass.dart';
+import 'motion.dart';
 import 'player.dart';
 import 'screens.dart';
 
@@ -446,10 +447,12 @@ class _ShellState extends State<Shell> {
       },
       child: Scaffold(
         body: GlassBackdrop(
+          living: !state.background.isSolid,
           captureKey: Object.hash(
             state.background,
             state.seed,
             current?.artist,
+            section,
           ),
           child: Stack(
             children: [
@@ -458,10 +461,15 @@ class _ShellState extends State<Shell> {
               // slice of scrolled/animated content again.
               Positioned.fill(
                 child: GlassCaptureArea(
-                  child: OrbitalBackdrop(
-                    seed: state.seed,
-                    visual: state.background,
-                    word: current?.artist ?? 'Orbital',
+                  child: StreamBuilder<bool>(
+                    stream: state.player.playing,
+                    builder: (_, snap) => OrbitalBackdrop(
+                      seed: state.seed,
+                      visual: state.background,
+                      word: current?.artist ?? 'Orbital',
+                      section: section,
+                      playing: snap.data ?? false,
+                    ),
                   ),
                 ),
               ),
@@ -530,7 +538,7 @@ class _ShellState extends State<Shell> {
                                 context,
                                 const Duration(milliseconds: 420),
                               ),
-                              switchInCurve: Curves.easeOutCubic,
+                              switchInCurve: Curves.easeOutBack,
                               switchOutCurve: Curves.easeInCubic,
                               transitionBuilder: (child, anim) =>
                                   FadeTransition(
@@ -877,11 +885,16 @@ class _GlassRail extends StatelessWidget {
         onSelect(Section.settings);
       },
       onVerticalDragUpdate: (d) => scrub(d.localPosition.dy),
-      child: TweenAnimationBuilder<double>(
-        tween: Tween(end: index < 0 ? 0.0 : index.toDouble()),
-        duration: motionDuration(context, const Duration(milliseconds: 460)),
-        curve: Curves.easeOutCubic, // no lens overshoot past rail ends
+      child: ButterSpring(
+        target: index < 0 ? 0.0 : index.toDouble(),
+        spring: Butter.glide,
         builder: (context, pos, _) {
+          // Lens stretches while travelling, settles round:
+          // LiquidDroid morph feel. Clamp pos so overshoot
+          // never pushes the lens past the rail ends.
+          final clamped = pos.clamp(0.0, (items.length - 1).toDouble());
+          final travel = (index - pos).abs().clamp(0.0, 2.0);
+          final stretch = 1 + travel * 0.22;
           return GlassSurface(
             radius: railW / 2,
             style: state.railGlass,
@@ -891,10 +904,13 @@ class _GlassRail extends StatelessWidget {
             // falsely marked that section as selected.
             selectedCenter: index < 0
                 ? null
-                : Offset(railW / 2, pad + itemH * pos + itemH / 2),
+                : Offset(railW / 2, pad + itemH * clamped + itemH / 2),
             selectedSize: index < 0
                 ? null
-                : Size(railW - 16, (itemH - 12).clamp(0.0, railW - 16)),
+                : Size(
+                    (railW - 16) / stretch,
+                    ((itemH - 12) * stretch).clamp(0.0, railW - 8),
+                  ),
             child: SizedBox(
               width: railW,
               height: fullHeight,
@@ -1065,7 +1081,9 @@ class _WaveCapsule extends StatelessWidget {
         if (v < -300) state.player.next();
         if (v > 300) state.player.previous();
       },
-      child: GlassSurface(
+      child: PressSquish(
+          squish: 0.985,
+          child: GlassSurface(
         // More rounded (full pill) + deep navy tint (1.0.6):
         // the capsule's blue was reading bright royal, Maximoff
         // wants dark blue.
@@ -1210,6 +1228,7 @@ class _WaveCapsule extends StatelessWidget {
               ),
             ),
           ],
+        ),
         ),
       ),
     );

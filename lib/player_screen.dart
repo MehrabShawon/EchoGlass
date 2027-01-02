@@ -8,6 +8,7 @@ import 'package:just_audio/just_audio.dart';
 
 import 'app.dart';
 import 'glass.dart';
+import 'motion.dart';
 import 'lrc.dart';
 import 'models.dart';
 import 'player.dart';
@@ -503,6 +504,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         return Scaffold(
           backgroundColor: Colors.transparent,
           body: GlassBackdrop(
+            living: !state.background.isSolid,
             captureKey: Object.hash(
               state.background,
               state.seed,
@@ -588,7 +590,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                                   context,
                                   const Duration(milliseconds: 560),
                                 ),
-                                switchInCurve: Curves.easeOutCubic,
+                                switchInCurve: Curves.easeOutBack,
                                 switchOutCurve: Curves.easeInCubic,
                                 layoutBuilder: (current, previous) => Stack(
                                   fit: StackFit.expand,
@@ -893,15 +895,23 @@ class _PlayerScreenState extends State<PlayerScreen>
                             // lens. Sleep/Speed active states
                             // keep accent colour only.
                             LayoutBuilder(
-                              builder: (context, c) => GlassSurface(
+                              builder: (context, c) => ButterSpring(
+                                target: showLyrics ? 1.0 : 0.0,
+                                spring: Butter.pop,
+                                builder: (_, lens, child) => GlassSurface(
                                 radius: dockHeight / 2,
                                 style: state.playerGlass,
                                 shadow: false,
-                                selectedCenter: showLyrics
+                                selectedCenter: lens > 0.02
                                     ? Offset(c.maxWidth / 8, dockHeight / 2)
                                     : null,
-                                selectedSize: showLyrics
-                                    ? Size(c.maxWidth / 4 - 12, dockHeight - 12)
+                                selectedSize: lens > 0.02
+                                    ? Size(
+                                        (c.maxWidth / 4 - 12) *
+                                            lens.clamp(0.0, 1.15),
+                                        (dockHeight - 12) *
+                                            lens.clamp(0.0, 1.15),
+                                      )
                                     : null,
                                 child: SizedBox(
                                   height: dockHeight,
@@ -950,6 +960,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                                       ),
                                     ],
                                   ),
+                                ),
                                 ),
                               ),
                             ),
@@ -2325,10 +2336,14 @@ class _PlayerSceneryState extends State<_PlayerScenery> {
             clipBehavior: Clip.hardEdge,
             children: [
               Positioned.fill(
-                child: OrbitalBackdrop(
-                  seed: state.seed,
-                  visual: state.background,
-                  word: song.artist,
+                child: StreamBuilder<bool>(
+                  stream: state.player.playing,
+                  builder: (_, snap) => OrbitalBackdrop(
+                    seed: state.seed,
+                    visual: state.background,
+                    word: song.artist,
+                    playing: snap.data ?? false,
+                  ),
                 ),
               ),
               // Artwork wash: the cover itself, full-bleed,
